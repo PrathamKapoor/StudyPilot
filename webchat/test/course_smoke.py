@@ -42,6 +42,9 @@ try:
             page.reload();expect(page.locator('#course-title')).to_have_text('Operating Systems')
             page.click('#tab-syllabus');page.locator('#syllabus-view details').evaluate('(e)=>e.open=true');page.click('#erase-progress');expect(page.locator('#course-title')).to_have_text('Data structures & algorithms')
             assert page.evaluate("!localStorage.getItem('studypilot-courses-v1')")
+            page.goto(f'http://127.0.0.1:{server.server_port}/course.html?subject=quantum');expect(page.locator('#course-title')).to_have_text('Quantum computing foundations')
+            page.goto(f'http://127.0.0.1:{server.server_port}/course.html?view=teacher');expect(page.locator('#teacher-view')).to_be_visible()
+            page.goto(f'http://127.0.0.1:{server.server_port}/course.html?view=catalog');expect(page.locator('#catalog-view')).to_be_visible()
             assert not errors,errors
             print('PASS course selection, assessment, scheduling, AI draft, teacher authoring, import/export, progress retention, favicon, Pip',width,flush=True);page.close()
         browser.close()
