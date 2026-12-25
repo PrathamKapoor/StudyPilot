@@ -18,11 +18,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch, sync_pl
     folder = Path(scratch) / 'student'
     process, page = launch(pw, folder, executable, landing=True)
     try:
-        expect(page.get_by_role('heading', name='Your personal study companion.')).to_be_visible()
+        expect(page.get_by_role('heading', name='Make progress, not just notes.')).to_be_visible()
         expect(page.locator('#pip-canvas')).to_have_attribute('data-rendered', 'true', timeout=20000)
         assert page.evaluate("window.study === undefined && typeof require === 'undefined'")
         screenshot_matrix(page, 'native-landing')
-        page.get_by_role('link', name='Watch Demo').click()
+        page.get_by_role('link', name='Watch the demo').click()
         expect(page.locator('#demo-toggle')).to_have_text('Pause demo')
         for _ in range(20):
             if page.locator('#product-demo').evaluate('(video) => video.currentTime > .25'):
@@ -38,7 +38,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch, sync_pl
         assert (folder / 'welcome-opened').is_file()
         screenshot_matrix(page, 'native-create-profile')
         page.go_back()
-        expect(page.get_by_role('heading', name='Your personal study companion.')).to_be_visible()
+        expect(page.get_by_role('heading', name='Make progress, not just notes.')).to_be_visible()
         page.go_forward()
         expect(page.locator('#profile-title')).to_have_text('Create a local profile')
         page.fill('#profile-name', 'River')
