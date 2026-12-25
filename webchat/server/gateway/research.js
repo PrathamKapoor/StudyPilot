@@ -1,0 +1,128 @@
+import { createHash } from 'node:crypto';
+import { parseDocument } from 'htmlparser2';
+import { fetchPublic, validateUrl } from '../../api/syllabus.js';
+import { GatewayError, publicText } from './providers.js';
+
+const catalog = [
+  { terms: /\b(avl|rotation|trees?|data structures)\b/i, publisher: 'MIT OpenCourseWare',
+    url: 'https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/a2c80596cf4a2b5fbc854afdd2f23dcb_MIT6_006S20_lec7.pdf',
+    title: 'Introduction to Algorithms · Lecture 7: AVL Trees', usage: 'Linked course notes. Consult the publisher’s license.' },
+  { terms: /\b(avl|rotation|trees?|data structures)\b/i, publisher: 'NPTEL / IIT Delhi',
+    url: 'https://nptel.ac.in/courses/106102064', usage: 'Linked lecture index. Publisher lists CC BY-NC-SA.' },
+  { terms: /\b(heat|thermodynamics|energy|first law|internal energy)\b/i, publisher: 'OpenStax',
+    url: 'https://openstax.org/books/university-physics-volume-2/pages/3-3-first-law-of-thermodynamics', usage: 'Linked open textbook. Consult the edition license.' },
+  { terms: /\b(statistics|probability|conditional|events?)\b/i, publisher: 'OpenStax',
+    url: 'https://openstax.org/books/introductory-statistics-2e/pages/3-introduction', usage: 'Linked open textbook. Consult the edition license.' },
+  { terms: /\b(python|loop|functions?|iteration|programming)\b/i, publisher: 'Python Software Foundation',
+    url: 'https://docs.python.org/3/tutorial/controlflow.html', usage: 'Linked official documentation. Python documentation license applies.' },
+];
+const hostAllowlist = /(?:^|\.)(?:nptel\.ac\.in|swayam\.gov\.in|openstax\.org|python\.org|developer\.mozilla\.org|nodejs\.org|w3\.org|rfc-editor\.org|oceanservice\.noaa\.gov)$/i;
+const academic = /(?:\.edu|\.ac\.uk|\.ac\.in|\.edu\.au|\.edu\.sg)$/i;
+const ignored = new Set(['script', 'style', 'noscript', 'template', 'footer', 'nav', 'header', 'svg', 'iframe', 'head']);
+const blocks = new Set(['h1', 'h2', 'h3', 'h4', 'p', 'dt', 'dd', 'li', 'tr', 'pre']);
+const physicalSections = new Set(['h1', 'h2', 'h3', 'h4']);
+const normalize = value => value.replace(/\s+/g, ' ').trim();
+const clipped = (text, maximum) => normalize(text).slice(0, maximum).trim();
+
+export function educationalUrl(value) {
+  let url;
+  try { url = validateUrl(value); }
+  catch { throw new GatewayError('source_not_allowed', 'Use a direct public HTTPS educational URL.', { status: 400 }); }
+  if (!(hostAllowlist.test(url.hostname) || academic.test(url.hostname)) || url.search) {
+    throw new GatewayError('source_not_allowed', 'Use a stable educational or official documentation URL without query parameters.', { status: 400 });
+  }
+  return url;
+}
+
+function flatten(node, depth = 0) {
+  if (depth > 60) return '';
+  if (node.type === 'text') return node.data;
+  if (ignored.has(node.name) || node.type === 'comment') return '';
+  return (node.children || []).map(child => flatten(child, depth + 1)).join(' ');
+}
+export function extractHtml(html) {
+  const doc = parseDocument(html, { decodeEntities: true });
+  let title = '', section = 'Article', rows = [];
+  function visit(node, depth = 0) {
+    if (depth > 80 || rows.length >= 900) return;
+    if (node.name === 'title') { title ||= clipped(flatten(node), 180); return; }
+    if (node.name === 'head') { for (const child of node.children) if (child.name === 'title') visit(child, depth + 1); return; }
+    if (ignored.has(node.name)) return;
+    if (blocks.has(node.name)) {
+      const value = clipped(flatten(node), 1800);
+      if (physicalSections.has(node.name)) { section = value.slice(0, 180) || section; title ||= section; }
+      if (value.length >= 35) rows.push({ locator: section, text: value });
+      return;
+    }
+    for (const child of node.children || []) visit(child, depth + 1);
+  }
+  visit(doc);
+  return { title, rows };
+}
+
+async function extractPdf(base64, signal) {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = getDocument({ data: new Uint8Array(Buffer.from(base64, 'base64')), isEvalSupported: false,
+    useSystemFonts: false, disableFontFace: true, maxImageSize: 0, stopAtErrors: true });
+  function abort() { task.destroy().catch(() => {}); }
+  signal.addEventListener('abort', abort, { once: true });
+  try {
+    const document = await task.promise, rows = [];
+    for (let number = 1; number <= Math.min(5, document.numPages); number++) {
+      signal.throwIfAborted();
+      const page = await document.getPage(number);
+      const content = await page.getTextContent();
+      const text = normalize(content.items.map(item => item.str || '').join(' '));
+      for (let index = 0; index < Math.min(text.length, 14000); index += 1100) {
+        rows.push({ locator: 'Page ' + number, text: text.slice(index, index + 1100) });
+      }
+    }
+    return { title: '', rows };
+  } finally {
+    signal.removeEventListener('abort', abort);
+    await task.destroy().catch(() => {});
+  }
+}
+const terms = phrase => [...new Set(phrase.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])]
+  .filter(term => !['the', 'and', 'how', 'what', 'does', 'with', 'from', 'can', 'about', 'please', 'introductory', 'introduction'].includes(term)).slice(0, 18);
+
+function relevant(rows, query) {
+  const tokens = terms(query);
+  const scored = rows.map(row => {
+    const words = new Set(terms(row.locator + ' ' + row.text));
+    const text = (row.locator + ' ' + row.text).toLowerCase();
+    return { ...row, score: tokens.filter(word => words.has(word) || text.includes(word)).length };
+  }).filter(row => row.score > 0 && publicText(row.text, 1800));
+  return scored.sort((a, b) => (b.score * 2 + Number(b.text.length >= 150)) - (a.score * 2 + Number(a.text.length >= 150))
+    || b.text.length - a.text.length).slice(0, 2);
+}
+
+export async function research(topic, supplied, { signal, fetcher = fetchPublic } = {}) {
+  const selected = supplied?.length ? supplied.map(value => ({ url: educationalUrl(value).href }))
+    : catalog.filter(item => item.terms.test(topic)).slice(0, 3);
+  const unique = [...new Map(selected.map(item => [item.url, item])).values()].slice(0, 3);
+  const timeout = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
+  const results = await Promise.all(unique.map(async item => {
+    const url = educationalUrl(item.url);
+    try {
+      const response = await fetcher(url, { signal: timeout });
+      let identified;
+      if (response.kind === 'html') identified = extractHtml(response.text);
+      else if (response.kind === 'pdf') identified = await extractPdf(response.base64, timeout);
+      else if (response.kind === 'text') identified = { title: '', rows: response.text.split(/\r?\n\s*\n/).slice(0, 500)
+        .map((text, index) => ({ locator: 'Paragraph ' + (index + 1), text: clipped(text, 1800) })) };
+      else throw Error('Unsupported format.');
+      const selected = relevant(identified.rows, topic);
+      if (!selected.length) throw Error('No relevant passage.');
+      return selected.map(row => ({
+        id: 's-' + createHash('sha256').update(url.href + '\n' + row.locator + '\n' + row.text).digest('hex').slice(0, 14),
+        publisher: item.publisher || url.hostname, title: item.title || identified.title || url.hostname,
+        url: url.href, locator: row.locator, excerpt: row.text.slice(0, 1000), accessedAt: new Date().toISOString(),
+        type: response.kind, usage: item.usage || 'Public educational resource. Consult publisher terms before reusing.',
+        availability: 'retrieved',
+      }));
+    } catch { return { url: url.href, reason: 'source_unverified' }; }
+  }));
+  signal.throwIfAborted();
+  return { sources: results.filter(Array.isArray).flat().slice(0, 5), warnings: results.filter(result => !Array.isArray(result)) };
+}

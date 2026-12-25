@@ -1,0 +1,107 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose';
+import { neon } from '@neondatabase/serverless';
+import { GatewayError } from './providers.js';
+
+const denied = () => new GatewayError('unauthorized', 'Sign in to use online inference.', { status: 401 });
+const unavailable = () => new GatewayError('gateway_not_configured', 'Online inference is not configured.', { status: 503, recoverable: true });
+export const isRequestId = value => typeof value === 'string'
+  && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+
+export function createAuthenticator(env, { keys } = {}) {
+  const development = env.STUDYPILOT_GATEWAY_MODE === 'development';
+  let verifyWith, issuer;
+  const base = env.NEON_AUTH_URL || env.STUDYPILOT_NEON_NEON_AUTH_BASE_URL;
+  if (base) {
+    const auth = new URL(base);
+    if (auth.protocol !== 'https:' || auth.port || auth.username || auth.password || auth.search || auth.hash
+        || !auth.hostname.endsWith('.neon.tech')) throw unavailable();
+    const authPath = auth.pathname.replace(/\/$/, '');
+    const jwks = new URL(env.NEON_AUTH_JWKS_URL || env.STUDYPILOT_NEON_NEON_AUTH_JWKS_URL || auth.href.replace(/\/$/, '') + '/.well-known/jwks.json');
+    if (jwks.origin !== auth.origin || jwks.username || jwks.password || jwks.hash || jwks.search
+        || ![authPath + '/.well-known/jwks.json', authPath + '/jwks'].includes(jwks.pathname)) throw unavailable();
+    issuer = auth.origin;
+    verifyWith = keys || createRemoteJWKSet(jwks, {
+      timeoutDuration: 4500, cooldownDuration: 10_000,
+      [customFetch]: (url, options) => fetch(url, { ...options, redirect: 'error' }),
+    });
+  }
+  const token = development && env.STUDYPILOT_GATEWAY_DEV_TOKEN;
+  const dev = typeof token === 'string' && /^[A-Za-z0-9_-]{32,128}$/.test(token);
+  return async header => {
+    if (!verifyWith && !dev) throw unavailable();
+    const match = typeof header === 'string' && header.length < 5000 && header.match(/^Bearer ([A-Za-z0-9_.-]+)$/i);
+    if (!match) throw denied();
+    if (dev && token.length === match[1].length && timingSafeEqual(Buffer.from(token), Buffer.from(match[1]))) {
+      return { subject: 'development', mode: 'development' };
+    }
+    if (!verifyWith) throw denied();
+    try {
+      const { payload } = await jwtVerify(match[1], verifyWith, {
+        issuer, ...(env.NEON_AUTH_AUDIENCE ? { audience: env.NEON_AUTH_AUDIENCE } : {}),
+        algorithms: ['EdDSA', 'RS256', 'ES256'], requiredClaims: ['sub', 'iat', 'exp'], clockTolerance: '10s',
+        maxTokenAge: '1h',
+      });
+      if (typeof payload.sub !== 'string' || !payload.sub || payload.sub.length > 200) throw denied();
+      return { subject: issuer + ':' + payload.sub, mode: 'hosted' };
+    } catch (error) {
+      if (error?.code === 'ERR_JWKS_TIMEOUT' || error instanceof TypeError) throw unavailable();
+      throw denied();
+    }
+  };
+}
+
+const reasons = {
+  duplicate: [409, 'request_duplicate', 'This request ID was already used.'],
+  limited: [429, 'rate_limit', 'Online inference is at its request limit. Try later.'],
+  active: [429, 'request_active', 'Finish or stop the active request before starting a new one.'],
+};
+function checkResult(value) {
+  if (value === 'ok') return;
+  const reason = Object.hasOwn(reasons, value) ? reasons[value] : null;
+  if (!reason) throw unavailable();
+  const [status, code, message] = reason;
+  throw new GatewayError(code, message, { status, recoverable: true });
+}
+
+export function memoryGate({ now = Date.now, perMinute = 6, daily = 100 } = {}) {
+  const leases = new Map();
+  return {
+    async reserve(subject, id) {
+      const time = now(), key = subject + ':' + id;
+      for (const [entry, lease] of leases) if (lease.at <= time - 86400000) leases.delete(entry);
+      if (leases.has(key)) return checkResult('duplicate');
+      const all = [...leases.values()], own = all.filter(row => row.subject === subject);
+      if (all.length >= daily || own.filter(row => row.at > time - 60000).length >= perMinute) return checkResult('limited');
+      if (own.some(row => row.active && row.at > time - 75000)) return checkResult('active');
+      leases.set(key, { at: time, subject, active: true });
+    },
+    async release(subject, id) {
+      const lease = leases.get(subject + ':' + id);
+      if (lease) lease.active = false;
+    },
+  };
+}
+
+export function createQuota(env) {
+  const url = env.NEON_DATABASE_URL || env.STUDYPILOT_NEON_DATABASE_URL, secret = env.STUDYPILOT_QUOTA_SUBJECT_KEY;
+  if (!url && env.STUDYPILOT_GATEWAY_MODE === 'development') return memoryGate();
+  if (!url || typeof secret !== 'string' || secret.length < 32) throw unavailable();
+  const database = new URL(url);
+  if (database.protocol !== 'postgresql:' || !database.hostname.endsWith('.neon.tech')) throw unavailable();
+  const sql = neon(url);
+  const subjectHash = value => createHmac('sha256', secret).update(value).digest('hex');
+  const execute = async (statement, args) => {
+    try { return await sql.query(statement, args, { fetchOptions: { signal: AbortSignal.timeout(6500) } }); }
+    catch { throw unavailable(); }
+  };
+  return {
+    async reserve(subject, id) {
+      const [row] = await execute('select studypilot_gateway.reserve($1, $2::uuid) as result', [subjectHash(subject), id]);
+      checkResult(row?.result);
+    },
+    async release(subject, id) {
+      await execute('select studypilot_gateway.release($1, $2::uuid)', [subjectHash(subject), id]);
+    },
+  };
+}

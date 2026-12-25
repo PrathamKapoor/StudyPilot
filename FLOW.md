@@ -47,3 +47,24 @@ launch()                                   desktop/main.cjs
 ```
 
 Both reply routes append completed turns to the active profile. Online failure leaves the question available for retry. The local scheduler reads progress without sending it to the assistant. Lock aborts pending requests, clears the profile key and removes local data from the renderer. The original workbench uses the explicit legacy route.
+
+## 4. Versioned inference and curriculum gateway
+
+```text
+POST /api/v1/inference                        webchat/api/v1/inference.js
+└─ createGateway()                            server/gateway/handler.js
+   ├─ createAuthenticator() → jwtVerify()     branch-bound hosted identity
+   ├─ createQuota() → reserve()               duplicate, per-user and daily controls
+   ├─ research() → fetchPublic()              direct educational documents with DNS pinning
+   ├─ createInference() → readCompletion()   restricted provider attempts and typed SSE
+   ├─ cleanOutline() / cleanModule()          verify IDs, prerequisite order, quotes and arithmetic
+   └─ release()                               finish or cancel the reservation
+
+student gateway IPC                           desktop/student.cjs
+└─ gatewayRequest()                           desktop/gateway-client.cjs
+   ├─ verify stream sequence and terminal status
+   └─ gateway-approve-module → approveModule()
+      └─ encrypted profile write
+```
+
+The local profile owns progress, notes and approved modules. `study-timing` accumulates short foreground intervals. The scheduler reads measured time, quiz attempts, difficulty and learner feedback locally. A provider switch can happen only before answer bytes are emitted, and only to a checked free ZDR route.

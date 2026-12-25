@@ -1,5 +1,13 @@
 # StudyPilot handoff
 
+## Current backend handoff
+
+The desktop branch now provides a separate authenticated inference gateway and local module-approval actions. The existing offline profile, encrypted storage, assessments and student renderer routes still work. Use the [v1 API and Electron contract](docs/INFERENCE-API-v1.md) for frontend integration and the [gateway verification report](docs/GATEWAY-VERIFICATION.md) for commands, live evidence and release gates.
+
+Vercel provisioned Neon Free and connected it to Development on `askpip`. The development quota migration, real JWT and live concurrency check passed. NVIDIA completed the synthetic development benchmarks. OpenRouter's free ZDR route returned 429. The Windows packaged executable passed both native smoke tests and is unsigned. No deployment was made in this backend pass.
+
+Next release gates are wiring the frontend to the v1 contract, verifying an eligible live production provider path without lowering privacy, configuring the authorized hosted origin and least-privilege role, and verifying signed release artifacts. The existing offline mode can be evaluated independently.
+
 ## Desktop redesign follow-up
 
 The desktop student preview is implemented on branch `desktop/student-course-player`, based on public main `12e1a39209fb9e61649452c37d75723f28188b6c`. Read [the desktop runbook and acceptance evidence](docs/DESKTOP-STUDENT-PREVIEW.md) with D-002 and the native flow. The Windows source build starts the student workspace by default. Local profiles, course approval, scheduling, reading, checkpoint review, notes and conversations are usable. The older workbench remains available through `--legacy-workspace`.

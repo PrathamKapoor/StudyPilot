@@ -24,3 +24,24 @@ See the archive's `handoff/historical-landing-release/DECISIONS.md` for the earl
 - Alternatives considered: Reusing the public web player would not provide desktop profiles, native scoped attachments or the required three-pane geometry. Expanding the fixed public cloud planner would require separate authorization and data controls.
 - Consequences: The local passphrase cannot be reset. Display names remain available on the profile screen. The temporary Fly route is optional and requires public-only review for each send. Device profiles do not establish hosted account authentication.
 - Files: `desktop/main.cjs`, `desktop/student.html`, `desktop/student.css`, `desktop/student-ui.js`, `desktop/student-preload.cjs`, `desktop/student.cjs`, `desktop/profiles.cjs`, `desktop/learning.cjs`, `desktop/conversation.cjs`, `desktop/mascot.js`, `desktop/privacy.cjs`, `desktop/package_windows.py`, `desktop/smoke_native.py`, `desktop/smoke_student.py`, `desktop/learning.test.cjs`, `desktop/student.test.cjs`, `desktop/workspace.test.cjs`, `docs/DESKTOP-STUDENT-PREVIEW.md`.
+
+### D-003: Gate public inference separately from the local learning profile
+
+- Date / phase / commit: 2026-12-25, desktop gateway, commit containing this entry.
+- Context: The existing planner accepts catalog IDs, and the former online desktop path uses a temporary demo. Neither provides a hosted identity or reliable stream completion for curriculum.
+- Decision: Add a v1 SSE route. Verify Neon JWTs with the established JOSE library, reserve bounded requests using a Vercel-linked Neon Free development database, and match both model finish reason and transport termination. Use the existing exact provider IDs and require a checked zero-cost, zero-retention OpenRouter endpoint before an eligible fallback. Development NVIDIA access remains development-only.
+- Why: Live NVIDIA returned completed synthetic answers after concise structured-output controls. GLM remained at quota. Live Neon issued a valid JWT and rejected a parallel request for the same identity.
+- Alternatives considered: Reusing the old shared planner access code would not scope per-user limits. Routing through an unconstrained model router would drop the existing cost and privacy controls.
+- Consequences: No public launch through the development model. A cold instance has its own circuit state, while the database enforces shared quota. Production trusted domains must be explicitly configured. The original API remains available.
+- Packages: `jose@6.3.1` for standard verification, `@neondatabase/serverless@1.2.2` for parameterized Neon queries, and `htmlparser2@12.0.0` for inert HTML extraction. Existing PDF.js handles bounded lecture notes.
+- Files: `webchat/api/v1/inference.js`, `webchat/server/gateway/`, `webchat/api/syllabus.js`, webchat package manifests, `webchat/vercel.json`, `webchat/.env.example`, `webchat/test/gateway.test.mjs`.
+
+### D-004: Approve one grounded module at a time and adapt pacing locally
+
+- Date / phase / commit: 2026-12-25, desktop gateway, commit containing this entry.
+- Context: Generating whole courses risks truncation and unsupported content. Scheduling must use learner evidence without sending it to providers.
+- Decision: Separate intent, research, outline, module and validation operations. Require reviewed prerequisite order, verified passage matches and valid assessments. Cache approved modules in the encrypted profile and compute future study minutes from local timing, attempts and feedback.
+- Why: A single completed module can be reviewed and retained without waiting for other modules. Local pacing works without cloud identity.
+- Alternatives considered: Persisting full draft JSON and study telemetry in Postgres would send private material to the service.
+- Consequences: Outside curated discovery, a public educational URL is required. Staff review decides whether claims and explanations are pedagogically sound. Frontend controls use a typed contract.
+- Files: `desktop/student.cjs`, `desktop/student-preload.cjs`, `desktop/gateway-client.cjs`, `desktop/curriculum-approval.cjs`, `desktop/adaptive.cjs`, `desktop/learning.cjs`, `desktop/adaptive.test.cjs`, `docs/INFERENCE-API-v1.md`, `docs/GATEWAY-VERIFICATION.md`.

@@ -1,5 +1,6 @@
 'use strict';
 const { randomUUID } = require('node:crypto');
+const { recommendedMinutes } = require('./adaptive.cjs');
 const accessDate = '2026-12-25';
 const physics = 'https://openstax.org/books/university-physics-volume-2/pages/';
 const sources = Object.freeze({
@@ -136,8 +137,7 @@ function studyPlan(course, progress, now = Date.now()) {
     const record = progress[lesson.id];
     const revision = Boolean(record?.complete);
     if (revision && !(record.reviewAt && record.reviewAt <= now)) continue;
-    const missed = record?.attempts?.at(-1)?.correct === false;
-    let remaining = revision ? (missed ? 15 : 10) : lesson.minutes + (record?.difficulty === 'Hard' || missed ? 5 : 0);
+    let remaining = recommendedMinutes(lesson, record, revision);
     while (remaining > 0) {
       const minutes = Math.min(remaining, course.minutes - day.minutes);
       day.items.push({ lessonId: lesson.id, title: lesson.title, minutes, revision });

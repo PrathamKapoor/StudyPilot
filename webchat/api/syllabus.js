@@ -12,13 +12,14 @@ export function validateUrl(value){
  const u=new URL(value);if(u.protocol!=='https:'||u.port&&u.port!=='443'||u.username||u.password||isIP(u.hostname.replace(/^\[|\]$/g,''))||u.hostname==='localhost'||!u.hostname.includes('.')||/\.(?:local|internal|localhost|test|invalid|onion)$/.test(u.hostname)||[...u.searchParams.keys()].some(k=>/token|secret|password|auth|signature|api.?key/i.test(k)))throw Error('Private, signed, non-HTTPS and local links are not supported. Upload the document instead.');
  u.hash='';return u;
 }
-async function fetchPublic(url){
+export async function fetchPublic(url,{signal}={}){
+ signal?.throwIfAborted();
  const addresses=await Promise.race([lookup(url.hostname,{family:4,all:true,verbatim:true}),new Promise((_,reject)=>setTimeout(()=>reject(Error('DNS timed out.')),4500))]);
  if(!addresses.length||addresses.some(r=>!isPublicIPv4(r.address)))throw Error('The link did not resolve to a public address.');
  const pinned=addresses[0].address;
  return new Promise((resolve,reject)=>{
   let finished=false;const fail=e=>{if(finished)return;finished=true;clearTimeout(timer);reject(e)};
-  const request=https.request(url,{method:'GET',headers:{'User-Agent':'StudyPilot-Syllabus/1.0','Accept':'text/html,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document','Accept-Encoding':'identity'},lookup:(_host,options,cb)=>options?.all?cb(null,[{address:pinned,family:4}]):cb(null,pinned,4),family:4,servername:url.hostname},response=>{
+  const request=https.request(url,{method:'GET',signal,headers:{'User-Agent':'StudyPilot-Syllabus/1.0','Accept':'text/html,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document','Accept-Encoding':'identity'},lookup:(_host,options,cb)=>options?.all?cb(null,[{address:pinned,family:4}]):cb(null,pinned,4),family:4,servername:url.hostname},response=>{
    if(response.statusCode!==200){response.resume();fail(Error('The public link did not return a document directly. Upload or paste it instead.'));return}
    const type=String(response.headers['content-type']||'').split(';')[0].toLowerCase();
    const encoding=response.headers['content-encoding'];if(encoding&&encoding!=='identity'){response.destroy();fail(Error('Compressed website responses are not supported.'));return}

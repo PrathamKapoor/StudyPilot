@@ -6,12 +6,18 @@ const { Profiles } = require('./profiles.cjs');
 const { buildDraft, cleanCourse, studyPlan, sources, text, integer } = require('./learning.cjs');
 const { hostedAvailable, hostedReply, reviewedText, lessonReply } = require('./conversation.cjs');
 const { assertShareable } = require('./privacy.cjs');
+const { approveModule } = require('./curriculum-approval.cjs');
+const { reviewDue } = require('./adaptive.cjs');
+const { configureGateway, gatewayRequest } = require('./gateway-client.cjs');
 const DAY = 86400000;
 
 function registerStudent({ handle, app, win, dialog, shell, readMaterial, searchWeb }) {
   const profiles = new Profiles(path.join(app.getPath('userData'), 'student-profiles'));
   let active, queue = Promise.resolve(), ticket, pending, lastAttempt = 0, lastCloud = 0;
-  let discoveries = new Map(), lastSearch = 0;
+  let discoveries = new Map(), lastSearch = 0, studySession = null, cloudToken = null, gatewayPending = null;
+  let gatewayUrl = null;
+  try { gatewayUrl = configureGateway(process.env.STUDYPILOT_GATEWAY_URL); } catch {}
+  win.on?.('blur', () => { studySession = null; });
   const serial = action => {
     const result = queue.then(action);
     queue = result.catch(() => {});
@@ -87,11 +93,11 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       return activate({ ...profile, state: await profiles.unlock(profile.id, input.passphrase) });
     },
     lock: () => {
-      pending?.controller.abort(); ticket = null;
+      pending?.controller.abort(); gatewayPending?.abort(); cloudToken = null; ticket = null; studySession = null;
       if (active) profiles.lock(active.id);
       active = null; discoveries.clear(); return true;
     },
-    status: () => { requireActive(); return { sources, hosted: hostedAvailable() }; },
+    status: () => { requireActive(); return { sources, hosted: hostedAvailable(), gatewayAvailable: !!gatewayUrl }; },
     draft: input => { requireActive(); return buildDraft(input); },
     'plan-draft': input => { requireActive(); return studyPlan(cleanCourse(input), {}); },
     'pick-syllabus': async () => {
@@ -109,7 +115,8 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       const previous = data.courses[existing], first = clean.modules[0].lessons[0].id;
       const kept = clean.modules.some(module => module.lessons.some(item => item.id === previous?.activeLesson));
       const record = { ...clean, created: previous?.created || Date.now(), progress: previous?.progress || {},
-        materials: previous?.materials || [], timetable: previous?.timetable || null, activeLesson: kept ? previous.activeLesson : first };
+        materials: previous?.materials || [], timetable: previous?.timetable || null, activeLesson: kept ? previous.activeLesson : first,
+        gatewayOutline: previous?.gatewayOutline, gatewayModules: previous?.gatewayModules, gatewayEvidence: previous?.gatewayEvidence };
       if (existing < 0) data.courses.push(record); else data.courses[existing] = record;
       data.activeCourse = clean.id;
       if (!data.threads.some(item => item.id === data.activeThread && item.courseId === clean.id)) {
@@ -117,6 +124,22 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
           .sort((a, b) => b.updated - a.updated)[0]?.id || null;
       }
     }),
+    'gateway-approve-module': input => update(data => {
+      const previous = input.courseId ? course(input.courseId, data) : null;
+      if (!previous && data.courses.length >= 24) throw Error('Remove a course before adding another.');
+      const approved = approveModule(input, previous);
+      if (previous) data.courses[data.courses.indexOf(previous)] = approved;
+      else data.courses.push(approved);
+      data.activeCourse = approved.id;
+      data.activeThread = data.threads.find(row => row.courseId === approved.id && !row.archived)?.id || null;
+    }),
+    'gateway-open-source': input => {
+      const selected = course(input.courseId);
+      const current = lesson(selected, input.lessonId);
+      const found = selected.gatewayEvidence?.[current.id]?.find(row => row.id === input.sourceId);
+      if (!found) throw Error('That source is unavailable in this lesson.');
+      return shell.openExternal(found.url).then(() => true);
+    },
     'plan-accept': input => update(data => {
       const selected = course(input.courseId, data), available = integer(input.minutes, 5, 120);
       selected.minutes = available;
@@ -136,23 +159,44 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       if (data.activeCourse !== selected.id) data.activeThread = data.threads.filter(item => item.courseId === selected.id && !item.archived)
         .sort((a, b) => b.updated - a.updated)[0]?.id || null;
       data.activeCourse = selected.id;
+      if (studySession && (studySession.courseId !== selected.id || studySession.lessonId !== selected.activeLesson)) studySession = null;
     }),
+    'study-timing': async input => {
+      const profile = requireActive();
+      const selected = course(input.courseId), current = lesson(selected, input.lessonId);
+      if (!['start', 'heartbeat', 'stop'].includes(input.event)) throw Error('Unknown timing event.');
+      if (selected.id !== profile.state.activeCourse || current.id !== selected.activeLesson) throw Error('Open this lesson before recording study time.');
+      const now = performance.now();
+      const enabled = win.isFocused() && win.isVisible();
+      const previous = studySession;
+      studySession = enabled && input.event !== 'stop' ? { courseId: selected.id, lessonId: current.id, now } : null;
+      if (!enabled || input.event === 'start' || previous?.courseId !== selected.id || previous.lessonId !== current.id) return state();
+      const age = now - previous.now;
+      // Discard missing heartbeats after idle/sleep rather than crediting the entire gap.
+      const elapsed = age >= 1000 && age <= 35000 ? Math.floor(age / 1000) : 0;
+      if (!elapsed) return state();
+      return update(data => {
+        const saved = course(selected.id, data).progress[current.id] ||= { attempts: [] };
+        saved.studySeconds = Math.min(100 * 3600, (saved.studySeconds || 0) + elapsed);
+      });
+    },
     progress: input => update(data => {
       const selected = course(input.courseId, data), current = lesson(selected, input.lessonId);
       const record = selected.progress[current.id] ||= { attempts: [] };
       if (input.field === 'complete') {
         record.complete = input.value === true;
         if (record.complete) {
-          const correct = record.attempts.at(-1)?.correct;
-          record.reviewAt = Date.now() + DAY * (record.difficulty === 'Hard' || correct === false ? 1 : 3);
+          record.reviewAt = reviewDue(record, Date.now());
         } else delete record.reviewAt;
       } else if (input.field === 'answer') {
         if (!current.quiz) throw Error('This lesson has no graded quiz.');
         const choice = integer(input.value, 0, current.quiz.choices.length - 1);
         record.attempts = [...record.attempts.slice(-39), { choice, correct: choice === current.quiz.correct, at: Date.now() }];
+        if (record.complete) record.reviewAt = reviewDue(record, Date.now());
       } else if (input.field === 'note') record.note = text(input.value, 12000);
       else if (input.field === 'scroll') record.scroll = integer(input.value, 0, 100000);
       else if (input.field === 'difficulty' && ['Easy', 'About right', 'Hard'].includes(input.value)) record.difficulty = input.value;
+      else if (input.field === 'timing-feedback' && ['more-time', 'less-time', 'about-right'].includes(input.value)) record.timingFeedback = input.value;
       else throw Error('Unknown lesson action.');
     }, input.field === 'note' && !input.value),
     material: async input => {
@@ -265,10 +309,32 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       filters: [{ name: 'Course material', extensions: ['txt', 'md', 'pdf', 'docx'] }] });
     return result.canceled ? null : readMaterial(result.filePaths[0]);
   }
-  handle('student', (name, data = {}) => serial(() => {
-    if (!Object.hasOwn(actions, name) || !data || typeof data !== 'object') throw Error('Unknown study action.');
-    return actions[name](data);
-  }));
+  async function gatewaySession(input) {
+    const profile = requireActive();
+    if (input?.token === null) { gatewayPending?.abort(); cloudToken = null; return { authenticated: false }; }
+    if (!gatewayUrl) throw Error('The inference gateway is unavailable. Keep studying in offline profile mode.');
+    if (typeof input?.token !== 'string' || !/^[A-Za-z0-9_.-]{20,4800}$/.test(input.token)) throw Error('Provide a hosted identity token.');
+    if (gatewayPending) throw Error('Stop or finish the current gateway request first.');
+    cloudToken = null;
+    const controller = new AbortController();
+    gatewayPending = controller;
+    try {
+      const envelope = { version: 1, requestId: randomUUID(), type: 'identity', publicOnly: true, input: {} };
+      const result = await gatewayRequest(gatewayUrl, envelope, { token: input.token, signal: controller.signal, emit() {} });
+      if (active !== profile || controller.signal.aborted || result.type !== 'complete') {
+        throw Error(result.data.message || 'Hosted identity could not be verified.');
+      }
+      cloudToken = input.token;
+      return { authenticated: true };
+    } finally { if (gatewayPending === controller) gatewayPending = null; }
+  }
+  handle('student', (name, data = {}) => {
+    if (name === 'gateway-session') return gatewaySession(data);
+    return serial(() => {
+      if (!Object.hasOwn(actions, name) || !data || typeof data !== 'object') throw Error('Unknown study action.');
+      return actions[name](data);
+    });
+  });
   handle('student-chat', async input => {
     const { profile, request, controller, online } = await serial(() => {
       const profile = requireActive();
@@ -300,5 +366,18 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     } finally { if (pending?.controller === controller) pending = null; }
   });
   handle('student-stop', () => { requireActive(); pending?.controller.abort(); return true; });
+  handle('gateway-request', async input => {
+    const profile = requireActive();
+    if (!gatewayUrl || !cloudToken) throw Error('Sign in to use online inference.');
+    if (gatewayPending) throw Error('Stop or finish the current gateway request first.');
+    const controller = new AbortController();
+    gatewayPending = controller;
+    try {
+      return await gatewayRequest(gatewayUrl, input, { token: cloudToken, signal: controller.signal, emit: event => {
+        if (active === profile && !win.isDestroyed()) win.webContents.send('studypilot:gateway-event', event);
+      } });
+    } finally { if (gatewayPending === controller) gatewayPending = null; }
+  });
+  handle('gateway-stop', () => { requireActive(); gatewayPending?.abort(); return true; });
 }
 module.exports = { registerStudent };

@@ -1,0 +1,69 @@
+# StudyPilot inference API v1
+
+The existing web planner and desktop lesson help remain available. The gateway is opt-in and accepts only explicitly reviewed public questions, drafts and educational-source URLs. Student profiles, notes, progress and conversations stay on the device. Validation accepts bounded public drafts for coverage checks.
+
+The [TypeScript contract](../webchat/server/gateway/contract.d.ts) defines request and event discriminants and local approval inputs.
+
+## Transport and identity
+
+Send `POST /api/v1/inference` with `Content-Type: application/json` and `Authorization: Bearer <Neon session JWT>`. Keep the JWT in the desktop main process. A successful `identity` call returns the hosted identity mode only. It does not create or unlock a local profile. The frontend may use the Neon client to sign in and then pass a session token to its privileged desktop adapter.
+
+```json
+{"version":1,"requestId":"78e777cd-d087-417d-aba9-db28fce1950e","type":"research","publicOnly":true,"input":{"topic":"thermodynamics","urls":[]}}
+```
+
+Generate a fresh UUID for every operation and retry. Reuse of a request ID for the same identity during its retention window returns 409. Abort the HTTP request with an `AbortController` to stop generation. Disconnect cancels active retrieval and provider calls. Retrying is explicit after partial output has appeared.
+
+| Type | Input |
+|---|---|
+| `identity` | Empty object. |
+| `chat` | `question` and optional `sourceUrls`. |
+| `research` | `topic` and optional `urls`. Returns checked excerpts and retrieval failures, with no model call. |
+| `intent` | `topic` and `level` of `beginner`, `intermediate` or `review`. This deterministic step sends nothing to inference. |
+| `outline` | `topic`, `level` and optional `sourceUrls`. Returns a proposed dependency-ordered outline. |
+| `module` | `topic`, `level`, `outline`, `moduleId` and optional `sourceUrls`. Generates one module. Save approved results locally. |
+| `questions` | `topic`, `level` and optional `sourceUrls`. Returns a small public practice draft. |
+| `validate` | `outline` and `modules`. Validates consistency and summarizes coverage, with no model call. |
+
+Each source URL is a public canonical HTTPS URL. No signed URLs or private attachments. Chat and curriculum operations re-resolve and re-check the selected public sources on the server. Model-produced URLs never enlarge the allowed set. Source failures are independent and never turn unverified search snippets into evidence.
+
+## Streaming
+
+The response is `text/event-stream`. Each frame has a named SSE event and a JSON object with `version`, `requestId`, monotonically increasing `sequence`, `type` and `data`. Data is untrusted plain text or JSON.
+
+| Event | Meaning |
+|---|---|
+| `start` | Request accepted, with operation type. |
+| `identity` | Hosted identity verified. |
+| `source` | Verified source metadata, excerpt and source ID. |
+| `research_warning` | A selected public resource could not be verified. |
+| `intent` | Normalized topic and level. |
+| `chat_delta` | Provisional answer text. Ignore citations until terminal validation. |
+| `outline`, `module`, `questions` | Schema-validated draft. It still requires learner review. |
+| `validation` | Coverage and consistency result. Claim verification remains bounded by the available evidence. |
+| `complete` | Successful terminal event. Client may retain the result as a draft. |
+| `failure` | Terminal event with a stable code and `recoverable`. Any streamed text remains partial. |
+
+Authentication, invalid requests, duplicate IDs and rate limits detected before stream start return an HTTP error JSON body. A dropped connection without a terminal event is incomplete. The gateway may switch to the eligible free fallback only before publishing provider text. It never turns a token-limit stop or provider error into a successful completion.
+
+## Local approval and scheduling contract
+
+The Electron student backend owns approved course state. Frontend integration should pass validated module content through the local IPC approval action before persistence and display structural validation separately from human educational approval. Session timing is recorded only when the frontend sends an explicit lesson timing action while its window is focused.
+
+| Student preload API | Use |
+|---|---|
+| `study.action('status')` | Check `gatewayAvailable`. Existing model demo and offline features have their existing flags. |
+| `study.action('gateway-session', { token })` | Verify a Neon session JWT and hold it only in the main process. Pass `null` to clear it. Local profile lock also clears it. |
+| `study.onGatewayEvent(listener)` | Subscribe to v1 events for the active request. The return value unsubscribes. |
+| `study.gateway(envelope)` | Begin one reviewed v1 request. Resolves with its terminal event or a normalized HTTP failure. Transport exceptions are incomplete responses. |
+| `study.stopGateway()` | Abort the active request. |
+| `study.action('gateway-approve-module', { approve: true, courseId?, minutes, outline, module, sources })` | Namespace a generated module into the open profile. The first approval creates the course; subsequent approvals specify the local course ID. Prerequisites must already be approved. Lesson IDs and progress remain stable. |
+| `study.action('gateway-open-source', { courseId, lessonId, sourceId })` | Opens an approved lesson citation in the default browser. |
+| `study.action('study-timing', { courseId, lessonId, event })` | Use `start` on entry, `heartbeat` about every 15 seconds during reading, and `stop` on exit. The main process ignores long gaps and inactive windows. |
+| `study.action('progress', { courseId, lessonId, field: 'timing-feedback', value })` | Accepts `more-time`, `less-time`, or `about-right`. |
+
+An approved course may contain `gatewayOutline`, `gatewayModules`, and `gatewayEvidence`. Evidence is keyed by the local lesson ID. The source label and exact excerpt accompany each citation. Keep the draft and evidence on the device between operations.
+
+## Local development
+
+Under `webchat`, set `STUDYPILOT_GATEWAY_MODE=development` in the environment and run `node --env-file-if-exists=.env.local server/gateway/dev.mjs`. The server binds to loopback only. For a desktop test, launch with `STUDYPILOT_GATEWAY_URL=http://127.0.0.1:3015/api/v1/inference`. Auth accepts a Neon JWT or a separate high-entropy development token. In production mode, development tokens and NVIDIA developer access are disabled, and the gateway requires hosted authentication and the Neon quota store.
