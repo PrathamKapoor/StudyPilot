@@ -1,5 +1,18 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {catalog,flatten,makeSchedule,validateCourse,grade} from '../src/curriculum.js';
 test('all original courses are valid and every lesson has an answer and explanation',()=>{for(const c of catalog){assert.equal(validateCourse(c),c);const lessons=flatten(c);assert.ok(lessons.length>=4);assert.equal(new Set(lessons.map(l=>l.id)).size,lessons.length);for(const l of lessons){assert.equal(grade(l,l.quiz.correct).passed,true);assert.equal(grade(l,(l.quiz.correct+1)%4).passed,false)}}});
-test('schedule groups remaining lessons to match available time',()=>{const ls=flatten(catalog[0]);const days=makeSchedule(ls,60,{'0:0':{passed:true}});assert.equal(days.flatMap(d=>d.lessons).length,ls.length-1);assert.ok(days.every(d=>d.minutes<=60));assert.ok(days.flatMap(d=>d.lessons).every(l=>l.id!=='0:0'));assert.ok(makeSchedule(ls,20).every(d=>d.lessons.length===1));});
+test('schedule groups remaining lessons to match available time',()=>{const ls=flatten(catalog[0]);const days=makeSchedule(ls,60,{'0:0':{passed:true}});assert.equal(days.flatMap(d=>d.lessons).length,ls.length-1);assert.ok(days.every(d=>d.minutes<=60));assert.ok(days.flatMap(d=>d.lessons).every(l=>l.id!=='0:0'));});
+test('long lessons keep their identity and fit the daily budget across sessions', () => {
+  const lessons = [{ id: 'a', minutes: 10 }, { id: 'b', minutes: 45 },
+    { id: 'c', minutes: 15 }, { id: 'd', minutes: 80 }];
+  const days = makeSchedule(lessons, 20, { d: { passed: true } });
+  assert.deepEqual(days.map(day => day.minutes), [10, 20, 20, 20]);
+  assert.deepEqual(days.flatMap(day => day.lessons.map(
+    ({ id, minutes, part, parts }) => [id, minutes, part, parts],
+  )), [
+    ['a', 10, undefined, undefined], ['b', 20, 1, 3], ['b', 20, 2, 3],
+    ['b', 5, 3, 3], ['c', 15, undefined, undefined],
+  ]);
+  assert.equal(lessons[1].minutes, 45);
+});
 test('invalid teacher course rejects unsafe or incomplete content shapes',()=>{const c=structuredClone(catalog[0]);c.modules[0].lessons[0].quiz.correct=4;assert.throws(()=>validateCourse(c));assert.throws(()=>validateCourse({title:'bad',description:'',modules:[]}));assert.throws(()=>grade(flatten(catalog[0])[0],null));});

@@ -21,7 +21,33 @@ function renderLesson(){const l=current();$('lesson-module').textContent=l.modul
 function showQuiz(){const q=current().quiz;$('quiz-view').hidden=false;$('quiz-question').textContent=q.question;$('quiz-options').replaceChildren(...q.choices.map((choice,i)=>{const label=el('label'),input=el('input');input.type='radio';input.name='answer';input.value=i;input.required=true;label.append(input,el('span',choice));return label}));$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;$('submit-answer').disabled=false;quizAnswered=false;emotion('listening','You’ve got this.');$('quiz-view').scrollIntoView({block:'nearest',behavior:'smooth'})}
 $('quiz-view').onsubmit=e=>{e.preventDefault();if(quizAnswered)return;const value=new FormData(e.currentTarget).get('answer');if(value===null)return;const l=current(),q=l.quiz,result=grade(l,Number(value)),s=stats(),p=s.lessons[l.id]||={attempts:0,passed:false,wrong:0};p.attempts++;s.attempts++;if(result.passed){p.passed=true;s.correct++}else{p.wrong++;p.passed=false}p.last=Date.now();quizAnswered=true;$('submit-answer').disabled=true;for(const input of $('quiz-options').querySelectorAll('input'))input.disabled=true;const feedback=$('quiz-feedback');feedback.hidden=false;feedback.dataset.result=result.passed?'correct':'wrong';feedback.textContent=(result.passed?'Correct. ':'Not quite. ')+q.explanation;$('quiz-next-actions').hidden=false;$('next-lesson').hidden=!result.passed;$('retry-quiz').hidden=result.passed;emotion(result.passed?'happy':'concerned',result.passed?'Nicely done!':'Let’s revisit this.');metrics();renderOutline();save()};
 $('start-quiz').onclick=showQuiz;$('retry-quiz').onclick=showQuiz;$('next-lesson').onclick=()=>{const ls=lessons(),idx=ls.findIndex(l=>l.id===lessonId),next=ls[idx+1];if(next)openLesson(next.id);else{showTab('review');emotion('happy','You reached the end!')}};
-function renderSchedule(){const s=stats();const list=lessons().filter(l=>!s.lessons[l.id]?.passed).sort((a,b)=>Number(!!s.lessons[b.id]?.wrong)-Number(!!s.lessons[a.id]?.wrong));const days=makeSchedule(list,budget,s.lessons);const root=$('schedule');root.replaceChildren();if(!days.length){root.append(el('p','All lessons passed. Open Review to revisit difficult topics.','hint'));return}for(const day of days){const card=el('article',undefined,'schedule-day'),head=el('header','Day '+day.number);head.append(el('span',day.minutes+' minutes'+(day.minutes>budget?' · longer lesson':'')));card.append(head);for(const l of day.lessons){const b=btn(l.title,()=>openLesson(l.id));b.append(el('small',(s.lessons[l.id]?.wrong?'Review · ':'')+l.minutes+' min'));card.append(b)}root.append(card)}}
+function renderSchedule() {
+  const { lessons: progress } = stats();
+  const pending = lessons().sort((a, b) => Number(!!progress[b.id]?.wrong) - Number(!!progress[a.id]?.wrong));
+  const days = makeSchedule(pending, budget, progress);
+  const root = $('schedule');
+  root.replaceChildren();
+  if (!days.length) {
+    root.append(el('p', 'All lessons passed. Open Review to revisit difficult topics.', 'hint'));
+    return;
+  }
+  for (const day of days) {
+    const card = el('article', undefined, 'schedule-day');
+    const heading = el('header', 'Day ' + day.number);
+    heading.append(el('span', day.minutes + ' minutes'));
+    card.append(heading);
+    for (const lesson of day.lessons) {
+      const button = btn(lesson.title, () => openLesson(lesson.id));
+      const detail = [];
+      if (progress[lesson.id]?.wrong) detail.push('Review');
+      if (lesson.parts > 1) detail.push('Part ' + lesson.part + ' of ' + lesson.parts);
+      detail.push(lesson.minutes + ' min');
+      button.append(el('small', detail.join(' · ')));
+      card.append(button);
+    }
+    root.append(card);
+  }
+}
 function renderReview(){const root=$('review-list');root.replaceChildren();const s=stats(),weak=lessons().filter(l=>s.lessons[l.id]?.wrong);if(!weak.length){root.append(el('p','No difficult topics recorded yet. Complete a knowledge check first.','hint'));return}for(const l of weak){const p=s.lessons[l.id],card=el('article',undefined,'review-card'),text=el('div');text.append(el('strong',l.title),el('p',p.wrong+' missed attempt'+(p.wrong===1?'':'s')+' · '+(p.passed?'Now understood':'Needs review')));card.append(text,btn('Review →',()=>openLesson(l.id),'secondary'));root.append(card)}}
 function renderCatalog(){const root=$('catalog-grid');root.replaceChildren();for(const [i,c] of courses.entries()){const card=el('article',undefined,'catalog-card'),color=el('div',c.title.split(' ').filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase(),'catalog-color'),content=el('div');content.append(el('span',c.category||'Teacher course','course-kicker'),el('h2',c.title),el('p',c.description),el('p',c.modules.length+' modules · '+flatten(c).length+' lessons'),btn('Open course →',()=>selectCourse(c.id),'primary'));card.append(color,content);root.append(card)}}
 for(const page of ['learn','catalog','teacher']){for(const prefix of ['nav-','mobile-'])$(prefix+page).onclick=()=>showView(page)}$('side-catalog').onclick=()=>showView('catalog');for(const page of ['lesson','plan','review','syllabus'])$('tab-'+page).onclick=()=>showTab(page);$('daily-budget').value=String(budget);$('daily-budget').onchange=()=>{budget=Number($('daily-budget').value);renderSchedule();save()};$('continue-study').onclick=$('today-go').onclick=()=>{const next=lessons().find(l=>!stats().lessons[l.id]?.passed);next?openLesson(next.id):showTab('review')};$('export-progress').onclick=()=>download('studypilot-progress.json',{course:course().title,seconds:stats().seconds,attempts:stats().attempts,correct:stats().correct,lessons:lessons().map(l=>({title:l.title,...stats().lessons[l.id]}))});

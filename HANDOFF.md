@@ -1,0 +1,58 @@
+# StudyPilot handoff
+
+## 1. Current phase
+
+Local web and native reproduction, followed by a scoped course scheduling fix. Local web verification is complete. Live provider and packaged desktop verification remain open.
+
+## 2. Work completed
+
+Reproduced the archive on Windows with Node 24.19.0, Python 3.13.14 and the machine's existing pypdf 6.16.1. Created a blank local planner environment file from the template. Updated the browser schedule so a lesson that exceeds the selected daily limit spans several labeled sessions. Each session opens the same lesson and the quiz is still the completion check.
+
+## 3. Files changed
+
+- `webchat/src/curriculum.js` calculates daily totals and assigns session numbers.
+- `webchat/src/course.js` renders session labels and durations.
+- `webchat/test/course.test.mjs` verifies the cap, minutes, order, identity and exclusion of completed lessons.
+- `webchat/test/course_smoke.py` checks labels, daily totals and lesson navigation at two viewport sizes.
+- `FLOW.md`, `DECISIONS.md` and `HANDOFF.md` record behavior, decisions and verification.
+
+## 4. Current architecture and state
+
+Web landing, courses and chat build with `webchat/build.mjs`. The course browser handles learning, assessment, scheduling and teacher course JSON. Optional cloud planning sends consent and a fixed public course ID to `/api/planner`. Hosted chat has its own review flow. Electron launches separately from the repository root and uses the Python service and scoped native workspace.
+
+## 5. Decisions made
+
+D-001 uses time blocks on the existing lesson identity. The browser can build a plan for any valid imported teacher course using its authored durations.
+
+## 6. Requirements and constraints
+
+Preserve the original landing and demo. Keep planner credentials server-side in `webchat/.env.local`, separate from the pilot access code. Keep private student data local and retain the fixed public catalog and provider privacy gates for the pilot. Treat imported content as data. Preserve the deterministic offline planner and keep the desktop release separate.
+
+## 7. Testing and verification
+
+- `npm ci`, `npm run build` and `npm test` in `webchat` succeeded. The focused regression failed before the fix and passed afterward. All 22 web tests passed.
+- `python test/smoke.py` passed chat and course flows at 390px and 1440px with mocked providers.
+- The loopback helper served landing, courses and chat. Planner disabled returned 503, missing chat consent and an invalid syllabus URL returned 400, a foreign origin returned 403, and the local environment file route returned 404.
+- Root `npm ci`, `npm run build:renderer`, `npm start`, and `python desktop/smoke_native.py` succeeded. The native smoke used the development executable and temporary course data.
+- Root `python -m unittest -q` passed 64 tests. Root `npm test` passed 12 of 13. Windows denied fixture creation with `EPERM` before the symlink boundary assertion. Ubuntu WSL also could not mount its existing virtual disk.
+- GitHub web run 51791372597 finished successfully for the starting commit `e72d24b0835e06b7f2a4dd068f596961937dc307`. The production course page returned HTTP 200 during the starting audit. This is baseline evidence.
+
+## 8. Known issues and risks
+
+Session numbers do not mark exact places within lesson content. The GitHub workflow and live service checks above cover the starting commit. The production pilot's access code is not account-level authentication or distributed quota enforcement. Local installs reported npm advisories. No package updates were made in this change.
+
+## 9. Unfinished work
+
+Verify the local pilot UI with user-provided credentials and the separate access code. GLM availability remains unverified live. Packaged desktop smoke belongs to a desktop release. Syllabus-to-course drafts, prerequisite-aware scheduling and teacher review remain open.
+
+## 10. Next subphase
+
+Define a local syllabus-to-draft workflow with excerpts tied to source locations. Test that teachers can review and edit drafts before publishing them into the local course library. Start with representative synthetic syllabi and test malformed sources, unsupported sections and extraction failures. Verify that local imports cause no network request. Compare draft usefulness with the existing manual teacher workflow in user testing before broadening it.
+
+## 11. Critical context
+
+`webchat/dev-server.mjs` is an archive-only loopback helper. Start it from the extracted `webchat` directory after building. The historical archive predates the current cloud route. A plain Git checkout uses the tracked build and deploy configuration.
+
+## 12. Agent instructions
+
+Check Git status, CI and deployment provenance before editing. Read the extracted archive's `START-HERE-LOCAL.md` and `handoff/CURRENT-STATUS.md` alongside this handoff. Keep provider credentials and student data out of Git and source archives. Preserve the separate Carryleaf and Traceback projects.

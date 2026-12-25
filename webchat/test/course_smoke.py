@@ -24,7 +24,20 @@ try:
             nav('catalog');expect(page.locator('.catalog-card')).to_have_count(4);page.locator('.catalog-card').filter(has_text='Python programming').get_by_role('button').click()
             expect(page.locator('#course-title')).to_have_text('Python programming');page.click('#start-quiz')
             page.locator('#quiz-options input').nth(0).check();page.click('#submit-answer');expect(page.locator('#quiz-feedback')).to_contain_text('Not quite')
-            page.click('#tab-plan');expect(page.locator('#schedule')).to_contain_text('Review');page.select_option('#daily-budget','60');expect(page.locator('#schedule')).to_contain_text('Day 1')
+            page.click('#tab-plan')
+            expect(page.locator('#schedule')).to_contain_text('Review')
+            page.select_option('#daily-budget','20')
+            parts=page.locator('#schedule button').filter(has_text='Branching and loops')
+            expect(parts).to_have_count(2)
+            expect(parts.nth(0)).to_contain_text('Part 1 of 2 · 20 min')
+            expect(parts.nth(1)).to_contain_text('Part 2 of 2 · 5 min')
+            assert all(int(t.split()[0]) <= 20 for t in page.locator('#schedule header span').all_text_contents())
+            parts.nth(1).click()
+            expect(page.locator('#lesson-title')).to_have_text('Branching and loops')
+            page.click('#tab-plan')
+            page.select_option('#daily-budget','60')
+            expect(page.locator('#schedule')).to_contain_text('Day 1')
+            expect(parts).to_have_count(1)
             page.locator('#plan-view .plan-assistant').filter(has=page.locator('#plan-goal')).evaluate('(e)=>e.open=true');page.fill('#plan-goal','Midterm');page.click('#prepare-plan');expect(page.locator('#plan-prompt')).to_have_value(__import__('re').compile('.*Python programming.*Midterm.*'));assert not sent
             page.click('#ai-plan');expect(page.locator('#ai-plan-result')).to_contain_text('Study and review daily.');assert len(sent)==1 and sent[0]['confirm']
             # Separate optional API: exact reviewed payload, no automatic schedule change.

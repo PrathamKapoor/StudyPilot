@@ -38,8 +38,29 @@ export const catalog=[
  ]}]}
 ];
 export function flatten(course){return course.modules.flatMap((m,mi)=>m.lessons.map((l,li)=>({...l,id:mi+':'+li,module:m.title,moduleIndex:mi})))}
-export function makeSchedule(lessons,minutesPerDay,progress={}){
- const days=[];let day={number:1,minutes:0,lessons:[]};for(const l of lessons){if(progress[l.id]?.passed)continue;if(day.lessons.length&&day.minutes+l.minutes>minutesPerDay){days.push(day);day={number:day.number+1,minutes:0,lessons:[]}}day.lessons.push(l);day.minutes+=l.minutes}if(day.lessons.length)days.push(day);return days;
+export function makeSchedule(lessons, minutesPerDay, progress = {}) {
+  if (!Number.isInteger(minutesPerDay) || minutesPerDay < 1) {
+    throw new RangeError('Choose a positive daily study budget.');
+  }
+  const days = [];
+  let day = { number: 1, minutes: 0, lessons: [] };
+  for (const lesson of lessons) {
+    if (progress[lesson.id]?.passed) continue;
+    const parts = Math.ceil(lesson.minutes / minutesPerDay);
+    let remaining = lesson.minutes;
+    for (let part = 1; part <= parts; part++) {
+      const minutes = Math.min(remaining, minutesPerDay);
+      if (day.minutes + minutes > minutesPerDay) {
+        days.push(day);
+        day = { number: day.number + 1, minutes: 0, lessons: [] };
+      }
+      day.lessons.push(parts > 1 ? { ...lesson, minutes, part, parts } : lesson);
+      day.minutes += minutes;
+      remaining -= minutes;
+    }
+  }
+  if (day.lessons.length) days.push(day);
+  return days;
 }
 export function validateCourse(c){if(!c||typeof c.title!=='string'||!c.title.trim()||c.title.length>100||typeof c.description!=='string'||c.description.length>1000||!Array.isArray(c.modules)||c.modules.length<1||c.modules.length>20)throw Error('Invalid course title, description or module list.');
  let i=0;const str=(v,n)=>typeof v==='string'&&v.trim()&&v.length<=n;for(const m of c.modules){if(!str(m.title,100)||!Array.isArray(m.lessons)||!m.lessons.length||m.lessons.length>30)throw Error('Every module needs a title and lesson.');for(const l of m.lessons){if(++i>80||!str(l.title,100)||!str(l.objective,500)||!str(l.body,12000)||!str(l.example,4000)||!Number.isInteger(l.minutes)||l.minutes<5||l.minutes>120||!l.quiz||!str(l.quiz.question,500)||!Array.isArray(l.quiz.choices)||l.quiz.choices.length!==4||!l.quiz.choices.every(v=>str(v,350))||!Number.isInteger(l.quiz.correct)||l.quiz.correct<0||l.quiz.correct>3||!str(l.quiz.explanation,800))throw Error('Every lesson needs valid content and four quiz choices.')}}return c}
