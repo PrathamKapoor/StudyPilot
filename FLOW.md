@@ -1,5 +1,11 @@
 # StudyPilot flow
 
+## Public entry and first launch
+
+The public web root and `/about.html` render the restored landing page. **Try Now** opens `/start.html` for a fresh browser. That page offers the existing browser workspace and explains where to create or unlock a Windows profile. With an unexpired saved conversation or course, **Try Now** opens `/study.html` or `/course.html` directly through the existing restore logic. The **Ask Pip** application links still open `/study.html`.
+
+On a fresh Electron installation the same landing opens at `studypilot://app/welcome.html`. **Try Now** and **Sign in** navigate to the existing `student.html` profile screen. Local profile creation and unlock open the existing student workspace. Subsequent launches and installations with existing profiles enter the profile screen directly. A separate welcome marker only records that the welcome has been opened. The public screen has no study IPC bridge. Direct routes and browser back and forward navigation remain available.
+
 ## 1. Local course planning
 
 The learner opens `webchat/course.html`, answers knowledge checks, and selects a daily time limit in Study plan.

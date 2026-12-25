@@ -1,0 +1,26 @@
+import {build} from 'esbuild';
+import {copyFile,mkdir,readFile,writeFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const require=createRequire(import.meta.url);
+const sansFont=require.resolve('geist/fonts/geist-sans/Geist-Variable.woff2');
+const source=fileURLToPath(new URL('./',import.meta.url));
+
+export async function buildLanding(destination,{native=false}={}){
+  await Promise.all(['assets','dist'].map(name=>mkdir(join(destination,name),{recursive:true})));
+  const markup=await readFile(join(source,'index.html'),'utf8');
+  const landing=native?markup.replace('data-platform="web"','data-platform="native"')
+    .replace('<title>StudyPilot | Your personal study companion</title>','<title>StudyPilot</title>')
+    .replace('<script type="module" src="/dist/landing.js">','<script defer src="/dist/landing.js">')
+    .replaceAll(/href="\/start\.html(?:#desktop-profile)?"/g,'href="/desktop/student.html"'):markup;
+  const copies=[['landing.css','landing.css'],...['demo-poster.jpg','studypilot-demo.mp4','studypilot.svg'].map(asset=>[`assets/${asset}`,`assets/${asset}`])];
+  await Promise.all([
+    ...copies.map(([input,output])=>copyFile(join(source,input),join(destination,output))),
+    copyFile(sansFont,join(destination,'assets/geist-sans.woff2')),
+    writeFile(join(destination,'index.html'),landing),
+    build({absWorkingDir:source,entryPoints:['src/landing.jsx'],bundle:true,jsx:'automatic',format:native?'iife':'esm',minify:true,target:'chrome120',outfile:join(destination,'dist/landing.js')}),
+    ...(native?[]:[writeFile(join(destination,'about.html'),landing),copyFile(join(source,'start.html'),join(destination,'start.html'))]),
+  ]);
+}

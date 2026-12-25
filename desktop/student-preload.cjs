@@ -1,6 +1,6 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
-contextBridge.exposeInMainWorld('study', {
+if (globalThis.location?.href.split('#')[0] === 'studypilot://app/desktop/student.html') contextBridge.exposeInMainWorld('study', {
   action: (name, data) => ipcRenderer.invoke('studypilot:student', name, data),
   ask: input => ipcRenderer.invoke('studypilot:student-chat', input),
   stop: () => ipcRenderer.invoke('studypilot:student-stop'),

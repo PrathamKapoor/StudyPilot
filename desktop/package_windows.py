@@ -42,6 +42,7 @@ def main():
         for filename in ("main.cjs","preload.cjs","workspace.cjs","privacy.cjs","catalog.cjs","catalog.json","AGENTS.md","index.html","style.css","renderer.js","mascot.js","mascot.bundle.js","dialogue.json","dialogue.bundle.js","student.html","student.css","student-theme.css","student-shell.bundle.js","student-shell.bundle.css","student-ui.js","student.cjs","student-preload.cjs","profiles.cjs","learning.cjs","conversation.cjs","studypilot.svg","geist-sans.woff2","geist-mono.woff2","geist-license.txt"):
             shutil.copy2(ROOT/"desktop"/filename,app/"desktop"/filename)
         shutil.copy2(ROOT/"desktop/studypilot.png",app/"desktop/studypilot.png")
+        shutil.copytree(ROOT/"desktop/intro",app/"desktop/intro")
         shutil.copy2(ROOT/"webchat/src/react-bits/LICENSE.md",app/"LICENSE-react-bits.md")
         for filename in ("adaptive.cjs","curriculum-approval.cjs","gateway-client.cjs"):
             shutil.copy2(ROOT/"desktop"/filename,app/"desktop"/filename)
