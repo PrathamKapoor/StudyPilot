@@ -39,40 +39,31 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
         assert page.evaluate('document.documentElement.scrollWidth === innerWidth')
         capture(page, 'landing', width)
         capture(page, 'full-landing', width, True)
-        pip = page.locator('#pip-scene')
-        opening_size = pip.bounding_box()['height']
-        assert opening_size > height * .20
-        settled_size, distance = (93, 42) if width == 390 else (112, 72)
 
-        def scroll_to(position):
-            page.evaluate("(y) => window.scrollTo({top: y, behavior: 'instant'})", position)
+        page.evaluate("document.querySelector('#pip-universe').scrollIntoView({block: 'start', behavior: 'instant'})")
+        page.wait_for_timeout(300)
+        if width == 1440:
+            stage = page.locator('#pip-stage').bounding_box()
+            page.mouse.move(stage['x'] + stage['width'] * 0.2, stage['y'] + stage['height'] * 0.25)
+            page.wait_for_timeout(350)
+            t1 = page.evaluate("() => [...document.querySelectorAll('.artifact')].map(el => getComputedStyle(el).transform)")
+            page.mouse.move(stage['x'] + stage['width'] * 0.85, stage['y'] + stage['height'] * 0.75)
+            page.wait_for_timeout(350)
+            t2 = page.evaluate("() => [...document.querySelectorAll('.artifact')].map(el => getComputedStyle(el).transform)")
+            assert t1 != t2
 
-        def expect_size(size):
-            page.wait_for_function(
-                "(height) => Math.abs(document.querySelector('#pip-scene').getBoundingClientRect().height - height) < 1",
-                arg=size,
-            )
+        page.get_by_role('button', name='20m', exact=True).click()
+        assert '1/2' in page.locator('#artifact-plan-days').inner_text()
+        page.get_by_role('button', name='B Right rotation').click()
+        expect(page.locator('body')).to_have_attribute('data-pip', 'happy')
+        capture(page, 'pip-active', width)
 
-        scroll_to(distance / 2)
-        expect_size((opening_size + settled_size) / 2)
-        capture(page, 'pip-mid-scroll', width)
-        scroll_to(distance)
-        expect_size(settled_size)
-        capture(page, 'pip-settled', width)
-        scroll_to(distance + 40)
-        expect_size(settled_size)
-        scroll_to(0)
-        expect_size(opening_size)
-        page.emulate_media(reduced_motion='reduce')
-        expect_size(settled_size)
-        page.emulate_media(reduced_motion='no-preference')
-        expect_size(opening_size)
-
+        page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
         page.get_by_role('link', name='Watch the demo').click()
         page.wait_for_function("document.querySelector('#product-demo').currentTime > .25")
         expect(page.locator('#demo-toggle')).to_have_text('Pause demo')
         page.locator('#demo-toggle').click()
-        page.locator('#product-demo').scroll_into_view_if_needed()
+        page.evaluate("document.querySelector('#demo').scrollIntoView({block: 'start', behavior: 'instant'})")
         capture(page, 'demo', width)
         if width == 390:
             page.locator('#menu-toggle').click()
@@ -108,6 +99,6 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
         expect(page.locator('#course-title')).to_have_text('Python programming')
         assert not errors,errors
         page.close()
-        print(f'PASS public landing, demo, entry, navigation and unchanged browser course state at {width}×{height}',flush=True)
+        print(f'PASS public landing, Pip stage, demo, entry, navigation and unchanged browser course state at {width}×{height}',flush=True)
     browser.close()
     server.shutdown()
