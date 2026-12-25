@@ -1,5 +1,7 @@
 """Verify the student workspace in Electron using temporary local profiles."""
 import os
+import ctypes
+from ctypes import wintypes
 from pathlib import Path
 import socket
 import subprocess
@@ -17,7 +19,49 @@ SCREENSHOTS = os.getenv("PILOT_STUDENT_SCREENSHOTS")
 
 def screenshot(page, name):
     if SCREENSHOTS:
+        page.evaluate('document.fonts.ready')
         page.screenshot(path=str(Path(SCREENSHOTS) / (name + ".png")))
+
+
+def resize_native(page, width, height):
+    if sys.platform != 'win32':
+        page.set_viewport_size({'width': width, 'height': height})
+        return
+    user32 = ctypes.windll.user32
+    windows = []
+    callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    @callback_type
+    def find_window(hwnd, _):
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == page.electron_pid and user32.IsWindowVisible(hwnd):
+            title = ctypes.create_unicode_buffer(100)
+            user32.GetWindowTextW(hwnd, title, len(title))
+            if title.value == 'StudyPilot':
+                windows.append(hwnd)
+        return True
+
+    user32.EnumWindows(find_window, 0)
+    assert len(windows) == 1, windows
+    hwnd = windows[0]
+    outer, client = wintypes.RECT(), wintypes.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(outer))
+    user32.GetClientRect(hwnd, ctypes.byref(client))
+    frame_x = (outer.right - outer.left) - client.right
+    frame_y = (outer.bottom - outer.top) - client.bottom
+    assert user32.SetWindowPos(hwnd, 0, 0, 0, width + frame_x, height + frame_y, 0x15)
+    # CDP capture uses the exact content viewport independently of the OS frame.
+    page.set_viewport_size({'width': width, 'height': height})
+
+
+def screenshot_matrix(page, name):
+    if not SCREENSHOTS:
+        return
+    for width, height in SIZES[:3]:
+        resize_native(page, width, height)
+        screenshot(page, f'{name}-{width}x{height}')
+    resize_native(page, 1440, 900)
 
 
 def launch(pw, folder, executable):
@@ -29,7 +73,7 @@ def launch(pw, folder, executable):
     args = [str(executable)]
     if not os.getenv("PILOT_PACKAGED"):
         args.append(str(ROOT))
-    args.extend(["--enable-unsafe-swiftshader", "--use-angle=swiftshader",
+    args.extend(["--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--force-device-scale-factor=1",
                  f"--remote-debugging-port={port}", f"--user-data-dir={folder}"])
     process = subprocess.Popen(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -45,7 +89,8 @@ def launch(pw, folder, executable):
         context = browser.contexts[0]
         page = context.pages[0] if context.pages else context.wait_for_event("page")
         page.wait_for_url("studypilot://app/desktop/student.html")
-        page.set_viewport_size({"width": 1440, "height": 900})
+        page.electron_pid = process.pid
+        resize_native(page, 1440, 900)
         return process, page
     except Exception:
         stop(process)
@@ -66,6 +111,7 @@ def navigate(page, label):
 
 
 def create_course(page, topic):
+    page.get_by_role("button", name="Advanced settings").click()
     page.fill("#topic", topic)
     page.get_by_role("button", name="Review course draft").click()
     expect(page.get_by_label("Course title")).to_have_value(topic)
@@ -75,6 +121,8 @@ def create_course(page, topic):
 
 
 if __name__ == "__main__":
+    if sys.platform == 'win32':
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     default = ROOT / ("node_modules/electron/dist/electron.exe" if sys.platform == "win32" else "node_modules/electron/dist/electron")
     executable = Path(os.environ.get("ELECTRON", str(default)))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch, sync_playwright() as pw:
@@ -85,20 +133,40 @@ if __name__ == "__main__":
         try:
             expect(page.locator("#profile-title")).to_have_text("Create a local profile")
             screenshot(page, "01-local-profile")
+            screenshot_matrix(page, "auth")
             page.fill("#profile-name", "River")
             page.fill("#passphrase", "A synthetic study passphrase")
             page.click("#profile-submit")
-            expect(page.locator("#page-title")).to_have_text("Plan a course")
-            screenshot(page, "02-first-course")
+            expect(page.locator("#home-heading")).to_have_text("What do you want to learn?")
+            expect(page.locator("#conversation-shelf")).to_be_visible()
+            page.keyboard.press("Control+k")
+            expect(page.locator("#conversation-search")).to_be_focused()
+            page.locator('#shelf-toggle').click()
+            expect(page.locator('#conversation-shelf')).to_be_hidden()
+            page.locator('#shelf-toggle').click()
+            screenshot_matrix(page, "empty-chat")
             assert page.evaluate("window.pilot === undefined && typeof require === 'undefined'")
-            create_course(page, "AVL trees")
+            page.fill("#question", "I want to learn AVL trees")
+            page.locator("#question").press("Enter")
+            expect(page.get_by_role('heading', name='How much experience do you have?')).to_be_visible()
+            page.get_by_label('Experience', exact=True).select_option('Some experience')
+            screenshot_matrix(page, "guided-planning")
+            page.get_by_role('button', name='Continue', exact=True).click()
+            page.get_by_label('Minutes per day', exact=True).fill('20')
+            page.get_by_role('button', name='Continue', exact=True).click()
+            page.get_by_role('button', name='Continue', exact=True).click()
+            page.get_by_role('button', name='Review course draft').click()
+            expect(page.get_by_label('Course title')).to_have_value('AVL trees')
+            expect(page.get_by_label('Minutes per day', exact=True)).to_have_value('20')
+            screenshot_matrix(page, "curriculum-approval")
+            page.get_by_role('button', name='Approve course').click()
             expect(page.locator("#lesson-title")).to_have_text("Tree height and balance")
             page.get_by_role("button", name="Mark complete").click()
             page.get_by_role("button", name="Next →").click()
             expect(page.locator("#lesson-title")).to_have_text("AVL rotations")
             expect(page.locator("#pip-canvas")).to_have_attribute("data-rendered", "true", timeout=25000)
             for width, height in SIZES:
-                page.set_viewport_size({"width": width, "height": height})
+                resize_native(page, width, height)
                 box = page.locator("#player").bounding_box()
                 assert box and box["height"] <= height
                 assert page.evaluate("document.documentElement.scrollHeight === innerHeight")
@@ -134,10 +202,12 @@ if __name__ == "__main__":
             page.locator("#question").press("Enter")
             expect(page.locator("#transcript .turn")).to_have_count(4)
             screenshot(page, "04-chat")
+            screenshot_matrix(page, "active-conversation")
             page.get_by_role("radio").first.check()
             page.get_by_role("button", name="Check answer").click()
             expect(page.locator("#quiz-feedback")).to_contain_text("Try again")
             screenshot(page, "05-checkpoint")
+            screenshot_matrix(page, "quiz")
             page.get_by_role("button", name="Retry checkpoint").click()
             page.get_by_role("radio").nth(1).check()
             page.get_by_role("button", name="Check answer").click()
@@ -165,7 +235,13 @@ if __name__ == "__main__":
             page.get_by_label("Show Pip beside lessons").check()
             navigate(page, "Study workspace")
             expect(page.locator("#pip-canvas")).to_have_attribute("data-hat", "grad")
+            navigate(page, "Settings")
+            page.get_by_label("Animate Pip").check()
+            page.get_by_label("Background effect").select_option("veil")
+            navigate(page, "Study workspace")
+            expect(page.locator("body")).to_have_attribute("data-motion", "on")
             screenshot(page, "06-dark-pip")
+            screenshot_matrix(page, "pip-beside-lesson")
             assert not faults, faults
         finally:
             stop(process)
@@ -181,6 +257,7 @@ if __name__ == "__main__":
             expect(page.locator("#lesson-title")).to_have_text("AVL rotations")
             expect(page.locator("#transcript")).to_contain_text("heavy branch")
             screenshot(page, "07-restored")
+            screenshot_matrix(page, "restored-session")
             page.get_by_role("button", name="Notes", exact=True).click()
             expect(page.locator("#dialog textarea")).to_have_value("Practice the zig-zag case tomorrow.")
             page.locator("#close-dialog").click()
@@ -190,6 +267,11 @@ if __name__ == "__main__":
             page.get_by_label("Chat title").fill("Energy bookkeeping")
             page.get_by_role("button", name="Save name").click()
             expect(row).to_contain_text("Energy bookkeeping")
+            page.fill('#conversation-search', 'bookkeeping')
+            expect(page.get_by_role('option', name='Energy bookkeeping')).to_have_count(1)
+            page.fill('#conversation-search', 'no matching thread')
+            expect(page.get_by_text('No matching conversations')).to_be_visible()
+            page.fill('#conversation-search', '')
             row.get_by_role("button", name="Archive", exact=True).click()
             expect(row).to_have_count(0)
             page.get_by_label("Include archived").check()
@@ -203,13 +285,14 @@ if __name__ == "__main__":
             page.fill("#profile-name", "Sky")
             page.fill("#passphrase", "A different study passphrase")
             page.click("#profile-submit")
-            expect(page.locator("#page-title")).to_have_text("Plan a course")
+            expect(page.locator("#home-heading")).to_have_text("What do you want to learn?")
             navigate(page, "My learning")
             expect(page.locator(".list-row")).to_have_count(0)
             navigate(page, "Chats")
             expect(page.locator(".list-row")).to_have_count(0)
             assert page.evaluate("study.action('thread-open', {id:'another-profile-thread'}).then(()=>false,()=>true)")
             navigate(page, "Planner")
+            page.get_by_role("button", name="Advanced settings").click()
             page.fill("#topic", "Ocean currents")
             page.get_by_label("Syllabus outline (optional)").fill("# Surface currents\nWind transfers momentum to water.\n## Deep circulation\nDensity differences matter.")
             page.get_by_role("button", name="Review course draft").click()

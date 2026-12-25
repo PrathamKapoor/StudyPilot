@@ -166,6 +166,12 @@ async function launch(){
   ['/desktop/renderer.js',['desktop/renderer.js','text/javascript; charset=utf-8']],
   ['/desktop/student.html',['desktop/student.html','text/html; charset=utf-8']],
   ['/desktop/student.css',['desktop/student.css','text/css; charset=utf-8']],
+  ['/desktop/student-theme.css',['desktop/student-theme.css','text/css; charset=utf-8']],
+  ['/desktop/student-shell.bundle.css',['desktop/student-shell.bundle.css','text/css; charset=utf-8']],
+  ['/desktop/student-shell.bundle.js',['desktop/student-shell.bundle.js','text/javascript; charset=utf-8']],
+  ['/desktop/studypilot.svg',['desktop/studypilot.svg','image/svg+xml']],
+  ['/desktop/geist-sans.woff2',['desktop/geist-sans.woff2','font/woff2']],
+  ['/desktop/geist-mono.woff2',['desktop/geist-mono.woff2','font/woff2']],
   ['/desktop/student-ui.js',['desktop/student-ui.js','text/javascript; charset=utf-8']],
   ['/desktop/mascot.bundle.js',['desktop/mascot.bundle.js','text/javascript; charset=utf-8']],
   ['/desktop/dialogue.bundle.js',['desktop/dialogue.bundle.js','text/javascript; charset=utf-8']],
@@ -183,7 +189,11 @@ async function launch(){
  try{catalog=validate(JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'catalog.json'),'utf8')))}catch{}
  session.defaultSession.setPermissionRequestHandler((_wc,_permission,cb)=>cb(false));
  session.defaultSession.setPermissionCheckHandler(()=>false);
- win=new BrowserWindow({width:1440,height:930,minWidth:760,minHeight:580,title:'StudyPilot',backgroundColor:'#f6f3ed',webPreferences:{preload:path.join(__dirname,legacyMode?'preload.cjs':'student-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true}});
+ const titleBar = !legacyMode && process.platform === 'win32' ? {
+  titleBarStyle:'hidden', titleBarOverlay:{color:'#000000',symbolColor:'#f5f5f5',height:48}
+ } : {};
+ win=new BrowserWindow({width:1440,height:930,minWidth:760,minHeight:580,title:'StudyPilot',backgroundColor:legacyMode?'#f6f3ed':'#0a0a0b',icon:path.join(__dirname,'studypilot.png'),...titleBar,webPreferences:{preload:path.join(__dirname,legacyMode?'preload.cjs':'student-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true,devTools:legacyMode||test}});
+ if(!legacyMode&&process.platform!=='darwin')win.removeMenu();
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-navigate',(e,url)=>{if(url.split('#')[0]!==entry)e.preventDefault()});
  if(legacyMode)register();else registerStudent({handle,app,win,dialog,shell,readMaterial,

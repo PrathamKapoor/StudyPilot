@@ -7,8 +7,16 @@ const make = (tag, text, className) => {
   return node;
 };
 let profile, data, registry = {}, hosted = false, view = 'library', creating = false, working = false;
-let draft, passage = '', lessonContext = true, reveal = false, retryInput, stream, scrollTimer, noticeTimer;
+let draft, draftMount, planning, freeChat = false, shelfCollapsed = false;
+let passage = '', lessonContext = true, reveal = false, retryInput, stream, scrollTimer, noticeTimer;
 const modulesOpen = new Map(), dark = matchMedia('(prefers-color-scheme: dark)');
+let emotionTimer;
+const visuals = window.StudyVisuals;
+const freshPlan = () => ({ topic: '', goal: '', level: 'Starting out', minutes: 25, deadline: '', syllabus: '', syllabusName: '' });
+const backdropVariant = () => localStorage.getItem('student-backdrop') === 'veil' ? 'veil' : 'grain';
+const paintBackdrop = id => visuals.backdrop($(id), backdropVariant());
+visuals.icons();
+paintBackdrop('auth-backdrop');
 const action = (name, payload) => study.action(name, payload);
 const showError = error => {
   const message = String(error?.message || error).replace(/^Error invoking remote method '[^']+': Error: /, '');
@@ -56,10 +64,16 @@ const activeLesson = () => activeCourse() && rows(activeCourse()).find(item => i
 const activeThread = () => data?.threads.find(item => item.id === data.activeThread);
 const activeChat = () => {
   const row = activeThread();
-  return row && (view === 'conversation' || row.courseId === data.activeCourse) ? row : null;
+  return row && (view === 'conversation' ? !row.courseId : row.courseId === data.activeCourse) ? row : null;
 };
-const emotion = value => { document.body.dataset.pip = value; };
-async function update(name, payload) { data = await action(name, payload); return data; }
+function emotion(value) {
+  clearTimeout(emotionTimer);
+  document.body.dataset.pip = value;
+  if (value === 'happy' || value === 'concerned') {
+    emotionTimer = setTimeout(() => { document.body.dataset.pip = view === 'workspace' ? 'reading' : 'idle'; }, 2200);
+  }
+}
+async function update(name, payload) { data = await action(name, payload); refreshShelf(); return data; }
 function modal(title, ...children) {
   $('dialog-title').textContent = title;
   $('dialog-error').textContent = '';
@@ -110,10 +124,12 @@ $('profile-form').onsubmit = async event => {
   if (submit.disabled) return;
   submit.disabled = true;
   try {
-    profile = await action(creating ? 'create' : 'unlock', {
+    const isNewProfile = creating;
+    profile = await action(isNewProfile ? 'create' : 'unlock', {
       id: $('profiles-list').value, name: $('profile-name').value, passphrase: $('passphrase').value,
     });
     data = profile.state;
+    if (isNewProfile) data = await action('settings', { theme: 'dark' });
     lessonContext = true;
     localStorage.setItem('last-profile', profile.id);
     $('passphrase').value = '';
@@ -123,7 +139,9 @@ $('profile-form').onsubmit = async event => {
     $('navigation').hidden = false; $('lock').hidden = false; $('gateway').hidden = true;
     $('lock').textContent = 'Lock ' + profile.name;
     preferences();
-    openView(activeCourse() ? 'workspace' : 'planner');
+    visuals.unmount($('auth-backdrop'));
+    const thread = activeThread();
+    openView(thread && !thread.courseId ? 'conversation' : activeCourse() ? 'workspace' : 'conversation');
   } catch (error) {
     $('profile-error').textContent = error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
   } finally { submit.disabled = false; }
@@ -131,32 +149,52 @@ $('profile-form').onsubmit = async event => {
 $('lock').onclick = () => run(async () => {
   await action('lock');
   profile = data = draft = null;
+  emotion('idle');
+  planning = null; freeChat = false; shelfCollapsed = false;
+  if (draftMount) visuals.unmount(draftMount);
+  draftMount = null;
+  visuals.unmount($('shelf-history'));
+  visuals.unmount($('chat-backdrop'));
+  if ($('chat-start-content')) visuals.unmount($('chat-start-content'));
   passage = ''; retryInput = null; stream = null; working = false;
   clearTimeout(scrollTimer);
+  clearTimeout(noticeTimer);
+  $('notice').hidden = true;
+  $('notice').textContent = '';
+  $('chat-status').textContent = '';
   if ($('dialog').open) $('dialog').close();
   $('article').replaceChildren(); $('outline').replaceChildren(); $('transcript').replaceChildren();
   $('article').dataset.selected = '';
   $('reader-bottom').replaceChildren(); $('context').replaceChildren(); $('question').value = '';
   $('page').replaceChildren(); $('player').hidden = true; $('page').hidden = true;
   $('navigation').hidden = true; $('lock').hidden = true; $('gateway').hidden = false;
+  $('conversation-shelf').hidden = true;
+  document.body.classList.remove('has-shelf');
+  document.querySelector('.skip').href = '#gateway';
+  paintBackdrop('auth-backdrop');
   await profileList(); $('passphrase').focus();
 });
 function openView(name) {
   if (working && name !== 'workspace' && name !== 'conversation') { showError('Stop the reply before switching sections.'); return; }
   view = name;
-  if (name === 'workspace' && !activeCourse()) view = 'planner';
+  if (name === 'workspace' && !activeCourse()) view = 'conversation';
+  if (draftMount) { visuals.unmount(draftMount); draftMount = null; }
   for (const item of $('navigation').querySelectorAll('button')) {
-    if (item.dataset.view === (view === 'conversation' ? 'chats' : view)) item.setAttribute('aria-current', 'page');
+    if (item.dataset.view === view) item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
   }
   const player = ['workspace', 'conversation'].includes(view);
   $('page').hidden = player;
   $('player').hidden = !player;
   $('player').classList.toggle('chat-only', view === 'conversation');
+  document.body.dataset.view = view;
+  document.querySelector('.skip').href = view === 'workspace' ? '#reader' : view === 'conversation' ? '#transcript' : '#page';
+  refreshShelf();
   if (player) {
     if (view === 'workspace') renderLesson();
     else renderChat();
   } else {
+    visuals.unmount($('chat-backdrop'));
     const sheet = make('section', undefined, 'sheet');
     const title = make('h1', { library: 'My learning', planner: 'Plan a course', chats: 'Chats', settings: 'Settings' }[view]);
     title.id = 'page-title';
@@ -167,8 +205,45 @@ function openView(name) {
   }
 }
 for (const item of $('navigation').querySelectorAll('button')) item.onclick = () => openView(item.dataset.view);
+function refreshShelf() {
+  const visible = Boolean(profile && data) && view !== 'workspace' && !shelfCollapsed;
+  $('conversation-shelf').hidden = !visible;
+  $('shelf-toggle').setAttribute('aria-expanded', String(visible));
+  document.body.classList.toggle('has-shelf', visible);
+  if (visible) visuals.shelf($('shelf-history'), { threads: data.threads, active: data.activeThread, onOpen: id => run(() => openThread(id)) });
+}
+async function openThread(id) {
+  if (working) throw Error('Stop the reply before switching conversations.');
+  const row = data.threads.find(thread => thread.id === id);
+  if (!row) return;
+  if (row.courseId) await update('navigate', { courseId: row.courseId });
+  await update('thread-open', { id: row.id });
+  passage = ''; lessonContext = true; freeChat = true;
+  openView(row.courseId ? 'workspace' : 'conversation');
+  focusChat();
+}
+$('shelf-new').onclick = () => run(() => newChat(false));
+$('shelf-plan').onclick = () => openView('planner');
+$('shelf-toggle').onclick = () => { shelfCollapsed = !shelfCollapsed; refreshShelf(); };
+document.addEventListener('keydown', event => {
+  if ((!event.ctrlKey && !event.metaKey) || event.altKey || !profile || $('dialog').open) return;
+  const command = event.key.toLowerCase();
+  if (command === 'n') {
+    event.preventDefault();
+    run(() => newChat(false));
+  }
+  if (command === 'k') {
+    event.preventDefault();
+    if (view === 'workspace') { openView('chats'); $('page').querySelector('input[type=search]')?.focus(); }
+    else {
+      shelfCollapsed = false;
+      refreshShelf();
+      requestAnimationFrame(() => $('conversation-search')?.focus());
+    }
+  }
+});
 function libraryPage(root) {
-  root.append(button('Plan a new course', () => { draft = null; openView('planner'); }, 'primary'));
+  root.append(button('Plan a new course', () => { draft = null; planning = null; openView('planner'); }, 'primary'));
   if (!data.courses.length) root.append(make('p', 'Your approved courses will appear here.', 'muted'));
   for (const course of data.courses) {
     const row = make('section', undefined, 'list-row row spread');
@@ -184,44 +259,28 @@ function libraryPage(root) {
   }
 }
 function plannerPage(root) {
-  if (draft) { renderDraft(root); return; }
-  root.append(make('p', data.courses.length ? 'Plan something new or revisit a course you already started.' : 'Choose something you want to understand. You can review and edit the outline before you start.'));
-  const form = make('form'), grid = make('div', undefined, 'field-grid');
-  const topic = input(); topic.placeholder = 'e.g. AVL trees'; topic.required = true; topic.id = 'topic';
-  const goal = input('', 'text', 300); goal.placeholder = 'e.g. Compare LL and LR cases';
-  const level = select(['Starting out', 'Some experience', 'Reviewing'], 'Starting out');
-  const minutes = input(25, 'number'); minutes.min = 5; minutes.max = 120; minutes.required = true;
-  const deadline = input('', 'date');
-  const syllabus = area('', 16000, 4); syllabus.placeholder = 'Paste one topic or section per line.';
-  let syllabusName = '';
-  const topicLabel = field('Subject or topic', topic); topicLabel.className = 'full';
-  const syllabusLabel = field('Syllabus outline (optional)', syllabus); syllabusLabel.className = 'full';
-  grid.append(topicLabel, field('Learning goal or exam', goal), field('Experience', level), field('Minutes per day', minutes),
-    field('Target date (optional)', deadline), syllabusLabel);
-  const example = make('div', undefined, 'row');
-  for (const value of ['AVL trees', 'Introductory thermodynamics']) example.append(button(value, () => { topic.value = value; topic.focus(); }, 'quiet'));
-  example.append(button('Choose syllabus file', async () => {
-    const material = await action('pick-syllabus');
-    if (!material) return;
-    if (!topic.value) topic.value = material.name.replace(/\.[^.]+$/, '').slice(0, 100);
-    syllabusName = material.name.slice(0, 150);
-    syllabus.value = material.text;
-    syllabus.focus();
-    if (material.truncated) showError('The preview shows the first part of the extracted document.');
-  }));
-  const submit = make('button', 'Review course draft', 'primary');
-  form.append(grid, example, submit);
-  form.onsubmit = event => {
-    event.preventDefault(); submit.disabled = true;
-    run(async () => {
-      try {
-        draft = await action('draft', { topic: topic.value, goal: goal.value, level: level.value,
-          minutes: Number(minutes.value), deadline: deadline.value, syllabus: syllabus.value, syllabusName });
-        openView('planner');
-      } finally { submit.disabled = false; }
-    });
-  };
-  root.append(form);
+  if (draft) {
+    const artifact = make('section', undefined, 'planning-artifact');
+    artifact.append(make('div', 'Pip · Curriculum draft', 'planning-speaker'), make('h2', 'Review your curriculum'),
+      make('p', 'Edit the outline and schedule before adding this course to My learning.', 'muted'));
+    renderDraft(artifact);
+    root.append(artifact);
+    return;
+  }
+  draftMount = make('div');
+  root.append(draftMount);
+  visuals.planner(draftMount, {
+    initial: planning || freshPlan(),
+    onChange: value => { planning = value; },
+    pickSyllabus: () => action('pick-syllabus'),
+    onDraft: async value => {
+      const owner = profile;
+      const next = await action('draft', value);
+      if (profile !== owner || view !== 'planner') return;
+      draft = next;
+      openView('planner');
+    },
+  });
   for (const course of data.courses) {
     const row = make('section', undefined, 'list-row row spread');
     row.append(make('h2', course.title), button('Edit course or timetable', () => { draft = structuredClone(course); openView('planner'); }));
@@ -304,14 +363,14 @@ function renderDraft(root) {
     }, 'quiet'));
     root.append(box);
   }
-  const commands = make('div', undefined, 'row');
+  const commands = make('div', undefined, 'row draft-actions');
   commands.append(button('Add module', () => {
     draft.modules.push({ id: crypto.randomUUID(), title: 'New module', lessons: [newLesson()] }); openView('planner');
   }), button('Preview timetable', async () => {
     const days = await action('plan-draft', draft);
     modal('Draft timetable', timetableList(days, draft.deadline), button('Back to draft', () => $('dialog').close(), 'primary'));
   }), button('Discard draft', () => { draft = null; openView('planner'); }, 'quiet'), button('Approve course', async () => {
-    await update('course-save', draft); draft = null; openView('workspace');
+    await update('course-save', draft); draft = null; planning = null; openView('workspace');
   }, 'primary'));
   root.append(commands);
   const existing = data.courses.find(item => item.id === draft.id);
@@ -629,19 +688,37 @@ function renderMessage(turn) {
 }
 function renderProse(node, content) {
   function inline(element, value) {
-    const pattern = /(\*\*[^*\n]+\*\*|`[^`\n]+`)/g;
+    const pattern = /(\*\*[^*\n]+\*\*|`[^`\n]+`|(?<!\$)\$(?!\s)\S[^\n$]{0,239}(?<!\s)\$(?!\$))/g;
     for (const part of value.split(pattern)) {
       if (part.startsWith('**') && part.endsWith('**') && part.length > 4) element.append(make('strong', part.slice(2, -2)));
       else if (part.startsWith('`') && part.endsWith('`') && part.length > 2) element.append(make('code', part.slice(1, -1)));
+      else if (/^\$[^$]+\$$/.test(part)) {
+        const formula = make('span', undefined, 'formula');
+        visuals.math(formula, part.slice(1, -1), false);
+        element.append(formula);
+      }
       else element.append(document.createTextNode(part));
     }
   }
   for (const [index, part] of content.split('```').entries()) {
     if (!part.trim()) continue;
-    if (index % 2) { node.append(make('pre', part.trim())); continue; }
+    if (index % 2) {
+      const block = make('pre');
+      block.append(make('code', part.trim()));
+      node.append(block);
+      continue;
+    }
     let list;
     for (const line of part.trim().split('\n')) {
       if (!line.trim()) { list = null; continue; }
+      const formula = line.trim().match(/^\$\$([^$]{1,400})\$\$$/);
+      if (formula) {
+        const block = make('div', undefined, 'formula display-formula');
+        visuals.math(block, formula[1], true);
+        node.append(block);
+        list = null;
+        continue;
+      }
       const marker = line.match(/^\s*(?:([-*])|(\d+)\.)\s+(.+)/);
       if (marker) {
         const type = marker[2] ? 'OL' : 'UL';
@@ -657,11 +734,25 @@ function renderProse(node, content) {
 function renderChat() {
   const transcript = $('transcript'), thread = activeChat();
   $('chat-mode').textContent = data.online && hosted ? 'Online study demo' : 'Lesson help';
-  $('question').placeholder = view === 'workspace' ? 'Ask Pip about this lesson…' : 'Write a message…';
+  $('question').placeholder = view === 'workspace' ? 'Ask Pip about this lesson…' : 'Ask Pip or describe what you want to learn…';
   $('attach').hidden = view !== 'workspace';
+  const wasNearEnd = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 70;
+  const previousScroll = transcript.scrollTop;
+  if ($('chat-start-content')) visuals.unmount($('chat-start-content'));
   transcript.replaceChildren();
+  const emptyHome = view === 'conversation' && !thread?.turns.length && !working;
+  $('player').classList.toggle('empty-chat', emptyHome);
+  if (emptyHome) {
+    paintBackdrop('chat-backdrop');
+    const anchor = make('div'); anchor.id = 'chat-start-content';
+    transcript.append(anchor);
+    visuals.start(anchor, {
+      onPlan: () => openView('planner'),
+      onPrompt: text => { freeChat = true; $('question').value = text; $('question').focus(); },
+    });
+  } else visuals.unmount($('chat-backdrop'));
   if (!thread?.turns.length) {
-    transcript.append(make('p', view === 'workspace' ? 'Ask about the lesson or ask Pip to help you practice.' : 'Start a conversation here, or open a course to bring in a lesson.', 'muted'));
+    if (view === 'workspace') transcript.append(make('p', 'Ask about the lesson or ask Pip to help you practice.', 'muted'));
     if (view === 'workspace' && !working) {
       const starters = make('div', undefined, 'row');
       for (const prompt of ['Explain this', 'Show an example', 'Quiz me']) starters.append(button(prompt, () => {
@@ -672,13 +763,14 @@ function renderChat() {
   }
   for (const turn of thread?.turns || []) transcript.append(renderMessage(turn));
   renderContext();
-  transcript.scrollTop = transcript.scrollHeight;
+  transcript.scrollTop = wasNearEnd ? transcript.scrollHeight : previousScroll;
 }
 async function newChat(courseContext = view === 'workspace') {
   const course = courseContext ? activeCourse() : null, lesson = courseContext ? activeLesson() : null;
-  await update('thread-new', { courseId: course?.id, lessonId: lesson?.id });
-  if (!course) openView('conversation');
+  if (course || activeChat()?.turns.length || activeThread()?.courseId) await update('thread-new', { courseId: course?.id, lessonId: lesson?.id });
+  if (!course) { freeChat = false; openView('conversation'); }
   else renderChat();
+  $('question').value = '';
   focusChat();
 }
 $('chat-new').onclick = () => run(() => newChat());
@@ -699,12 +791,7 @@ function chatPage(root) {
       const course = data.courses.find(item => item.id === row.courseId);
       name.append(make('h2', row.title), make('p', (course?.title || 'Standalone chat') + (row.archived ? ' · Archived' : ''), 'muted'));
       const actions = make('div', undefined, 'row');
-      actions.append(button('Open', async () => {
-        if (course) await update('navigate', { courseId: course.id });
-        await update('thread-open', { id: row.id });
-        passage = ''; lessonContext = true;
-        openView(course ? 'workspace' : 'conversation'); focusChat();
-      }), button('Rename', () => {
+      actions.append(button('Open', () => openThread(row.id)), button('Rename', () => {
         const title = input(row.title, 'text', 80);
         modal('Rename chat', field('Chat title', title), button('Save name', async () => {
           await update('thread-edit', { id: row.id, title: title.value }); $('dialog').close(); draw();
@@ -722,6 +809,8 @@ function chatPage(root) {
 function settingsPage(root) {
   const grid = make('div', undefined, 'field-grid');
   const theme = select([['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']], data.theme);
+  const background = select([['grain', 'Amber grain'], ['veil', 'Dark veil']], backdropVariant());
+  background.onchange = () => localStorage.setItem('student-backdrop', background.value);
   const bool = (label, checked, onChange) => {
     const checkbox = make('input'); checkbox.type = 'checkbox'; checkbox.checked = checked;
     checkbox.onchange = () => run(() => onChange(checkbox.checked));
@@ -731,7 +820,7 @@ function settingsPage(root) {
   theme.onchange = () => run(() => change({ theme: theme.value }));
   const retention = select([[0, 'Keep until I delete'], [7, '7 days'], [30, '30 days'], [90, '90 days']], String(data.retention));
   retention.onchange = () => run(() => change({ retention: Number(retention.value) }));
-  grid.append(field('Appearance', theme), field('Chat retention (applied at unlock)', retention));
+  grid.append(field('Appearance', theme), field('Background effect', background), field('Chat retention (applied at unlock)', retention));
   const hat = select(['none', 'cap', 'grad', 'beanie'], data.pip.hat), glasses = select(['none', 'round', 'square', 'sun'], data.pip.glasses);
   const size = select(['small', 'normal'], data.pip.size);
   for (const [key, node] of Object.entries({ hat, glasses, size })) node.onchange = () => run(() => change({ pip: { [key]: node.value } }));
@@ -759,6 +848,12 @@ async function sendQuestion(prepared) {
   emotion('thinking');
   $('chat-status').textContent = mode ? 'Waiting for an online reply…' : 'Finding help in the lesson…';
   const transcript = $('transcript');
+  if ($('chat-start-content')) {
+    visuals.unmount($('chat-start-content'));
+    $('chat-start-content').remove();
+    $('player').classList.remove('empty-chat');
+    visuals.unmount($('chat-backdrop'));
+  }
   transcript.append(renderMessage({ role: 'user', text: prepared.question }));
   stream = make('p', '', 'turn assistant');
   stream.setAttribute('aria-label', 'Reply in progress');
@@ -768,6 +863,7 @@ async function sendQuestion(prepared) {
     const next = await study.ask(prepared.ticket ? { ticket: prepared.ticket, publicOnly: true } : prepared);
     if (profile !== thisProfile || !next) return;
     data = next;
+    refreshShelf();
     $('question').value = ''; passage = '';
     $('chat-status').textContent = '';
     emotion('happy');
@@ -793,8 +889,20 @@ async function prepareQuestion() {
   if (working) return;
   const question = $('question').value.trim();
   if (!question) return;
+  const courseRequest = /^(?:please\s+)?(?:(?:i (?:want|would like|need) to|help me)\s+(?:learn|study)|(?:plan|create|build|make)\s+(?:me\s+)?(?:a\s+)?course\s+(?:on|about|for)|learn)\s+(.+)/i.exec(question);
+  if (view === 'conversation' && (courseRequest || (!freeChat && !activeChat()?.turns.length && !/\?$/.test(question)))) {
+    const topic = (courseRequest?.[1] || question).split('\n')[0].trim();
+    planning = { ...freshPlan(), topic: topic.slice(0, 100), goal: question.slice(0, 300) };
+    draft = null;
+    $('question').value = '';
+    openView('planner');
+    return;
+  }
   if (activeChat()?.archived) throw Error('Unarchive this chat before continuing it, or start a new one.');
-  if (!activeChat()) await newChat(view === 'workspace');
+  if (!activeChat()) await update('thread-new', {
+    courseId: view === 'workspace' ? activeCourse()?.id : null,
+    lessonId: view === 'workspace' ? activeLesson()?.id : null,
+  });
   const input = { question, threadId: activeChat().id, selection: passage,
     lessonId: lessonContext && view === 'workspace' ? activeLesson()?.id : null };
   if (!data.online) { await sendQuestion(input); return; }

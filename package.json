@@ -7,17 +7,28 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test desktop/*.test.cjs",
-    "build:renderer": "esbuild desktop/mascot.js --bundle --format=iife --outfile=desktop/mascot.bundle.js && esbuild desktop/dialogue-client.js --bundle --format=iife --outfile=desktop/dialogue.bundle.js",
+    "check:renderer": "tsc --noEmit --strict --allowJs --allowArbitraryExtensions --skipLibCheck --jsx react-jsx --module ESNext --moduleResolution bundler --target es2022 desktop/student-shell.tsx",
+    "build:renderer": "esbuild desktop/mascot.js --bundle --format=iife --outfile=desktop/mascot.bundle.js && esbuild desktop/dialogue-client.js --bundle --format=iife --outfile=desktop/dialogue.bundle.js && node desktop/build-shell.mjs",
     "package": "electron-builder --dir",
     "dist:win": "electron-builder --win nsis"
   },
   "dependencies": {
+    "@hugeicons/core-free-icons": "4.3.3",
+    "@hugeicons/react": "1.1.10",
+    "geist": "1.10.0",
+    "katex": "0.19.2",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "three": "0.188.0"
   },
   "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "electron": "45.8.2",
     "electron-builder": "^26.18.0",
-    "esbuild": "0.27.3"
+    "esbuild": "0.27.3",
+    "typescript": "7.1.2"
   },
   "build": {
     "appId": "in.studypilot.desktop",
@@ -34,7 +45,8 @@
       "!desktop/*.test.cjs"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "desktop/studypilot.png"
     },
     "linux": {
       "target": "AppImage"

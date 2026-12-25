@@ -10,6 +10,9 @@ dist/
 desktop/mascot.bundle.js
 *.log
 desktop/dialogue.bundle.js
+desktop/student-shell.bundle.*
+desktop/geist-*.woff2
+desktop/geist-license.txt
 hosted/sprite-worker/backend/state/
 *.gguf
 /webchat/public/

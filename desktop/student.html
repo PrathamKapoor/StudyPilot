@@ -5,30 +5,37 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StudyPilot</title>
 <link rel="stylesheet" href="/desktop/student.css">
+<link rel="stylesheet" href="/desktop/student-shell.bundle.css">
+<link rel="stylesheet" href="/desktop/student-theme.css">
+<script defer src="/desktop/student-shell.bundle.js"></script>
 <script defer src="/desktop/student-ui.js"></script>
 <script defer src="/desktop/mascot.bundle.js"></script>
 </head>
 <body>
-<a class="skip" href="#reader">Skip to lesson</a>
+<a class="skip" href="#gateway">Skip to content</a>
 <header class="top">
-  <div class="brand"><span class="mark" aria-hidden="true">S</span> StudyPilot</div>
+  <div class="brand"><img src="/desktop/studypilot.svg" alt="" width="27" height="27"> StudyPilot</div>
   <nav id="navigation" aria-label="Main navigation" hidden>
+    <button data-view="conversation" class="home-nav"><span data-icon="chat"></span> Home</button>
     <button data-view="library">My learning</button><button data-view="planner">Planner</button>
     <button data-view="workspace">Study workspace</button><button data-view="chats">Chats</button><button data-view="settings">Settings</button>
   </nav>
   <button id="lock" class="quiet" hidden>Lock profile</button>
 </header>
 <div id="notice" role="status" hidden></div>
-<main id="gateway">
+<main id="gateway" tabindex="-1">
   <div class="gateway-inner">
     <div class="gateway-story">
-      <span class="mark large" aria-hidden="true">S</span>
-      <h1>A place to learn.</h1>
-      <p>Build a course around what you want to understand, and pick up where you left off.</p>
+      <div id="auth-backdrop" class="ambient" aria-hidden="true"></div>
+      <div class="gateway-message">
+        <img src="/desktop/studypilot.svg" alt="" width="44" height="44">
+        <h1>Follow your curiosity.</h1>
+        <p>Plan a course, study alongside Pip, and find your place again tomorrow.</p>
+      </div>
     </div>
     <section class="gateway-form" aria-labelledby="profile-title">
       <h2 id="profile-title">Open your local profile</h2>
-      <p class="muted">Courses, notes, and chats stay on this device. Online help is optional and asks what to share.</p>
+      <p class="muted">Your courses, chats, and notes stay on this device. You choose what to share with online help.</p>
       <form id="profile-form">
         <label id="existing-label">Profile<select id="profiles-list"></select></label>
         <label id="name-label" hidden>Your name<input id="profile-name" maxlength="45" autocomplete="off"></label>
@@ -40,7 +47,12 @@
     </section>
   </div>
 </main>
-<main id="page" hidden aria-labelledby="page-title"></main>
+<aside id="conversation-shelf" aria-label="Conversation sidebar" hidden>
+  <button id="shelf-new" type="button" class="icon-button"><span data-icon="plus"></span> New chat <kbd>Ctrl N</kbd></button>
+  <button id="shelf-plan" type="button" class="quiet icon-button"><span data-icon="book"></span> Plan a course</button>
+  <div id="shelf-history"></div>
+</aside>
+<main id="page" hidden aria-labelledby="page-title" tabindex="-1"></main>
 <main id="player" hidden>
   <aside id="outline" aria-label="Course index"></aside>
   <button id="index-handle" class="handle" aria-label="Resize course index. Use left and right arrows."></button>
@@ -59,9 +71,11 @@
   <button id="assistant-handle" class="handle" aria-label="Resize assistant. Use left and right arrows."></button>
   <aside id="assistant" aria-label="Pip conversation">
     <div class="assistant-head">
+      <button id="shelf-toggle" class="quiet icon-button" type="button" aria-label="Toggle conversation sidebar" aria-controls="conversation-shelf"><span data-icon="panel"></span></button>
       <div class="assistant-title"><span class="pip-dot" aria-hidden="true"></span><strong>Pip</strong><span id="chat-mode" class="muted"></span></div>
       <div class="assistant-actions"><button id="chat-history" class="quiet">History</button><button id="chat-new" class="quiet">New chat</button><button id="close-assistant" class="quiet mobile-control">Close</button></div>
     </div>
+    <div id="chat-backdrop" class="ambient" aria-hidden="true"></div>
     <div id="transcript" tabindex="0" role="log" aria-label="Chat messages" aria-live="polite"></div>
     <form id="composer" aria-label="Ask Pip">
       <div id="context" class="context"></div>
@@ -70,7 +84,7 @@
       <div class="compose-actions"><button type="button" class="quiet" id="attach">Add context</button>
         <button type="button" class="quiet" id="stop" hidden>Stop reply</button>
         <button type="button" class="quiet" id="retry" hidden>Retry</button>
-        <button type="submit" class="primary" id="send">Send <span aria-hidden="true">↑</span></button></div>
+        <button type="submit" class="primary icon-button" id="send">Send <span data-icon="arrow"></span></button></div>
       <p id="chat-status" class="muted" role="status"></p>
     </form>
   </aside>
