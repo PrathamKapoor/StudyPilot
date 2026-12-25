@@ -25,7 +25,7 @@ try:
             expect(page.locator('#course-title')).to_have_text('Python programming');page.click('#start-quiz')
             page.locator('#quiz-options input').nth(0).check();page.click('#submit-answer');expect(page.locator('#quiz-feedback')).to_contain_text('Not quite')
             page.click('#tab-plan');expect(page.locator('#schedule')).to_contain_text('Review');page.select_option('#daily-budget','60');expect(page.locator('#schedule')).to_contain_text('Day 1')
-            page.locator('#plan-view .plan-assistant').evaluate('(e)=>e.open=true');page.fill('#plan-goal','Midterm');page.click('#prepare-plan');expect(page.locator('#plan-prompt')).to_have_value(__import__('re').compile('.*Python programming.*Midterm.*'));assert not sent
+            page.locator('#plan-view .plan-assistant').filter(has=page.locator('#plan-goal')).evaluate('(e)=>e.open=true');page.fill('#plan-goal','Midterm');page.click('#prepare-plan');expect(page.locator('#plan-prompt')).to_have_value(__import__('re').compile('.*Python programming.*Midterm.*'));assert not sent
             page.click('#ai-plan');expect(page.locator('#ai-plan-result')).to_contain_text('Study and review daily.');assert len(sent)==1 and sent[0]['confirm']
             # Separate optional API: exact reviewed payload, no automatic schedule change.
             router_sent=[]
@@ -34,7 +34,7 @@ try:
                 router_sent.append(payload)
                 route.fulfill(status=200,content_type='application/json',body=json.dumps({'draft':{'order':[t['id'] for t in payload['topics']],'advice':'Practise recall daily.'},'model':'nvidia/nemotron-3.5-super-vl:free'}))
             page.route('**/api/planner',router_mock)
-            page.locator('#plan-view details').nth(1).evaluate('(e)=>e.open=true')
+            page.locator('#plan-view .plan-assistant').filter(has=page.locator('#router-access')).evaluate('(e)=>e.open=true')
             page.fill('#router-access','test-access-code')
             page.click('#router-send');expect(page.locator('#router-status')).to_contain_text('Prepare and review')
             assert not router_sent
