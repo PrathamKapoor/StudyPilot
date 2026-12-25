@@ -1,0 +1,10 @@
+.auth-page { max-width: 48rem; }
+.auth-page section { background: #191919; border: 1px solid #363636; border-radius: 12px; padding: 1.25rem; }
+.auth-page form, .auth-page label { display: grid; gap: .65rem; }
+.auth-page [hidden] { display: none !important; }
+.auth-page input, .auth-page button { font: inherit; padding: .65rem .8rem; border: 1px solid #535353; border-radius: 6px; }
+.auth-page input { background: #111; color: #fff; }
+.auth-page button { background: #292929; color: #fff; cursor: pointer; }
+.auth-page button:disabled { opacity: .65; cursor: wait; }
+#auth-message[data-error] { color: #ffb690; }
+#auth-google { margin-bottom: 1rem; }

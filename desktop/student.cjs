@@ -11,15 +11,17 @@ const { reviewDue } = require('./adaptive.cjs');
 const { configureGateway, gatewayRequest, probeGateway } = require('./gateway-client.cjs');
 const { createHostedAuth } = require('./hosted-session.cjs');
 const academicStore = require('./academic.cjs');
+const desktopRelease = require('../webchat/server/desktop-release.cjs');
 const DAY = 86400000;
 
-function registerStudent({ handle, app, win, dialog, shell, readMaterial, searchWeb }) {
+function registerStudent({ handle, app, win, dialog, shell, readMaterial, searchWeb, buildInfo = {} }) {
   const profiles = new Profiles(path.join(app.getPath('userData'), 'student-profiles'));
   let active, queue = Promise.resolve(), ticket, pending, lastAttempt = 0, lastCloud = 0;
   let discoveries = new Map(), lastSearch = 0, studySession = null, cloudToken = null, gatewayPending = null;
   let gatewayUrl = null, hostedAuth = null, policyTicket = null, activity = null, gatewayThreadId = null;
+  let pendingHosted = null;
   try { gatewayUrl = configureGateway(process.env.STUDYPILOT_GATEWAY_URL); } catch {}
-  try { hostedAuth = createHostedAuth(process.env.STUDYPILOT_NEON_AUTH_URL, process.env.STUDYPILOT_AUTH_ORIGIN); } catch {}
+  try { hostedAuth = createHostedAuth(process.env.STUDYPILOT_NEON_AUTH_URL || buildInfo.authUrl, process.env.STUDYPILOT_AUTH_ORIGIN); } catch {}
   win.on?.('blur', () => { studySession = null; });
   const serial = action => {
     const result = queue.then(action);
@@ -50,9 +52,20 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     profile.state = next;
     return next;
   }
-  async function activate(profile) {
+  async function activate(profile, linkHosted = false) {
     active = profile;
     try {
+      if (linkHosted) {
+        if (!pendingHosted || pendingHosted.expires <= Date.now()) throw Error('Hosted sign-in expired. Sign in again.');
+        if (profile.state.hostedAccount && profile.state.hostedAccount !== pendingHosted.accountId) {
+          throw Error('This profile is linked to a different StudyPilot account.');
+        }
+        if (!profile.state.hostedAccount) await update(data => { data.hostedAccount = pendingHosted.accountId; });
+        cloudToken = pendingHosted.token; pendingHosted = null;
+      } else if (pendingHosted) {
+        pendingHosted = null;
+        hostedAuth?.clear();
+      }
       if (profile.state.retention) {
         const cutoff = Date.now() - profile.state.retention * DAY;
         if (profile.state.threads.some(row => row.updated < cutoff)) await update(data => {
@@ -83,9 +96,12 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
   }
   const actions = {
     profiles: () => profiles.list(),
+    'entry-auth-status': () => ({ available: !!hostedAuth }),
+    'build-info': () => ({ version: buildInfo.version, source: buildInfo.source || null, tag: buildInfo.tag || null }),
     create: async input => {
       if (active) throw Error('Lock the current profile first.');
-      return activate(await profiles.create(input.name, input.passphrase));
+      if (input.linkHosted && (!pendingHosted || pendingHosted.expires <= Date.now())) throw Error('Hosted sign-in expired. Sign in again.');
+      return activate(await profiles.create(input.name, input.passphrase), input.linkHosted === true);
     },
     unlock: async input => {
       if (active) throw Error('Lock the current profile first.');
@@ -93,10 +109,10 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       lastAttempt = Date.now();
       const profile = (await profiles.list()).find(item => item.id === input.id);
       if (!profile) throw Error('Unknown local profile.');
-      return activate({ ...profile, state: await profiles.unlock(profile.id, input.passphrase) });
+      return activate({ ...profile, state: await profiles.unlock(profile.id, input.passphrase) }, input.linkHosted === true);
     },
     lock: () => {
-      pending?.controller.abort(); gatewayPending?.abort(); cloudToken = null; hostedAuth?.clear(); ticket = null; studySession = null;
+      pending?.controller.abort(); gatewayPending?.abort(); cloudToken = null; pendingHosted = null; hostedAuth?.clear(); ticket = null; studySession = null;
       activity = policyTicket = null;
       if (active) profiles.lock(active.id);
       active = null; discoveries.clear(); return true;
@@ -468,26 +484,53 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     return result.canceled ? null : readMaterial(result.filePaths[0]);
   }
   let googlePending = null;
-  async function gatewaySession(input, method = 'token') {
+  async function signInManaged(input, method, entry = false) {
+    const profile = active;
+    if (entry && profile) throw Error('Lock your local profile before starting entry sign-in.');
+    if (!entry && (!profile || input?.link !== true)) throw Error('Approve linking the unlocked local profile first.');
+    if (!hostedAuth) throw Error('Hosted sign-in is unavailable in this build. You can open or create an offline profile.');
+    if (gatewayPending) throw Error('Finish or stop the current request first.');
+    cloudToken = null; pendingHosted = null; hostedAuth.clear();
+    const controller = new AbortController();
+    gatewayPending = controller;
+    if (method === 'google') googlePending = controller;
+    try {
+      const token = method === 'google' ? await hostedAuth.signInGoogle(target => shell.openExternal(target), controller.signal) :
+        await hostedAuth.signIn(input.email, input.password, controller.signal);
+      if (typeof token !== 'string' || !/^[A-Za-z0-9_.-]{20,4800}$/.test(token)) throw Error('Neon did not provide a valid hosted session.');
+      const accountId = await hostedAuth.accountId(controller.signal);
+      await serial(async () => {
+        if (active !== profile || controller.signal.aborted) throw Error('Sign-in was cancelled.');
+        googlePending = null;
+        if (entry) pendingHosted = { accountId, token, expires: Date.now() + 300000 };
+        else {
+          if (profile.state.hostedAccount && profile.state.hostedAccount !== accountId) throw Error('This local profile belongs to a different hosted account.');
+          if (!profile.state.hostedAccount) await update(data => { data.hostedAccount = accountId; });
+          cloudToken = token;
+        }
+      });
+      return { authenticated: true };
+    } finally {
+      if (!cloudToken && !pendingHosted) hostedAuth.clear();
+      if (googlePending === controller) googlePending = null;
+      if (gatewayPending === controller) gatewayPending = null;
+    }
+  }
+  async function gatewaySession(input) {
     const profile = requireActive();
-    const managed = method !== 'token';
-    if (!managed && input?.token === null) {
+    if (input?.token === null) {
       gatewayPending?.abort(); cloudToken = null;
       const signedOut = await hostedAuth?.signOut().then(() => true, () => false);
       return { authenticated: false, ...(signedOut === false ? { remoteSignOutConfirmed: false } : {}) };
     }
     if (!gatewayUrl) throw Error('The inference gateway is unavailable. Keep studying in offline profile mode.');
-    if (managed && (!hostedAuth || input?.link !== true)) throw Error('Review the local profile link before signing in.');
     if (gatewayPending) throw Error('Stop or finish the current gateway request first.');
     cloudToken = null;
     hostedAuth?.clear();
     const controller = new AbortController();
     gatewayPending = controller;
-    if (method === 'google') googlePending = controller;
     try {
-      let token = input?.token;
-      if (method === 'email') token = await hostedAuth.signIn(input.email, input.password, controller.signal);
-      if (method === 'google') token = await hostedAuth.signInGoogle(target => shell.openExternal(target), controller.signal);
+      const token = input?.token;
       if (typeof token !== 'string' || !/^[A-Za-z0-9_.-]{20,4800}$/.test(token)) throw Error('Provide a hosted identity token.');
       const envelope = { version: 1, requestId: randomUUID(), type: 'identity', publicOnly: true, input: {} };
       let identity;
@@ -499,25 +542,41 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       }
       await serial(async () => {
         if (active !== profile || controller.signal.aborted) throw Error('The local profile was locked.');
-        if (managed && identity?.mode !== 'hosted') throw Error('The gateway did not verify the hosted Neon identity.');
         if (identity?.mode === 'hosted' && !/^[a-f0-9]{64}$/.test(identity.accountId || '')) throw Error('Missing hosted account identity.');
         if (profile.state.hostedAccount && profile.state.hostedAccount !== identity?.accountId) throw Error('This local profile belongs to a different hosted account.');
-        if (googlePending === controller) googlePending = null;
-        if (managed && !profile.state.hostedAccount) await update(data => { data.hostedAccount = identity.accountId; });
         cloudToken = token;
       });
       return { authenticated: true, mode: identity?.mode };
     } finally {
       if (!cloudToken) hostedAuth?.clear();
-      if (googlePending === controller) googlePending = null;
       if (gatewayPending === controller) gatewayPending = null;
     }
   }
   handle('student', (name, data = {}) => {
+    if (name === 'release-check' || name === 'release-open') {
+      requireActive();
+      return desktopRelease.latestRelease().then(release => {
+        const current = buildInfo.version;
+        const newer = release && typeof current === 'string' &&
+          (release.version === current.split('-')[0] && current.includes('-') || desktopRelease.isNewer(release.version, current.split('-')[0]));
+        if (name === 'release-open') {
+          const target = newer ? data.kind === 'checksum' ? release.checksum : release.download : desktopRelease.fallback;
+          if (!target) throw Error('This release does not include a checksum link.');
+          return shell.openExternal(target);
+        }
+        return { release, newer: Boolean(newer) };
+      });
+    }
     if (name === 'gateway-session') return gatewaySession(data);
-    if (name === 'gateway-email') return gatewaySession(data, 'email');
-    if (name === 'gateway-google') return gatewaySession(data, 'google');
-    if (name === 'gateway-google-cancel') { requireActive(); googlePending?.abort(); return true; }
+    if (name === 'gateway-email') return signInManaged(data, 'email');
+    if (name === 'gateway-google') return signInManaged(data, 'google');
+    if (name === 'entry-email') return signInManaged(data, 'email', true);
+    if (name === 'entry-google') return signInManaged(data, 'google', true);
+    if (name === 'gateway-google-cancel') { googlePending?.abort(); return true; }
+    if (name === 'entry-go-offline') {
+      if (!active) { gatewayPending?.abort(); pendingHosted = null; hostedAuth?.clear(); }
+      return true;
+    }
     if (name === 'gateway-check') return probeGateway(gatewayUrl);
     return serial(() => {
       if (!Object.hasOwn(actions, name) || !data || typeof data !== 'object') throw Error('Unknown study action.');

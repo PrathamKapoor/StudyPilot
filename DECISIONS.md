@@ -1,5 +1,11 @@
 # StudyPilot decisions
 
+### D-007: Separate initial identity, encrypted profiles and stable downloads
+
+- Hosted identity is verified by Neon before a desktop profile is selected. Existing profile bindings use the same issuer and account hash as the gateway. The local passphrase and explicit link consent remain part of profile activation.
+- Browser sign-in uses a same-origin relay for the existing Neon branch and keeps the provider session in HTTP-only cookies. The inference gateway is outside the authentication flow.
+- GitHub's latest stable release supplies desktop download metadata. The resolver recognizes the legacy versioned Windows ZIP and the canonical Windows x64 name. Release automation builds clean tagged source, rebuilds the renderer, embeds provenance and verifies the extracted package.
+
 ### D-006: Use Neon's one-time verifier for desktop Google sign-in
 
 - Date and phase. 2026-12-26 desktop authentication.

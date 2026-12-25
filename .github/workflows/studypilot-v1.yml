@@ -1,80 +1,103 @@
-name: StudyPilot v1 Windows release
+name: Build verified StudyPilot Windows release
 
 on:
-  push:
-    branches: [studypilot-v1.0.0]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Exact existing StudyPilot release tag
+        required: true
+        type: string
+      publish_prerelease:
+        description: Publish a verified prerelease tag after all checks
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
-
-concurrency:
-  group: studypilot-v1-release
-  cancel-in-progress: false
+  contents: read
 
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
-      PYTHONUTF8: "1"
+      PYTHONUTF8: '1'
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      STUDYPILOT_NEON_AUTH_URL: ${{ vars.STUDYPILOT_NEON_AUTH_URL }}
     steps:
-      - name: Check out the exact release commit
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.release_tag }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Validate source and version
         shell: pwsh
         run: |
-          git init
-          git remote add origin "https://github.com/$env:GITHUB_REPOSITORY.git"
-          git fetch --depth 1 origin "$env:GITHUB_SHA"
-          git checkout --detach FETCH_HEAD
-          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw "Incorrect source revision" }
-      - name: Install pinned dependencies
+          if ($env:RELEASE_TAG -cnotmatch '^studypilot-v\d+\.\d+\.\d+(?:-(?:rc|beta|alpha)\.\d+)?$') { throw 'Invalid release tag' }
+          $source = (git rev-parse HEAD).Trim()
+          if ($source -ne (git rev-parse ('refs/tags/' + $env:RELEASE_TAG + '^{}')).Trim()) { throw 'Source revision does not match release tag' }
+          $package = Get-Content package.json -Raw | ConvertFrom-Json
+          if ($env:RELEASE_TAG -cne ('studypilot-v' + $package.version)) { throw 'Release tag and application version differ' }
+          "BUILD_SOURCE=$source" >> $env:GITHUB_ENV
+      - run: npm ci
+      - run: npm ci --prefix webchat
+      - run: python -m pip install playwright==1.62.0 pypdf==6.21.4
+      - run: python -m playwright install chromium
+      - run: npm run check:renderer
+      - run: npm test
+      - run: python -m unittest -q
+      - run: npm test --prefix webchat
+      - run: npm run build --prefix webchat
+      - run: python test/smoke.py
+        working-directory: webchat
+      - name: Build and verify the extracted Windows package
         shell: pwsh
         run: |
-          node --version
-          npm ci
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install "playwright==1.62.0" "pypdf==6.21.4"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install -r hosted/sprite-worker/backend/requirements.txt
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m playwright install chromium
-      - name: Unit, regression and browser tests
-        shell: pwsh
-        run: |
-          npm run build:renderer
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm test
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m unittest -q
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($script in @('smoke.py','smoke_learning.py','smoke_pip.py','smoke_today.py','smoke_workspace.py')) {
-            python $script
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-      - name: Inference worker offline API regression
-        shell: pwsh
-        working-directory: hosted/sprite-worker/backend
-        run: python -m unittest -v test_api
-      - name: Build and verify portable Windows app
-        shell: pwsh
-        run: |
-          $temp = Join-Path $env:RUNNER_TEMP 'studypilot-v1'
+          $temp = Join-Path $env:RUNNER_TEMP 'study-release'
           New-Item -ItemType Directory -Force $temp | Out-Null
           $electron = Join-Path $temp 'electron.zip'
           $python = Join-Path $temp 'python.zip'
-          Invoke-WebRequest 'https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip' -OutFile $electron
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).devDependencies.electron
+          Invoke-WebRequest "https://github.com/electron/electron/releases/download/v$version/electron-v$version-win32-x64.zip" -OutFile $electron
           Invoke-WebRequest 'https://www.python.org/ftp/python/3.14.9/python-3.14.9-embed-amd64.zip' -OutFile $python
-          python desktop/package_windows.py --electron-zip $electron --python-zip $python --output StudyPilot-v1.0.0-Windows-x64.zip
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Expand-Archive StudyPilot-v1.0.0-Windows-x64.zip -DestinationPath $temp
+          $zip = Join-Path $temp 'StudyPilot-Desktop-Windows-x64.zip'
+          python desktop/package_windows.py --electron-zip $electron --python-zip $python --output $zip --source-commit $env:BUILD_SOURCE --tag $env:RELEASE_TAG
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Expand-Archive -LiteralPath $zip -DestinationPath $temp
           $env:PILOT_PACKAGED = '1'
           $env:ELECTRON = Join-Path $temp 'StudyPilot/StudyPilot.exe'
-          python desktop/smoke_native.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $sha = (Get-FileHash StudyPilot-v1.0.0-Windows-x64.zip -Algorithm SHA256).Hash.ToLower()
-          "$sha  StudyPilot-v1.0.0-Windows-x64.zip" | Set-Content -Encoding ascii SHA256SUMS.txt
-      - name: Publish tested Windows release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
+          foreach ($test in @('smoke_landing.py', 'smoke_student.py', 'smoke_native.py')) {
+            python (Join-Path desktop $test)
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          $info = Get-Content (Join-Path $temp 'StudyPilot/resources/app/desktop/build-info.json') -Raw | ConvertFrom-Json
+          if ($info.source -ne $env:BUILD_SOURCE -or $info.tag -ne $env:RELEASE_TAG) { throw 'Package metadata mismatch' }
+          $sha = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+          if ((Get-Content -LiteralPath "$zip.sha256" -Raw) -notmatch "^$sha  StudyPilot-Desktop-Windows-x64.zip") { throw 'Checksum mismatch' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-windows-x64
+          if-no-files-found: error
+          path: ${{ runner.temp }}/study-release/StudyPilot-Desktop-Windows-x64.zip*
+  publish-prerelease:
+    if: inputs.publish_prerelease
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-windows-x64
+      - name: Publish only an explicitly selected prerelease
         run: |
-          gh release create studypilot-v1.0.0 StudyPilot-v1.0.0-Windows-x64.zip SHA256SUMS.txt --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --title "StudyPilot v1.0.0" --notes-file docs/RELEASE-1.0.0.md --latest=false
+          [[ "$RELEASE_TAG" =~ ^studypilot-v[0-9]+\.[0-9]+\.[0-9]+-(rc|beta|alpha)\.[0-9]+$ ]] || exit 1
+          sha256sum -c StudyPilot-Desktop-Windows-x64.zip.sha256
+          gh release create "$RELEASE_TAG" StudyPilot-Desktop-Windows-x64.zip StudyPilot-Desktop-Windows-x64.zip.sha256 --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false --title "StudyPilot $RELEASE_TAG" --notes 'Verified Windows x64 preview. The executable is unsigned.'

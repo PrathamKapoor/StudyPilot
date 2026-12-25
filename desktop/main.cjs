@@ -12,6 +12,8 @@ const workspace=new Workspace();
 const test=process.env.STUDYPILOT_DESKTOP_TEST==='1';
 const legacyMode=process.argv.includes('--legacy-workspace')||(test&&process.env.STUDYPILOT_TEST_LEGACY==='1');
 const root=path.resolve(__dirname,'..'),entry='studypilot://app/desktop/'+(legacyMode?'index.html':'student.html');
+let buildInfo={version:app.getVersion()};
+try{buildInfo={...buildInfo,...require('./build-info.json')}}catch{}
 const welcome='studypilot://app/welcome.html';
 protocol.registerSchemesAsPrivileged([{scheme:'studypilot',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
 const catalogUrl='https://studypilot-engine.vercel.app/catalog.json';
@@ -233,7 +235,7 @@ async function launch(){
   if(target!==entry&&!(showLanding&&target===welcome)){event.preventDefault();return;}
   if(showLanding&&target===entry)void fs.writeFile(welcomeMarker,'').catch(()=>{});
  });
- if(legacyMode)register();else registerStudent({handle,app,win,dialog,shell,readMaterial,
+ if(legacyMode)register();else registerStudent({handle,app,win,dialog,shell,readMaterial,buildInfo,
   searchWeb:query=>api('search',{query,confirm:true,provider:'web'})});
  // Testing uses a synthetic directory supplied explicitly by the test harness.
  if(legacyMode&&test&&process.env.STUDYPILOT_TEST_WORKSPACE)await workspace.select(process.env.STUDYPILOT_TEST_WORKSPACE);

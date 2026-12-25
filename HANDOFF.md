@@ -1,5 +1,9 @@
 # StudyPilot handoff
 
+## Authentication and release candidate
+
+The live production entry followed the browser button directly to Ask Pip in a fresh profile. The stable v1.1.0 download targets `7b16a03` and precedes the desktop Google integration. The desktop branch now has a hosted chooser before local profile unlock, an independently authenticated browser entry, a GitHub latest-stable Windows download resolver, manual update checks and a tagged release pipeline. Production deployment and inference provider policy remain under their existing controls. The release candidate is `1.2.0-rc.1`. Coordinate landing integration with the active UI checkout before promoting any release.
+
 ## Current native integration
 
 The desktop student entry point on `desktop/student-course-player` uses the v1 inference gateway for reviewed public chat and curriculum generation. The original offline profile and lessons remain available. Neon email and system-browser Google sign-in use the existing development Auth branch. The live Google smoke verified an authorized sign-in and confirmed that the encrypted learner profile survived restart while the hosted session cleared. GitHub OAuth remains deferred.

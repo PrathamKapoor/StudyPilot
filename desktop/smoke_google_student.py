@@ -7,30 +7,33 @@ import tempfile
 
 from playwright.sync_api import expect, sync_playwright
 
-from smoke_student import ROOT, launch, stop
+from smoke_student import ROOT, launch, screenshot, stop
 
 
 def main():
-    if not os.getenv("STUDYPILOT_GATEWAY_URL") or not os.getenv("STUDYPILOT_NEON_AUTH_URL"):
-        raise SystemExit("Set the development gateway and Neon Auth URLs first.")
+    if not os.getenv("STUDYPILOT_NEON_AUTH_URL") and not os.getenv("PILOT_PACKAGED"):
+        raise SystemExit("Set the Neon Auth URL first.")
     default = ROOT / ("node_modules/electron/dist/electron.exe" if sys.platform == "win32" else "node_modules/electron/dist/electron")
     executable = Path(os.environ.get("ELECTRON", default))
     passphrase = "Synthetic Google smoke local passphrase"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch, sync_playwright() as pw:
         process, page = launch(pw, Path(scratch), executable)
         try:
+            initial = page.get_by_role("button", name="Continue with Google")
+            expect(initial).to_be_visible()
+            screenshot(page, "desktop-auth")
+            initial.click()
+            print("Waiting for the tester to authorize Google in the system browser.", flush=True)
+            expect(page.locator("#entry-auth-status")).to_contain_text("Signed in", timeout=190000)
+            screenshot(page, "desktop-google-verified")
             page.fill("#profile-name", "Google development smoke")
             page.fill("#passphrase", passphrase)
+            page.get_by_label("Link the signed-in account to this local profile").check()
             page.click("#profile-submit")
-            expect(page.locator("#chat-mode")).to_have_text("Authentication required")
-            page.evaluate("study.action('learner-save', {preferredName:'Local smoke learner'})")
-            page.click("#ai-settings")
-            page.get_by_label("Link this hosted account to the unlocked local profile").check()
-            page.get_by_role("button", name="Continue with Google").click()
-            print("Waiting for the tester to authorize Google in the system browser.", flush=True)
-            expect(page.locator("#chat-mode")).to_have_text("AI connected", timeout=190000)
+            expect(page.locator("#home-heading")).to_have_text("Welcome, Google development smoke.")
             assert page.evaluate("study.action('status').then(status => status.gatewayAuthenticated)")
-            print("Live Google sign-in completed and the gateway verified the hosted identity.", flush=True)
+            page.evaluate("study.action('learner-save', {preferredName:'Local smoke learner'})")
+            print("Live Google sign-in and local profile linking completed from the desktop entry screen.", flush=True)
         finally:
             stop(process)
         process, page = launch(pw, Path(scratch), executable)

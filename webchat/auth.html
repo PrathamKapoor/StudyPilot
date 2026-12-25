@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign in to StudyPilot</title><link rel="icon" href="/assets/pip-icon.png"><link rel="stylesheet" href="/landing.css"><link rel="stylesheet" href="/auth.css"><script type="module" src="/dist/web-auth-ui.js"></script></head>
+<body class="start-page">
+<header class="site-header"><a class="wordmark" href="/"><img src="/assets/studypilot.svg" width="30" height="30" alt="">StudyPilot</a></header>
+<main class="entry frame auth-page">
+  <h1 id="auth-heading">Sign in to StudyPilot</h1>
+  <p id="auth-message" role="status" aria-live="polite">Checking for an existing session…</p>
+  <button id="auth-retry" type="button" hidden>Retry session check</button>
+  <section id="auth-form-panel" aria-label="Sign-in options" hidden>
+    <button id="auth-google" type="button">Continue with Google</button>
+    <form id="auth-email-form">
+      <label id="auth-name-label" hidden>Your name<input id="auth-name" autocomplete="name" maxlength="100"></label>
+      <label>Email<input id="auth-email" type="email" autocomplete="username" required maxlength="254"></label>
+      <label>Password<input id="auth-password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label>
+      <button id="auth-submit" type="submit">Sign in with email</button>
+      <button id="auth-toggle" type="button">Create an account</button>
+    </form>
+  </section>
+  <section id="auth-account-panel" aria-label="Your account" hidden>
+    <p id="auth-account-name"></p>
+    <form id="auth-onboarding">
+      <label>What would you like us to call you?<input id="auth-display-name" maxlength="100" autocomplete="given-name" required></label>
+      <button type="submit">Save and open workspace</button>
+    </form>
+    <a id="auth-open-workspace" class="button primary" href="/study.html" hidden>Open workspace</a>
+    <button id="auth-logout" type="button">Sign out</button>
+  </section>
+  <noscript>Turn on JavaScript to sign in, or use an offline desktop profile.</noscript>
+  <p><a href="/start.html">Back to StudyPilot options</a></p>
+</main>
+</body></html>

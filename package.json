@@ -1,6 +1,6 @@
 {
   "name": "studypilot-desktop",
-  "version": "1.1.0",
+  "version": "1.2.0-rc.1",
   "private": true,
   "description": "Local-first student learning agent",
   "main": "desktop/main.cjs",
@@ -38,6 +38,7 @@
       "desktop/**/*",
       "web/**/*",
       "webchat/src/react-bits/LICENSE.md",
+      "webchat/server/desktop-release.cjs",
       "hosted/allocate.cjs",
       "*.py",
       "package.json",

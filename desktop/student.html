@@ -38,13 +38,19 @@
     <section class="gateway-form" aria-labelledby="profile-title">
       <h2 id="profile-title">Open your local profile</h2>
       <p class="muted">Your courses, chats, and notes stay on this device. You choose what to share with online help.</p>
+      <div class="row" aria-label="Hosted sign-in choices">
+        <button id="entry-google" type="button">Continue with Google</button>
+        <button id="entry-email" type="button">Continue with email</button>
+      </div>
+      <p id="entry-auth-status" role="status" hidden></p>
       <form id="profile-form">
         <label id="existing-label">Profile<select id="profiles-list"></select></label>
         <label id="name-label" hidden>Your name<input id="profile-name" maxlength="45" autocomplete="off"></label>
         <label>Passphrase<input id="passphrase" type="password" maxlength="200" required></label>
+        <label id="entry-link-label" hidden><input id="entry-link" type="checkbox"> Link the signed-in account to this local profile</label>
         <button id="profile-submit" class="primary" type="submit">Unlock profile</button>
       </form>
-      <button id="toggle-profile" class="quiet" type="button">Create a local profile</button>
+      <button id="toggle-profile" class="quiet" type="button">Create an offline profile</button>
       <p id="profile-error" class="error" role="alert"></p>
     </section>
   </div>

@@ -1,5 +1,9 @@
 # StudyPilot UI handoff
 
+## Authentication and release integration
+
+The desktop branch owns the entry contracts, authentication screen, and download resolver. The landing checkout retains ownership of its visual design, Pip motion, favicon, and shared landing build. Route browser entry through `/start.html` and desktop downloads through `/api/desktop-release?download=1`. Review the desktop branch changes before integrating those links into new landing markup.
+
 Updated 26 December 2026. Public repository: https://github.com/PrathamKapoor/StudyPilot. Production: https://ask-pip.vercel.app.
 
 ## Current state

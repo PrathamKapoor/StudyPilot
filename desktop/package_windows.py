@@ -5,9 +5,13 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
+import os
 import pathlib
+import re
 import shutil
+import subprocess
 import tempfile
+from urllib.parse import urlsplit
 import zipfile
 
 ROOT=pathlib.Path(__file__).resolve().parent.parent
@@ -25,10 +29,34 @@ def main():
     ap.add_argument("--electron-zip",required=True,type=pathlib.Path)
     ap.add_argument("--python-zip",required=True,type=pathlib.Path)
     ap.add_argument("--output",required=True,type=pathlib.Path)
+    ap.add_argument("--source-commit",required=True)
+    ap.add_argument("--tag")
     args=ap.parse_args()
+    def git(*parameters):
+        return subprocess.check_output(["git", *parameters], cwd=ROOT, text=True).strip()
+    source = git("rev-parse", "HEAD")
+    if source != args.source_commit or git("status", "--porcelain"):
+        raise ValueError("Packaging requires the exact requested commit in a clean checkout.")
+    version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+    if args.tag and (args.tag != "studypilot-v" + version or git("rev-parse", "refs/tags/" + args.tag + "^{}") != source):
+        raise ValueError("Release tag, application version and source commit must agree.")
+    metadata = {"version": version, "source": source, "tag": args.tag}
+    auth_url = os.environ.get("STUDYPILOT_NEON_AUTH_URL")
+    if auth_url:
+        parsed = urlsplit(auth_url)
+        if (parsed.scheme != "https" or not (parsed.hostname or "").endswith(".neon.tech") or parsed.username or
+                parsed.password or parsed.port or parsed.query or parsed.fragment or
+                not re.fullmatch(r"/(?:[^/]+/)?auth/?", parsed.path)):
+            raise ValueError("Use a public Neon Auth base URL without credentials.")
+        metadata["authUrl"] = auth_url
     if hashlib.sha256(args.electron_zip.read_bytes()).hexdigest()!=ELECTRON_HASH:raise ValueError("Electron archive checksum mismatch")
     if hashlib.sha256(args.python_zip.read_bytes()).hexdigest()!=PYTHON_HASH:raise ValueError("Python archive checksum mismatch")
-    if not (ROOT/"desktop/mascot.bundle.js").is_file():raise ValueError("Build renderer first")
+    npm_command = shutil.which("npm.cmd" if os.name == "nt" else "npm")
+    if not npm_command:
+        raise RuntimeError("Install Node and the pinned dependencies before packaging.")
+    subprocess.run([npm_command, "run", "build:renderer"], cwd=ROOT, check=True)
+    if git("rev-parse", "HEAD") != source or git("status", "--porcelain"):
+        raise ValueError("The checkout changed while rebuilding the renderer.")
     with tempfile.TemporaryDirectory() as temp:
         target=pathlib.Path(temp)/"StudyPilot"
         target.mkdir()
@@ -39,6 +67,9 @@ def main():
             shutil.copy2(ROOT/filename,app/filename)
         shutil.copytree(ROOT/"web",app/"web")
         (app/"desktop").mkdir();(app/"hosted").mkdir()
+        (app / "desktop/build-info.json").write_text(json.dumps(metadata) + "\n", encoding="utf-8")
+        (app / "webchat/server").mkdir(parents=True)
+        shutil.copy2(ROOT / "webchat/server/desktop-release.cjs", app / "webchat/server/desktop-release.cjs")
         for filename in ("main.cjs","preload.cjs","workspace.cjs","privacy.cjs","catalog.cjs","catalog.json","AGENTS.md","index.html","style.css","renderer.js","mascot.js","mascot.bundle.js","dialogue.json","dialogue.bundle.js","student.html","student.css","student-theme.css","student-shell.bundle.js","student-shell.bundle.css","student-ui.js","student.cjs","student-preload.cjs","profiles.cjs","learning.cjs","conversation.cjs","studypilot.svg","geist-sans.woff2","geist-mono.woff2","geist-license.txt"):
             shutil.copy2(ROOT/"desktop"/filename,app/"desktop"/filename)
         shutil.copy2(ROOT/"desktop/studypilot.png",app/"desktop/studypilot.png")
@@ -63,7 +94,7 @@ def main():
                         out=site/item;out.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source,out)
         except importlib.metadata.PackageNotFoundError:
             raise RuntimeError("Install the pinned pypdf dependency before packaging.")
-        (target/"START-HERE.txt").write_text("StudyPilot Desktop Windows preview\n\nExtract the entire folder and double-click StudyPilot.exe. This unsigned preview includes a pinned Python runtime. It opens an encrypted local learning profile.\n\nHosted AI requires a separately configured StudyPilot v1 gateway and hosted identity. See docs/INFERENCE-API-v1.md in the repository. The archive contains no provider credentials. Keep original documents local and review the exact public context before sending it to the gateway.\n",encoding="utf-8")
+        (target/"START-HERE.txt").write_text(f"StudyPilot Desktop {version}\nSource commit {source}\n\nExtract the entire folder and double-click StudyPilot.exe. This unsigned Windows archive includes a pinned Python runtime. Exit StudyPilot before updating and extract updates to a separate folder. Your encrypted local profiles stay in the StudyPilot application-data directory.\n\nHosted AI requires a separately configured StudyPilot v1 gateway. See docs/INFERENCE-API-v1.md in the repository.\n",encoding="utf-8")
         args.output.parent.mkdir(parents=True,exist_ok=True)
         with zipfile.ZipFile(args.output,"w",zipfile.ZIP_DEFLATED,compresslevel=5) as z:
             for file in sorted(target.rglob("*")):
@@ -73,5 +104,8 @@ def main():
             names=set(z.namelist())
             assert "StudyPilot/StudyPilot.exe" in names and "StudyPilot/resources/python/python.exe" in names and "StudyPilot/resources/app/desktop/mascot.bundle.js" in names
             assert not any(x.endswith((".sqlite",".db",".env")) for x in names)
-    print(args.output,args.output.stat().st_size,hashlib.sha256(args.output.read_bytes()).hexdigest())
+        assert json.loads(z.read("StudyPilot/resources/app/desktop/build-info.json")) == metadata
+    checksum = hashlib.sha256(args.output.read_bytes()).hexdigest()
+    args.output.with_name(args.output.name + ".sha256").write_text(f"{checksum}  {args.output.name}\n", encoding="ascii")
+    print(args.output, args.output.stat().st_size, checksum)
 if __name__=="__main__":main()

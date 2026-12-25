@@ -35,6 +35,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch, sync_pl
         screenshot_matrix(page, 'native-demo')
         page.locator('header [data-try]').click()
         expect(page.locator('#profile-title')).to_have_text('Create a local profile')
+        expect(page.get_by_role('button', name='Continue with Google')).to_be_visible()
+        expect(page.get_by_role('button', name='Continue with email')).to_be_visible()
         assert (folder / 'welcome-opened').is_file()
         screenshot_matrix(page, 'native-create-profile')
         page.go_back()
@@ -44,7 +46,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch, sync_pl
         page.fill('#profile-name', 'River')
         page.fill('#passphrase', 'Synthetic welcome test passphrase')
         page.click('#profile-submit')
-        expect(page.locator('#home-heading')).to_have_text('What do you want to learn?')
+        expect(page.locator('#home-heading')).to_have_text('Welcome, River.')
         screenshot_matrix(page, 'native-workspace')
     finally:
         stop(process)
@@ -56,7 +58,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch, sync_pl
         screenshot_matrix(page, 'native-unlock-profile')
         page.fill('#passphrase', 'Synthetic welcome test passphrase')
         page.click('#profile-submit')
-        expect(page.locator('#home-heading')).to_have_text('What do you want to learn?')
+        expect(page.locator('#home-heading')).to_have_text('Welcome, River.')
     finally:
         stop(process)
 print('PASS native welcome, demo, profile creation, browser history and profile unlock after restart.')

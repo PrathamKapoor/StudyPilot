@@ -1,5 +1,6 @@
 'use strict';
 const { googleHandoff } = require('./google-handoff.cjs');
+const { createHash } = require('node:crypto');
 
 function createHostedAuth(value, trustedOrigin = 'http://localhost:3000', fetcher = fetch) {
   if (!value) return null;
@@ -36,6 +37,12 @@ function createHostedAuth(value, trustedOrigin = 'http://localhost:3000', fetche
     return (await request('/token', signal)).token;
   };
   return {
+    async accountId(signal) {
+      const result = await request('/get-session', signal);
+      const id = result?.user?.id;
+      if (!result?.session || typeof id !== 'string' || !id || id.length > 200) throw Error('The hosted session expired. Sign in again.');
+      return createHash('sha256').update(url.origin + ':' + id).digest('hex');
+    },
     async signIn(email, password, signal) {
       cookies.clear();
       if (typeof email !== 'string' || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)

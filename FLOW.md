@@ -2,6 +2,8 @@
 
 ## Desktop learner journey
 
+The initial desktop screen offers Google, email, existing encrypted profiles and offline profile creation. Neon sign-in produces a short-lived pending link in Electron independently of the gateway. The learner can use a passphrase to create or unlock a profile and must explicitly select linking. A mismatched hosted account cannot attach to an existing linked profile.
+
 Electron opens the original passphrase-protected profile. The home workspace uses the learner's preferred name, actual course position and due reviews. The Pip connection panel checks the configured gateway and can link a verified Neon email account. It keeps active hosted credentials in the main process. The local profile remains available across lock, sign-out and gateway failure.
 
 Google sign-in starts in Electron's main process and opens the system browser. A three-minute loopback callback accepts a single matching state and Neon verifier. Electron exchanges the verifier with the original Neon challenge cookie, verifies the hosted identity through the gateway, and links it to the approved local profile. Cancelling or locking aborts the attempt. A restart preserves the local profile and clears the hosted session.
@@ -13,6 +15,8 @@ The planner reviews a public topic and source selection, researches evidence and
 Semester Workspace previews imported timetable rows and clashes. Approval resolves stable subject IDs and saves a timetable revision. Course policy fields retain document and locator metadata with approval status. The subject library indexes selected local references. Local academic search computes matches from retained records during the request, so removing a memory or reference removes its text from search. The weekly planner chooses prerequisite-ready lessons and avoids approved recurring class blocks and examination days.
 
 ## Public entry and first launch
+
+The browser entry page links to the auth chooser and the stable Windows download resolver. The chooser checks an existing Neon session with a bounded timeout, opens the existing workspace for an onboarded learner, or offers Google, email and account creation. The web relay keeps Neon cookies HTTP-only. Hosted session checks use Neon directly and the learner name remains in browser storage.
 
 The public web root and `/about.html` render the restored landing page. **Try Now** opens `/start.html` for a fresh browser. That page offers the existing browser workspace and explains where to create or unlock a Windows profile. With an unexpired saved conversation or course, **Try Now** opens `/study.html` or `/course.html` directly through the existing restore logic. The **Ask Pip** application links still open `/study.html`.
 

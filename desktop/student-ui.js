@@ -180,6 +180,52 @@ async function profileList() {
   $('toggle-profile').hidden = !profiles.length;
   profileMode(!profiles.length);
 }
+let entrySignedIn = false;
+function entryStatus(text) {
+  $('entry-auth-status').hidden = !text;
+  $('entry-auth-status').textContent = text;
+  $('entry-link-label').hidden = !entrySignedIn;
+  $('entry-link').checked = false;
+}
+async function entrySignIn(method, fields) {
+  const result = await action('entry-auth-status');
+  if (!result.available) throw Error('Hosted sign-in is unavailable in this build. Open or create an offline profile.');
+  const close = () => action('entry-go-offline').catch(() => {});
+  entrySignedIn = false;
+  entryStatus('');
+  if (method === 'google') {
+    modal('Continue with Google', make('p', 'Finish sign-in in your system browser. You can then link or create a local profile.'),
+      button('Cancel Google sign-in', close));
+  }
+  const dialog = $('dialog');
+  dialog.addEventListener('close', close, { once: true });
+  try {
+    await action('entry-' + method, fields);
+    entrySignedIn = true;
+    entryStatus('Signed in. Unlock an existing profile or create one, then select the link option to connect it.');
+    dialog.removeEventListener('close', close);
+    dialog.close();
+  } finally { dialog.removeEventListener('close', close); }
+}
+$('entry-google').onclick = () => run(() => entrySignIn('google'));
+$('entry-email').onclick = () => {
+  const form = make('form'), email = input('', 'email', 254), password = input('', 'password', 128);
+  email.required = password.required = true;
+  email.autocomplete = 'username'; password.autocomplete = 'current-password';
+  const submit = make('button', 'Sign in with email', 'primary');
+  submit.type = 'submit';
+  form.append(field('Email', email), field('Password', password), submit);
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    run(async () => {
+      try { await entrySignIn('email', { email: email.value.trim(), password: password.value }); }
+      finally { submit.disabled = false; password.value = ''; }
+    });
+  };
+  modal('Continue with email', form);
+};
 function profileMode(create) {
   creating = create;
   $('profile-title').textContent = create ? 'Create a local profile' : 'Open your local profile';
@@ -189,7 +235,7 @@ function profileMode(create) {
   $('passphrase').minLength = create ? 8 : 0;
   $('passphrase').autocomplete = create ? 'new-password' : 'current-password';
   $('profile-submit').textContent = create ? 'Create profile' : 'Unlock profile';
-  $('toggle-profile').textContent = create ? 'Use an existing profile' : 'Create a local profile';
+  $('toggle-profile').textContent = create ? 'Open an existing local profile' : 'Create an offline profile';
   $('profile-error').textContent = '';
 }
 $('toggle-profile').onclick = () => profileMode(!creating);
@@ -202,6 +248,7 @@ $('profile-form').onsubmit = async event => {
     const isNewProfile = creating;
     profile = await action(isNewProfile ? 'create' : 'unlock', {
       id: $('profiles-list').value, name: $('profile-name').value, passphrase: $('passphrase').value,
+      linkHosted: entrySignedIn && $('entry-link').checked,
     });
     data = profile.state;
     if (isNewProfile) data = await action('settings', { theme: 'dark' });
@@ -229,6 +276,8 @@ $('profile-form').onsubmit = async event => {
 };
 $('lock').onclick = () => run(async () => {
   await action('lock');
+  entrySignedIn = false;
+  entryStatus('');
   profile = data = draft = null;
   currentSemester = currentSubject = null;
   clearInterval(focusTimer); focus = null;
@@ -1438,6 +1487,31 @@ function sessionsPage(root) {
   }
 }
 function settingsPage(root) {
+  root.append(make('h2', 'About'), button('About StudyPilot', async () => {
+    const info = await action('build-info');
+    const result = make('div');
+    const check = button('Check for Updates', async () => {
+      check.disabled = true;
+      result.replaceChildren(make('p', 'Checking GitHub releases…'));
+      try {
+        const status = await action('release-check');
+        if (!status.release) {
+          result.replaceChildren(make('p', 'Could not check releases. Try again or open GitHub releases.'),
+            button('Open GitHub releases', () => action('release-open')));
+        } else if (!status.newer) {
+          result.replaceChildren(make('p', 'Latest compatible stable release · ' + status.release.version));
+        } else {
+          result.replaceChildren(make('p', 'Available · ' + status.release.version + ' · ' + status.release.platform),
+            make('p', 'Download the ZIP, compare its SHA-256 checksum, exit StudyPilot, and extract the new version into a separate folder. Open StudyPilot.exe from that folder to use your existing profiles.'),
+            button('Download Windows update', () => action('release-open')));
+          if (status.release.checksum) result.append(button('View SHA-256 checksum', () => action('release-open', { kind: 'checksum' })));
+        }
+      } finally { check.disabled = false; }
+    });
+    modal('About StudyPilot', make('p', 'Version ' + (info.version || 'development')),
+      make('p', 'Source commit · ' + (info.source || 'Development checkout')),
+      ...(info.tag ? [make('p', 'Release · ' + info.tag)] : []), check, result);
+  }));
   root.append(make('h2', 'Learner profile'), button('Edit learner profile', learnerDialog), button('Academic memory', memoryDialog));
   const grid = make('div', undefined, 'field-grid');
   const theme = select([['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']], data.theme);
