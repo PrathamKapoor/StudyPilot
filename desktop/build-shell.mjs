@@ -1,7 +1,10 @@
 import { copyFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname } from 'node:path';
 import { build } from 'esbuild';
 
 const project = new URL('../', import.meta.url);
+const require = createRequire(import.meta.url);
 const fonts = [
   ['node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2', 'desktop/geist-sans.woff2'],
   ['node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2', 'desktop/geist-mono.woff2'],
@@ -18,6 +21,7 @@ await Promise.all([
     minify: true,
     platform: 'browser',
     target: 'chrome120',
+    alias: Object.fromEntries(['react', 'react-dom'].map(name => [name, dirname(require.resolve(`${name}/package.json`))])),
   }),
   ...fonts.map(([from, to]) => copyFile(new URL(from, project), new URL(to, project))),
 ]);

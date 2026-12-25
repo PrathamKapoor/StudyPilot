@@ -20,7 +20,7 @@ The default Electron window loads `desktop/student.html` using the existing isol
 
 ## Component sources
 
-The JavaScript and CSS variants were copied from the [official React Bits registry](https://reactbits.dev/get-started/installation). The vendored files and their [license](../desktop/react-bits/LICENSE.md) pin the source used by this renderer. Grainient and Dark Veil provide the two background modes, Spotlight Card lights the empty-chat actions, Animated List presents searchable conversation history, and Stepper guides planning. Geist Sans and Geist Mono are copied from the pinned npm package at build time. Lucide supplies additional renderer icons. Native runtime requires no network downloads for these assets.
+The JavaScript and CSS variants were copied from the [official React Bits registry](https://reactbits.dev/get-started/installation). The vendored files and their [license](../webchat/src/react-bits/LICENSE.md) pin the source used by this renderer. Grainient and Dark Veil provide the two background modes, Spotlight Card lights the empty-chat actions, Animated List presents searchable conversation history, and Stepper guides planning. Geist Sans and Geist Mono are copied from the pinned npm package at build time. Lucide supplies additional renderer icons. Native runtime requires no network downloads for these assets.
 
 ## Verification
 

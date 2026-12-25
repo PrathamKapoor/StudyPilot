@@ -4,6 +4,7 @@ No developer dependencies, local databases, credentials, or user files are copie
 import argparse
 import hashlib
 import importlib.metadata
+import json
 import pathlib
 import shutil
 import tempfile
@@ -41,7 +42,7 @@ def main():
         for filename in ("main.cjs","preload.cjs","workspace.cjs","privacy.cjs","catalog.cjs","catalog.json","AGENTS.md","index.html","style.css","renderer.js","mascot.js","mascot.bundle.js","dialogue.json","dialogue.bundle.js","student.html","student.css","student-theme.css","student-shell.bundle.js","student-shell.bundle.css","student-ui.js","student.cjs","student-preload.cjs","profiles.cjs","learning.cjs","conversation.cjs","studypilot.svg","geist-sans.woff2","geist-mono.woff2","geist-license.txt"):
             shutil.copy2(ROOT/"desktop"/filename,app/"desktop"/filename)
         shutil.copy2(ROOT/"desktop/studypilot.png",app/"desktop/studypilot.png")
-        shutil.copy2(ROOT/"desktop/react-bits/LICENSE.md",app/"LICENSE-react-bits.md")
+        shutil.copy2(ROOT/"webchat/src/react-bits/LICENSE.md",app/"LICENSE-react-bits.md")
         for filename in ("adaptive.cjs","curriculum-approval.cjs","gateway-client.cjs"):
             shutil.copy2(ROOT/"desktop"/filename,app/"desktop"/filename)
         shutil.copy2(ROOT/"hosted/allocate.cjs",app/"hosted/allocate.cjs")
@@ -61,7 +62,12 @@ def main():
                         out=site/item;out.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source,out)
         except importlib.metadata.PackageNotFoundError:
             raise RuntimeError("Install the pinned pypdf dependency before packaging.")
-        (target/"START-HERE.txt").write_text("StudyPilot Desktop 1.0.0\n\nExtract the entire folder and double-click StudyPilot.exe. It includes a verified Python 3.14.9 runtime and uses hosted model inference. No model weights are installed.\n\nThe Windows build was cross-packaged on Linux and has not been launched on Windows. It is unsigned. If you use Windows Defender, check the file before starting.\n\nOpen only a course folder. Raw documents and notes remain local; the reviewed text you send is transmitted to the chosen hosted model. Use a fully encrypted drive to protect ordinary files and the learning SQLite database at rest.\n",encoding="utf-8")
+        version=json.loads((ROOT/"package.json").read_text(encoding="utf-8"))["version"]
+        (target/"START-HERE.txt").write_text(
+            f"StudyPilot Desktop {version}\n\n"
+            "Extract the entire folder and double-click StudyPilot.exe. The portable package is unsigned.\n\n"
+            "Create or unlock a local profile to plan a course, ask Pip for lesson help, and keep your progress on this device. "
+            "Online help is optional and asks you to review what you share. No model weights are installed.\n",encoding="utf-8")
         args.output.parent.mkdir(parents=True,exist_ok=True)
         with zipfile.ZipFile(args.output,"w",zipfile.ZIP_DEFLATED,compresslevel=5) as z:
             for file in sorted(target.rglob("*")):
