@@ -72,6 +72,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
             handle.press('ArrowRight')
             assert page.locator('.course-sidebar').bounding_box()['width'] > before
             handle.press('ArrowLeft')
+            handle.blur()
         expect(page.locator('#pip-canvas')).to_have_attribute('data-rendered', 'true', timeout=20000)
         capture(page, 'course', width, height)
         page.click('#start-quiz')
