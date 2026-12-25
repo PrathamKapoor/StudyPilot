@@ -297,7 +297,7 @@ function renderDraft(root) {
   bind(time, draft, 'minutes', () => Number(time.value));
   grid.append(field('Course title', title), field('Goal', goal), field('Minutes per day', time),
     field('Target date (optional)', deadline), field('Experience', level));
-  root.append(make('p', 'Review the sequence and lesson content before adding this course to your library.'), grid);
+  root.append(grid);
   for (const [index, mod] of draft.modules.entries()) {
     const box = make('section', undefined, 'draft-module'), name = input(mod.title);
     bind(name, mod, 'title');

@@ -158,6 +158,8 @@ if __name__ == "__main__":
             page.get_by_role('button', name='Review course draft').click()
             expect(page.get_by_label('Course title')).to_have_value('AVL trees')
             expect(page.get_by_label('Minutes per day', exact=True)).to_have_value('20')
+            resize_native(page, 1366, 768)
+            expect(page.get_by_role('button', name='Approve course')).to_be_in_viewport()
             screenshot_matrix(page, "curriculum-approval")
             page.get_by_role('button', name='Approve course').click()
             expect(page.locator("#lesson-title")).to_have_text("Tree height and balance")
