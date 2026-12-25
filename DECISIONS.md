@@ -23,6 +23,13 @@
 - This release uses local matching against small approved documents and policies. XLSX support reads the first worksheet with prescribed headings. PDF import requires recognizable timetable rows. Rich layouts, OCR and semantic indexing need independent acceptance.
 - Related files. `desktop/academic.cjs`, `desktop/student.cjs`, `desktop/student-ui.js`, `studyfiles.py`, and the native and unit regression tests.
 
+### Restore the public entry separately from the learning workspace
+
+- Recover the StudyPilot landing originally added in `711fbc7`. Keep its product-led structure, 3D Pip model and demo slot. Replace the obsolete recording with a capture of the current approved browser workspace and style the landing with its Geist, Lucide, black and orange visual system.
+- Use the JCodesMore observe, map, rebuild and compare workflow. Causal showed the product early with a short explanation. Minimal Gallery informed the restrained typography and spacing. StudyPilot uses its own branding, copy, implementation and recording.
+- Build the same landing source for the web and Electron. The web app keeps its existing `/study.html` and `/course.html` routes. Electron hands off to the existing profile screen using its allowlisted internal route and exposes the study bridge only on the student page.
+- Restore eligible browser state through the existing workspace routes. Browser history and progress remain opt-in. Browser local state never serves as an authentication credential. The signed-in desktop flow remains local to the installed application.
+
 ### D-001: Split long lessons at the daily time limit
 
 - Date / phase / commit: 2026-12-25, local course planner verification, commit containing this entry.

@@ -64,12 +64,14 @@ def screenshot_matrix(page, name):
     resize_native(page, 1440, 900)
 
 
-def launch(pw, folder, executable):
+def launch(pw, folder, executable, landing=None):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     env = {**os.environ, "STUDYPILOT_DESKTOP_TEST": "1"}
     env.pop("STUDYPILOT_TEST_LEGACY", None)
+    if landing is not None:
+        env['STUDYPILOT_TEST_LANDING'] = '1'
     args = [str(executable)]
     if not os.getenv("PILOT_PACKAGED"):
         args.append(str(ROOT))
@@ -88,7 +90,7 @@ def launch(pw, folder, executable):
         browser = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
         context = browser.contexts[0]
         page = context.pages[0] if context.pages else context.wait_for_event("page")
-        page.wait_for_url("studypilot://app/desktop/student.html")
+        page.wait_for_url("studypilot://app/welcome.html" if landing else "studypilot://app/desktop/student.html")
         page.electron_pid = process.pid
         resize_native(page, 1440, 900)
         return process, page

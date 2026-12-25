@@ -10,6 +10,16 @@ Use [the development and deployment verification notes](docs/GATEWAY-VERIFICATIO
 
 ## Previous backend milestone
 
+## Public landing restoration
+
+The public entry is built from `webchat/index.html`. Web `/` and `/about.html` show the same landing. `/start.html` is the new-visitor handoff, and **Try Now** resumes still-valid browser chats or course progress directly. The existing workspace routes and storage rules remain in place. The published browser workspace offers local use without an account. Desktop account creation and unlock use the existing student profile screen.
+
+`npm run build:renderer` builds the shared intro for first-launch Electron. The original desktop workbench and student workspace remain separately testable. The previous demonstration came from `711fbc7`. The replacement was recorded by `webchat/research/record-demo.py` from the approved application and shows planning, approval, a timetable, a quiz and lesson context. Set `FFMPEG` to the executable path when recording where FFmpeg is absent from `PATH`.
+
+Run `npm run build` then `python test/smoke.py` under `webchat`. Run `npm run build:renderer`, `python desktop/smoke_landing.py` and `python desktop/smoke_student.py` from the repository root. Use `STUDYPILOT_LANDING_SCREENSHOTS` for browser captures and `PILOT_STUDENT_SCREENSHOTS` for native captures. The landing tests use temporary browser and Electron profiles.
+
+## Current backend handoff
+
 The desktop branch now provides a separate authenticated inference gateway and local module-approval actions. The existing offline profile, encrypted storage, assessments and student renderer routes still work. Use the [v1 API and Electron contract](docs/INFERENCE-API-v1.md) for frontend integration and the [gateway verification report](docs/GATEWAY-VERIFICATION.md) for commands, live evidence and release gates.
 
 Vercel provisioned Neon Free and connected it to Development on `askpip`. The development quota migration, real JWT and live concurrency check passed. NVIDIA completed the synthetic development benchmarks. OpenRouter's free ZDR route returned 429. The Windows packaged executable passed both native smoke tests and is unsigned. No deployment was made in this backend pass.

@@ -2,11 +2,11 @@ import { useEffect, useState, type ComponentType, type FormEvent, type ReactNode
 import { createRoot, type Root } from 'react-dom/client';
 import { ArrowRight, BookOpen, GraduationCap, MessageSquare, Paperclip, PanelLeft, Plus, Search, Settings, SlidersHorizontal } from 'lucide-react';
 import katex from 'katex';
-import Grainient from './react-bits/Grainient';
-import DarkVeil from './react-bits/DarkVeil';
-import SpotlightCard from './react-bits/SpotlightCard';
-import VendorAnimatedList from './react-bits/AnimatedList';
-import VendorStepper, { Step as VendorStep } from './react-bits/Stepper';
+import Grainient from '../webchat/src/react-bits/Grainient';
+import DarkVeil from '../webchat/src/react-bits/DarkVeil';
+import SpotlightCard from '../webchat/src/react-bits/SpotlightCard';
+import VendorAnimatedList from '../webchat/src/react-bits/AnimatedList';
+import VendorStepper, { Step as VendorStep } from '../webchat/src/react-bits/Stepper';
 
 type Thread = { id: string; title: string; courseId: string | null; archived: boolean; updated: number; turns: { text: string }[] };
 type DraftInput = { topic: string; goal: string; level: string; minutes: number; deadline: string; syllabus: string; syllabusName: string };

@@ -87,10 +87,10 @@ function start(){
  new ResizeObserver(resize).observe(container);resize();
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  function render(t){
-  const mode=document.body.dataset.pip||'idle',motion=!reduced.matches,seconds=t/1000;
+  const mode=document.body.dataset.pip||'idle',motion=canAnimate(),seconds=t/1000;
   const thinking=mode==='thinking',reading=mode==='reading',happy=mode==='happy',concerned=mode==='concerned',listening=mode==='listening';
   // Pose transitions use interpolation; the bookmark emotes through mouth, brows, hands and gaze.
-  const lerp=(object,key,target)=>object[key]+=(target-object[key])*.12;
+  const lerp=(object,key,target)=>object[key]+=(target-object[key])*(motion?.12:1);
   const bounce=happy?Math.abs(Math.sin(seconds*5))*.22:Math.sin(seconds)*(thinking?.13:.08);
   lerp(group.position,'y',motion?bounce:0);
   lerp(group.rotation,'y',motion?-.22+Math.sin(seconds*1.2)*.13+pointer*.45:-.18);
@@ -114,6 +114,17 @@ function start(){
   canvas.dataset.emotion=mode;canvas.dataset.hat=hat;canvas.dataset.glasses=glasses;
   renderer.render(scene,cam);canvas.dataset.rendered='true';fallback.hidden=true;
  }
- renderer.setAnimationLoop(render);
+ const canAnimate=()=>!reduced.matches&&document.body.dataset.pipMotion!=='off';
+ let visible=false;
+ function playback(){
+  const show=visible&&!document.hidden;
+  renderer.setAnimationLoop(show&&canAnimate()?render:null);
+  if(show&&!canAnimate())render(performance.now());
+ }
+ new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;playback()}).observe(container);
+ new MutationObserver(playback).observe(container,{attributes:true,attributeFilter:['data-hat','data-glasses']});
+ new MutationObserver(playback).observe(document.body,{attributes:true,attributeFilter:['data-pip','data-pip-motion']});
+ reduced.addEventListener('change',playback);
+ document.addEventListener('visibilitychange',playback);
 }
 try{start()}catch(e){canvas.hidden=true;fallback.hidden=false;console.warn('3D preview unavailable; using static Pip.')}

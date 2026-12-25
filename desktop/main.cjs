@@ -12,6 +12,7 @@ const workspace=new Workspace();
 const test=process.env.STUDYPILOT_DESKTOP_TEST==='1';
 const legacyMode=process.argv.includes('--legacy-workspace')||(test&&process.env.STUDYPILOT_TEST_LEGACY==='1');
 const root=path.resolve(__dirname,'..'),entry='studypilot://app/desktop/'+(legacyMode?'index.html':'student.html');
+const welcome='studypilot://app/welcome.html';
 protocol.registerSchemesAsPrivileged([{scheme:'studypilot',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
 const catalogUrl='https://studypilot-engine.vercel.app/catalog.json';
 const planUrl='https://studypilot-engine.vercel.app/api/plan';
@@ -160,7 +161,14 @@ function register(){
  });
 }
 async function launch(){
- await fs.mkdir(app.getPath('userData'),{recursive:true});
+ const userData=app.getPath('userData');
+ await fs.mkdir(userData,{recursive:true});
+ const welcomeMarker=path.join(userData,'welcome-opened');
+ const hasWelcomed=await fs.access(welcomeMarker).then(()=>true,()=>false);
+ const profileFolders=await fs.readdir(path.join(userData,'student-profiles'),{withFileTypes:true}).catch(()=>[]);
+ const hasProfiles=profileFolders.some(folder=>folder.isDirectory()&&/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/.test(folder.name));
+ const hasLanding=await fs.access(path.join(__dirname,'intro/index.html')).then(()=>true,()=>false);
+ const showLanding=!legacyMode&&hasLanding&&!hasWelcomed&&!hasProfiles&&(!test||process.env.STUDYPILOT_TEST_LANDING==='1');
  const assets=new Map([
   ['/desktop/index.html',['desktop/index.html','text/html; charset=utf-8']],
   ['/desktop/style.css',['desktop/style.css','text/css; charset=utf-8']],
@@ -176,12 +184,36 @@ async function launch(){
   ['/desktop/student-ui.js',['desktop/student-ui.js','text/javascript; charset=utf-8']],
   ['/desktop/mascot.bundle.js',['desktop/mascot.bundle.js','text/javascript; charset=utf-8']],
   ['/desktop/dialogue.bundle.js',['desktop/dialogue.bundle.js','text/javascript; charset=utf-8']],
-  ['/web/Inter.woff2',['web/Inter.woff2','font/woff2']]
+  ['/web/Inter.woff2',['web/Inter.woff2','font/woff2']],
+  ['/welcome.html',['desktop/intro/index.html','text/html; charset=utf-8']],
+  ['/public-landing.css',['desktop/intro/public-landing.css','text/css; charset=utf-8']],
+  ['/landing.css',['desktop/intro/landing.css','text/css; charset=utf-8']],
+  ['/dist/landing.css',['desktop/intro/dist/landing.css','text/css; charset=utf-8']],
+  ['/dist/landing.js',['desktop/intro/dist/landing.js','text/javascript; charset=utf-8']],
+  ['/assets/geist-sans.woff2',['desktop/intro/assets/geist-sans.woff2','font/woff2']],
+  ['/assets/pip-icon.png',['desktop/intro/assets/pip-icon.png','image/png']],
+  ['/assets/studypilot.svg',['desktop/intro/assets/studypilot.svg','image/svg+xml']],
+  ['/assets/demo-poster.jpg',['desktop/intro/assets/demo-poster.jpg','image/jpeg']],
+  ['/assets/studypilot-demo.mp4',['desktop/intro/assets/studypilot-demo.mp4','video/mp4']],
  ]);
  protocol.handle('studypilot',async request=>{
   const u=new URL(request.url),asset=assets.get(u.pathname);
   if(u.hostname!=='app'||u.search||!asset||request.method!=='GET')return new Response('Not found',{status:404});
-  return new Response(await fs.readFile(path.join(root,asset[0])),{headers:{'Content-Type':asset[1],'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'"}});
+  const body=await fs.readFile(path.join(root,asset[0]));
+  const headers={'Content-Type':asset[1],'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'"};
+  if(asset[1]==='video/mp4'){
+   headers['Accept-Ranges']='bytes';
+   const range=request.headers.get('range');
+   if(range){
+    const match=/^bytes=(\d+)-(\d*)$/.exec(range);
+    const start=match?Number(match[1]):body.length;
+    const end=match?.[2]?Math.min(Number(match[2]),body.length-1):body.length-1;
+    if(start>=body.length||end<start)return new Response(null,{status:416,headers:{...headers,'Content-Range':`bytes */${body.length}`}});
+    return new Response(body.subarray(start,end+1),{status:206,headers:{...headers,'Content-Range':`bytes ${start}-${end}/${body.length}`,'Content-Length':end-start+1}});
+   }
+   headers['Content-Length']=body.length;
+  }
+  return new Response(body,{headers});
  });
  session.defaultSession.webRequest.onBeforeRequest((details,cb)=>{
   let ok=false;try{const u=new URL(details.url);ok=u.protocol==='studypilot:'&&u.hostname==='app'||!!backend&&u.origin===backend.origin}catch{}
@@ -196,12 +228,16 @@ async function launch(){
  win=new BrowserWindow({width:1440,height:930,minWidth:760,minHeight:580,title:'StudyPilot',backgroundColor:legacyMode?'#f6f3ed':'#0a0a0b',icon:path.join(__dirname,'studypilot.png'),...titleBar,webPreferences:{preload:path.join(__dirname,legacyMode?'preload.cjs':'student-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true,devTools:legacyMode||test}});
  if(!legacyMode&&process.platform!=='darwin')win.removeMenu();
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
- win.webContents.on('will-navigate',(e,url)=>{if(url.split('#')[0]!==entry)e.preventDefault()});
+ win.webContents.on('will-navigate',(event,url)=>{
+  const target=url.split('#')[0];
+  if(target!==entry&&!(showLanding&&target===welcome)){event.preventDefault();return;}
+  if(showLanding&&target===entry)void fs.writeFile(welcomeMarker,'').catch(()=>{});
+ });
  if(legacyMode)register();else registerStudent({handle,app,win,dialog,shell,readMaterial,
   searchWeb:query=>api('search',{query,confirm:true,provider:'web'})});
  // Testing uses a synthetic directory supplied explicitly by the test harness.
  if(legacyMode&&test&&process.env.STUDYPILOT_TEST_WORKSPACE)await workspace.select(process.env.STUDYPILOT_TEST_WORKSPACE);
- await win.loadURL(entry);
+ await win.loadURL(showLanding?welcome:entry);
  if(test&&process.env.STUDYPILOT_TEST_EXIT==='1')setTimeout(()=>app.quit(),3000);
 }
 app.whenReady().then(launch).catch(error=>{dialog.showErrorBox('StudyPilot',error.message);app.quit()});

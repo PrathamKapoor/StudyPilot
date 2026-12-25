@@ -1,0 +1,179 @@
+import { useState, type ComponentType, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ArrowRight, BookOpen, GraduationCap, MessageSquare, Search, SlidersHorizontal } from 'lucide-react';
+import katex from 'katex';
+import Grainient from './react-bits/Grainient';
+import DarkVeil from './react-bits/DarkVeil';
+import SpotlightCard from './react-bits/SpotlightCard';
+import VendorList from './react-bits/AnimatedList';
+import VendorStepper, { Step as VendorStep } from './react-bits/Stepper';
+import { makeCourseDraft, PLANNED_COURSE_KEY } from './planning';
+
+type ListItem = { id: string; title: string; updated: number };
+type Answers = { topic: string; level: string; minutes: number; deadline: string; syllabus: string };
+type Draft = {
+  course: { id: string; title: string; description: string; category: string; modules: { title: string; lessons: { title: string }[] }[] };
+  budget: number;
+  hasAuthoredLessons: boolean;
+};
+const palette = ['#0A0A0B', '#120d0a', '#27150c', '#4e240c', '#874312'];
+const today = () => new Date().toISOString().slice(0, 10);
+const AnimatedList = VendorList as unknown as ComponentType<{
+  items: ListItem[]; width: string; maxHeight: number; animation: string; frame: boolean; gap: number; radius: number;
+  selectOnHover: boolean; showGradients: boolean; initialSelectedIndex: number; ariaLabel: string;
+  onItemSelect: (entry: ListItem) => void; renderItem: (entry: ListItem) => ReactNode;
+}>;
+const Stepper = VendorStepper as unknown as ComponentType<{
+  children: ReactNode; frame: boolean; width: string; step: number; onStepChange: (step: number) => void;
+  onFinalStepCompleted: () => void; completeButtonText: string; accentColor: string; nextButtonProps: { disabled: boolean };
+}>;
+const Step = VendorStep as ComponentType<{ children: ReactNode; title: string }>;
+
+export function mountBackdrop(node: HTMLElement) {
+  const root = createRoot(node);
+  return (variant: string, visible: boolean) => root.render(!visible ? null : variant === 'veil'
+    ? <DarkVeil color="#8f3c12" paused speed={0} grain={0.06} quality={0.5} mouseInteraction={false} intro={false} dpr={1} />
+    : <Grainient style={undefined} colors={palette} type="radial" flow={0.75} scale={1.25} silk={0.28}
+        grainAmount={0.06} speed={0} grainAnimated={false} interactive={false} clickSwirl={false} intro={false} dpr={1} />);
+}
+
+export function mountWelcome(node: HTMLElement, plan: () => void, suggest: (prompt: string) => void, embedded: boolean) {
+  createRoot(node).render(embedded ? <div className="lesson-welcome"><MessageSquare size={19} aria-hidden="true" />
+    <h2>Ask Pip about this lesson</h2><p>Try a worked example or ask why a step matters.</p>
+    <button className="secondary" onClick={() => suggest('Show me a worked example for this lesson.')}>Show an example</button></div>
+    : <><span className="welcome-icon"><GraduationCap aria-hidden="true" size={29} strokeWidth={1.6} /></span>
+      <h1>What do you want to learn?</h1><p>Plan a course, work through an idea, or practice with Pip.</p>
+      <div className="welcome-actions">
+        <SpotlightCard style={undefined} className="welcome-card" spotlightColor="#FF6B00" proximity={0} flare={false}>
+          <button onClick={plan}><BookOpen size={16} /> Plan a course</button>
+        </SpotlightCard>
+        <SpotlightCard style={undefined} className="welcome-card" spotlightColor="#FF6B00" proximity={0} flare={false}>
+          <button onClick={() => suggest('Help me understand ')}><MessageSquare size={16} /> Explore an idea</button>
+        </SpotlightCard>
+      </div></>);
+}
+
+export function mountHistory(node: HTMLElement, onOpen: (id: string) => void) {
+  const root = createRoot(node);
+  function History({ items, active, enabled }: { items: ListItem[]; active: string; enabled: boolean }) {
+    const [search, setSearch] = useState('');
+    const filtered = items.filter(item => item.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+    return <><label className="history-search"><Search size={15} aria-hidden="true" />
+      <input id="thread-search" type="search" aria-label="Search conversations" placeholder="Search conversations" value={search} onChange={e => setSearch(e.target.value)} /></label>
+      <h2>Recent conversations</h2>
+      {filtered.length ? <AnimatedList key={`${active}:${search}`} items={filtered} width="100%" maxHeight={510}
+        animation={matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : 'slide'} frame={false} gap={3} radius={7} selectOnHover={false} showGradients={false}
+        initialSelectedIndex={filtered.findIndex(item => item.id === active)} ariaLabel="Recent conversations" onItemSelect={item => onOpen(item.id)}
+        renderItem={item => <><MessageSquare size={14} aria-hidden="true" /><span>{item.title}</span></>} />
+        : <p className="hint">{search ? 'No matching conversations.' : enabled ? 'Saved chats will appear here.' : 'Chats stay in this tab. Turn on history in Settings to keep them.'}</p>}</>;
+  }
+  return (items: ListItem[], active: string, enabled: boolean) => root.render(<History items={items} active={active} enabled={enabled} />);
+}
+
+const draftKey = 'studypilot-web-planning-v1';
+const defaults: Answers = { topic: '', level: 'Starting out', minutes: 25, deadline: '', syllabus: '' };
+function savedDraft() {
+  try {
+    const value = JSON.parse(localStorage.getItem(draftKey) || 'null');
+    if (value && Date.now() - value.updated < 7 * 86400000 && typeof value.answers?.topic === 'string' && typeof value.answers?.syllabus === 'string') return value;
+    localStorage.removeItem(draftKey);
+  } catch { /* Storage may be unavailable. */ }
+  return null;
+}
+
+function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
+  const [stored] = useState(savedDraft);
+  const resume = stored && (!topic || stored.answers.topic.toLocaleLowerCase() === topic.toLocaleLowerCase());
+  const [answers, setAnswers] = useState<Answers>(() => resume ? stored.answers : { ...defaults, topic });
+  const [step, setStep] = useState(() => resume ? stored.step : topic ? 2 : 1);
+  const [remember, setRemember] = useState(Boolean(stored));
+  const [advanced, setAdvanced] = useState(false);
+  const [draft, setDraft] = useState<Draft>();
+  const [error, setError] = useState('');
+  const labels = ['Topic', 'Experience', 'Availability', 'Deadline', 'Syllabus'];
+  const questions = ['What would you like to learn?', 'How much experience do you have?', 'How much time can you study each day?', 'Is there a deadline?', 'Do you have a syllabus to follow?'];
+  function save(next: Answers, at: number, enabled: boolean) {
+    try {
+      if (enabled) localStorage.setItem(draftKey, JSON.stringify({ answers: next, step: at, updated: Date.now() }));
+      else localStorage.removeItem(draftKey);
+    } catch { setError('The browser could not save this draft.'); }
+  }
+  function edit(patch: Partial<Answers>) {
+    const next = { ...answers, ...patch };
+    setAnswers(next);
+    save(next, step, remember);
+  }
+  const valid = Boolean(answers.topic.trim() && Number.isInteger(answers.minutes) && answers.minutes >= 5 && answers.minutes <= 120);
+  function build() {
+    try { setDraft(makeCourseDraft(answers)); setError(''); }
+    catch (reason) { setError((reason as Error).message); }
+  }
+  function approve() {
+    if (!draft?.course.title.trim()) return;
+    try {
+      sessionStorage.setItem(PLANNED_COURSE_KEY, JSON.stringify({ ...draft, remember }));
+      if (remember) localStorage.removeItem(draftKey);
+      location.assign('/course.html');
+    } catch { setError('This browser blocked the course handoff.'); }
+  }
+  const fields = [
+    <label key="topic">Learning topic<input aria-label="Learning topic" value={answers.topic} maxLength={100} onChange={e => edit({ topic: e.target.value })} /></label>,
+    <label key="level">Experience<select aria-label="Experience" value={answers.level} onChange={e => edit({ level: e.target.value })}><option>Starting out</option><option>Some experience</option><option>Reviewing</option></select></label>,
+    <label key="minutes">Minutes per day<input aria-label="Minutes per day" type="number" min={5} max={120} value={answers.minutes || ''} onChange={e => edit({ minutes: Number(e.target.value) })} /></label>,
+    <label key="deadline">Target date (optional)<input aria-label="Target date" type="date" min={today()} value={answers.deadline} onChange={e => edit({ deadline: e.target.value })} /></label>,
+    <label key="syllabus">Syllabus outline (optional)<textarea aria-label="Syllabus outline" maxLength={4000} rows={4} placeholder="One topic or section per line" value={answers.syllabus} onChange={e => edit({ syllabus: e.target.value })} /></label>,
+  ];
+  return <section className="web-planner" aria-label="Course planning">
+    <button className="quiet" onClick={onClose}>Back to chat</button>
+    {answers.topic && <p className="planning-response"><small>You</small>{answers.topic}</p>}
+    <div className="web-plan-turn"><span className="planning-pip">Pip</span>
+      {draft ? <><h2>Review your curriculum</h2><p className="hint">{draft.hasAuthoredLessons ? 'Based on the StudyPilot course library.' : 'A self-study outline based on your topic and syllabus. Add source material as you work through it.'}</p>
+        <label>Course title<input value={draft.course.title} maxLength={100} onChange={e => setDraft({ ...draft, course: { ...draft.course, title: e.target.value } })} /></label>
+        {draft.course.modules.map((module, i) => <details key={i} open={i === 0}><summary>{module.title}</summary>
+          <label>Module title<input value={module.title} maxLength={100} onChange={e => {
+            const copy = structuredClone(draft); copy.course.modules[i].title = e.target.value; setDraft(copy);
+          }} /></label>{module.lessons.map((lesson, j) => <label key={j}>Lesson {j + 1}<input value={lesson.title} maxLength={100} onChange={e => {
+            const copy = structuredClone(draft); copy.course.modules[i].lessons[j].title = e.target.value; setDraft(copy);
+          }} /></label>)}</details>)}
+        <footer><button className="secondary" onClick={() => setDraft(undefined)}>Edit answers</button><button className="primary" disabled={!draft.course.title.trim() || draft.course.modules.some(module => !module.title.trim() || module.lessons.some(lesson => !lesson.title.trim()))} onClick={approve}>Approve course <ArrowRight size={15} /></button></footer>
+      </> : <>
+        <h2>{advanced ? 'Planning preferences' : questions[step - 1]}</h2>
+        {advanced ? <><div className="advanced-fields">{fields}</div><button className="primary" disabled={!valid} onClick={build}>Review course draft</button></>
+          : <Stepper step={step} onStepChange={next => { setStep(next); save(answers, next, remember); }} onFinalStepCompleted={build}
+            frame={false} width="100%" accentColor="#FF6B00" completeButtonText="Review course draft" nextButtonProps={{ disabled: !valid }}>
+            {fields.map((field, index) => <Step key={labels[index]} title={labels[index]}>{field}</Step>)}
+          </Stepper>}
+        <button className="quiet planner-advanced" onClick={() => setAdvanced(!advanced)}><SlidersHorizontal size={15} /> {advanced ? 'Use guided planning' : 'Advanced settings'}</button>
+        <label className="checkbox-row"><input type="checkbox" checked={remember} onChange={e => { setRemember(e.target.checked); save(answers, step, e.target.checked); }} /> Keep this draft and course on this device</label>
+      </>}
+      {error && <p role="alert">{error}</p>}
+    </div>
+  </section>;
+}
+
+export function mountPlanner(node: HTMLElement, onClose: () => void) {
+  const root = createRoot(node);
+  return (topic?: string) => root.render(topic === undefined ? null : <Planner key={topic} topic={topic} onClose={onClose} />);
+}
+
+export function renderReply(node: HTMLElement, source: string) {
+  node.replaceChildren();
+  for (const [index, block] of source.split('```').entries()) {
+    if (!block.trim()) continue;
+    const line = document.createElement(index % 2 ? 'pre' : 'p');
+    if (index % 2) {
+      const code = document.createElement('code'); code.textContent = block.trim(); line.append(code);
+    } else for (const span of block.trim().split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\$[^$\n]{1,240}\$)/g)) {
+      if (span.startsWith('**') && span.endsWith('**') && span.length > 4) {
+        const term = document.createElement('strong'); term.textContent = span.slice(2, -2); line.append(term);
+      } else if (span.startsWith('`') && span.endsWith('`') && span.length > 2) {
+        const code = document.createElement('code'); code.textContent = span.slice(1, -1); line.append(code);
+      } else if (span.startsWith('$') && span.endsWith('$') && span.length > 2) {
+        const math = document.createElement('span');
+        katex.render(span.slice(1, -1), math, { output: 'mathml', throwOnError: false, trust: false, maxExpand: 100 });
+        line.append(math);
+      } else line.append(document.createTextNode(span));
+    }
+    node.append(line);
+  }
+}

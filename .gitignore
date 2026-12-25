@@ -11,6 +11,7 @@ desktop/mascot.bundle.js
 *.log
 desktop/dialogue.bundle.js
 desktop/student-shell.bundle.*
+desktop/intro/
 desktop/geist-*.woff2
 desktop/geist-license.txt
 hosted/sprite-worker/backend/state/

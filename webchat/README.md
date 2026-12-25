@@ -28,3 +28,10 @@ Browser acceptance: `python test/course_smoke.py` in addition to the chat accept
 
 ### Optional dual-provider planner (restricted prototype)
 The Study plan tab includes a review-gated public-course draft: NVIDIA Nemotron direct first, OpenRouter GLM-5.3 free fallback. See [configuration and architecture](research/OPENROUTER-PLANNER.md) and `.env.example`. Server keys never go to the browser. Only fixed published course outlines are sent; personalized scheduling and custom courses remain local. NVIDIA hosted free access is for prototyping, not unrestricted production. Live model evaluation requires the new NVIDIA secret.
+# Hosted workspace
+
+The production home (`/`) and `/about.html` show the public overview and real product demo. `/start.html` offers the browser workspace and desktop profile options. `/study.html` opens the chat-first workspace and `/course.html` opens learning, checkpoints and the embedded Pip conversation.
+
+The React/TypeScript islands add conversation search, an optional remembered planning dialogue, and an editable curriculum. They build with the existing esbuild application and share the official React Bits source with Electron. Existing endpoint payloads and consent behavior are preserved. The browser can create a local self-study outline from a syllabus. Hosted identity and grounded inference require a configured production gateway.
+
+`npm run check:workspace`, `npm run build`, `npm test` and `python test/smoke.py` exercise the hosted UI. Set `STUDYPILOT_WEB_SCREENSHOTS` to an existing folder to record browser workspace captures.
