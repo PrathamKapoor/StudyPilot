@@ -1,7 +1,7 @@
 name: Web learning workspace verification
 on:
   push:
-    branches: [main]
+    branches: [main, desktop/student-course-player]
     paths: ['webchat/**', '.github/workflows/web.yml']
   pull_request:
     paths: ['webchat/**', '.github/workflows/web.yml']

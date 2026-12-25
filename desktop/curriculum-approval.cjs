@@ -64,6 +64,8 @@ function approveModule(input, previous) {
   return {
     ...previous, ...clean, created: previous?.created || Date.now(), activeLesson: previous?.activeLesson || approved[0].id,
     progress: previous?.progress || {}, materials: previous?.materials || [], gatewayOutline: normalized,
+    gatewayIntent: previous?.gatewayIntent || { level: ['beginner', 'intermediate', 'review'].includes(input.level) ? input.level : 'beginner',
+      topic: text(input.topic || normalized.title, 180, true) },
     gatewayModules: [...accepted, { remoteId: module.id, localId: localModule.id, lastLesson: approved.at(-1).id }],
     gatewayEvidence: { ...previous?.gatewayEvidence, ...Object.fromEntries(refs) },
   };

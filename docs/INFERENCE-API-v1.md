@@ -6,7 +6,7 @@ The [TypeScript contract](../webchat/server/gateway/contract.d.ts) defines reque
 
 ## Transport and identity
 
-Send `POST /api/v1/inference` with `Content-Type: application/json` and `Authorization: Bearer <Neon session JWT>`. Keep the JWT in the desktop main process. A successful `identity` call returns the hosted identity mode only. It does not create or unlock a local profile. The frontend may use the Neon client to sign in and then pass a session token to its privileged desktop adapter.
+Send `POST /api/v1/inference` with `Content-Type: application/json` and `Authorization: Bearer <Neon session JWT>`. The desktop keeps the JWT and short-lived session cookies in the Electron main process. Hosted identity returns an opaque account identifier based on the verified issuer and subject. An explicit link binds it to the unlocked local profile. The passphrase and profile storage stay local.
 
 ```json
 {"version":1,"requestId":"78e777cd-d087-417d-aba9-db28fce1950e","type":"research","publicOnly":true,"input":{"topic":"thermodynamics","urls":[]}}
@@ -17,7 +17,7 @@ Generate a fresh UUID for every operation and retry. Reuse of a request ID for t
 | Type | Input |
 |---|---|
 | `identity` | Empty object. |
-| `chat` | `question` and optional `sourceUrls`. |
+| `chat` | `question`, optional `sourceUrls` and `topic`, and optional `conversation: { version: 1, turns: [{ role, text }] }`. Use at most two alternating user and assistant pairs. Each turn is limited to 480 characters. Review the exact public context on each send. |
 | `research` | `topic` and optional `urls`. Returns checked excerpts and retrieval failures, with no model call. |
 | `intent` | `topic` and `level` of `beginner`, `intermediate` or `review`. This deterministic step sends nothing to inference. |
 | `outline` | `topic`, `level` and optional `sourceUrls`. Returns a proposed dependency-ordered outline. |
@@ -52,10 +52,12 @@ The Electron student backend owns approved course state. Frontend integration sh
 
 | Student preload API | Use |
 |---|---|
-| `study.action('status')` | Check `gatewayAvailable`. Existing model demo and offline features have their existing flags. |
+| `study.action('status')` | Read `gatewayAvailable`, `hostedEmailAvailable` and `gatewayAuthenticated`. |
+| `study.action('gateway-check')` | Probe transport and authentication without sending student data. |
+| `study.action('gateway-email', { email, password, link: true })` | Sign in to configured Neon Auth, verify the JWT through the gateway and link to the unlocked profile. |
 | `study.action('gateway-session', { token })` | Verify a Neon session JWT and hold it only in the main process. Pass `null` to clear it. Local profile lock also clears it. |
 | `study.onGatewayEvent(listener)` | Subscribe to v1 events for the active request. The return value unsubscribes. |
-| `study.gateway(envelope)` | Begin one reviewed v1 request. Resolves with its terminal event or a normalized HTTP failure. Transport exceptions are incomplete responses. |
+| `study.gateway(envelope, { threadId }?)` | Begin one reviewed v1 request. For chat, pass a local `threadId` to persist a verified completed reply. The gateway never receives the thread ID. Transport exceptions are incomplete responses. |
 | `study.stopGateway()` | Abort the active request. |
 | `study.action('gateway-approve-module', { approve: true, courseId?, minutes, outline, module, sources })` | Namespace a generated module into the open profile. The first approval creates the course; subsequent approvals specify the local course ID. Prerequisites must already be approved. Lesson IDs and progress remain stable. |
 | `study.action('gateway-open-source', { courseId, lessonId, sourceId })` | Opens an approved lesson citation in the default browser. |
@@ -66,4 +68,4 @@ An approved course may contain `gatewayOutline`, `gatewayModules`, and `gatewayE
 
 ## Local development
 
-Under `webchat`, set `STUDYPILOT_GATEWAY_MODE=development` in the environment and run `node --env-file-if-exists=.env.local server/gateway/dev.mjs`. The server binds to loopback only. For a desktop test, launch with `STUDYPILOT_GATEWAY_URL=http://127.0.0.1:3015/api/v1/inference`. Auth accepts a Neon JWT or a separate high-entropy development token. In production mode, development tokens and NVIDIA developer access are disabled, and the gateway requires hosted authentication and the Neon quota store.
+Under `webchat`, set `STUDYPILOT_GATEWAY_MODE=development` in the environment and run `node --env-file-if-exists=.env.local server/gateway/dev.mjs`. The server binds to loopback only. Launch Electron with `STUDYPILOT_GATEWAY_URL=http://127.0.0.1:3015/api/v1/inference` and `STUDYPILOT_NEON_AUTH_URL` set to the existing development Auth base URL. `STUDYPILOT_AUTH_ORIGIN` defaults to the trusted development origin `http://localhost:3000`. Keep provider keys in the gateway process. The gateway accepts a verified Neon JWT or a separate high-entropy development token. Deployed Preview uses production policy, which requires Neon quota storage and excludes developer tokens and NVIDIA developer access.

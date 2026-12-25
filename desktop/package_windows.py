@@ -42,7 +42,7 @@ def main():
             shutil.copy2(ROOT/"desktop"/filename,app/"desktop"/filename)
         shutil.copy2(ROOT/"desktop/studypilot.png",app/"desktop/studypilot.png")
         shutil.copy2(ROOT/"desktop/react-bits/LICENSE.md",app/"LICENSE-react-bits.md")
-        for filename in ("adaptive.cjs","curriculum-approval.cjs","gateway-client.cjs"):
+        for filename in ("academic.cjs","adaptive.cjs","curriculum-approval.cjs","gateway-client.cjs","hosted-session.cjs"):
             shutil.copy2(ROOT/"desktop"/filename,app/"desktop"/filename)
         shutil.copy2(ROOT/"hosted/allocate.cjs",app/"hosted/allocate.cjs")
         for dep in ("three","esbuild"):
@@ -61,7 +61,7 @@ def main():
                         out=site/item;out.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source,out)
         except importlib.metadata.PackageNotFoundError:
             raise RuntimeError("Install the pinned pypdf dependency before packaging.")
-        (target/"START-HERE.txt").write_text("StudyPilot Desktop 1.0.0\n\nExtract the entire folder and double-click StudyPilot.exe. It includes a verified Python 3.14.9 runtime and uses hosted model inference. No model weights are installed.\n\nThe Windows build was cross-packaged on Linux and has not been launched on Windows. It is unsigned. If you use Windows Defender, check the file before starting.\n\nOpen only a course folder. Raw documents and notes remain local; the reviewed text you send is transmitted to the chosen hosted model. Use a fully encrypted drive to protect ordinary files and the learning SQLite database at rest.\n",encoding="utf-8")
+        (target/"START-HERE.txt").write_text("StudyPilot Desktop Windows preview\n\nExtract the entire folder and double-click StudyPilot.exe. This unsigned preview includes a pinned Python runtime. It opens an encrypted local learning profile.\n\nHosted AI requires a separately configured StudyPilot v1 gateway and hosted identity. See docs/INFERENCE-API-v1.md in the repository. The archive contains no provider credentials. Keep original documents local and review the exact public context before sending it to the gateway.\n",encoding="utf-8")
         args.output.parent.mkdir(parents=True,exist_ok=True)
         with zipfile.ZipFile(args.output,"w",zipfile.ZIP_DEFLATED,compresslevel=5) as z:
             for file in sorted(target.rglob("*")):

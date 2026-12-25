@@ -49,3 +49,13 @@ class FileTests(unittest.TestCase):
     def test_file_rejects_doctype(self):
         raw=self.make_doc('<!DOCTYPE document [<!ENTITY ent "test">]><document/>')
         with self.assertRaises(ValueError):studyfiles.extract({"kind":"docx","content":raw,"confirm":True})
+    def test_extract_timetable_spreadsheet(self):
+        memory = io.BytesIO()
+        with zipfile.ZipFile(memory, "w") as archive:
+            archive.writestr("xl/worksheets/sheet1.xml", """<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
+                <row><c r="A1" t="inlineStr"><is><t>Subject</t></is></c><c r="B1" t="inlineStr"><is><t>Start</t></is></c></row>
+                <row><c r="A2" t="s"><v>0</v></c><c r="B2"><v>0.5</v></c></row></sheetData></worksheet>""")
+            archive.writestr("xl/sharedStrings.xml", """<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+                <si><t>Algorithms, II</t></si></sst>""")
+        payload = {"kind": "xlsx", "content": base64.b64encode(memory.getvalue()).decode(), "confirm": True}
+        self.assertIn('"Algorithms, II",12:00', studyfiles.extract(payload)["sections"][0]["text"])

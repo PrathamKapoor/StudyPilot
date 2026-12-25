@@ -40,6 +40,8 @@ test('student actions keep selected excerpts, search consent and chat deletion s
   await assert.rejects(command('pick-syllabus'), /unlock/i);
   const first = await command('create', { name: 'Student', passphrase: 'Temporary study phrase' });
   const draft = await command('draft', { topic: 'Advection', syllabus: 'Transport equations' });
+  await assert.rejects(command('course-save', draft), /outline needs lesson content/i);
+  draft.modules[0].lessons[0].body = 'Advection transports a quantity as fluid flows. Imagine a small patch of dye in a river moving with the water. A downstream observer sees the dye arrive later because the flow carried it.';
   await command('course-save', draft);
   const next = await command('material', { courseId: draft.id });
   assert.equal(next.courses[0].materials[0].text, 'Advection moves a tracer with the flow.');

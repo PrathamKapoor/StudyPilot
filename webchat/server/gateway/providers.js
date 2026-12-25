@@ -47,7 +47,7 @@ export function makeProviders(env, fetcher = fetch) {
         method: 'POST', redirect: 'error', signal, headers: headers(env.NVIDIA_API_KEY),
         body: JSON.stringify({ model: NVIDIA_MODEL, messages, stream: true, max_tokens: maxTokens,
           temperature: 0.2, reasoning_effort: 'none', chat_template_kwargs: { enable_thinking: false },
-          ...(structured ? { stop: ['\nEND_DRAFT'] } : {}) }),
+          ...(structured ? { response_format: { type: 'json_object' } } : {}) }),
       }),
     });
   }
@@ -162,7 +162,8 @@ export function createInference(providers, { now = Date.now, deadlineMs = 44_000
       if (state.until > now() || state.probing || deadline.aborted) continue;
       state.probing = state.until !== 0;
       try {
-        const attempt = AbortSignal.any([deadline, AbortSignal.timeout(attemptMs)]);
+        const timeLimit = structured ? Math.min(deadlineMs, attemptMs + 16_000) : attemptMs;
+        const attempt = AbortSignal.any([deadline, AbortSignal.timeout(timeLimit)]);
         const response = await provider.request(messages, maxTokens, attempt, structured);
         const text = await readCompletion(response, chunk => { published = true; onText(chunk); }, attempt, provider.model);
         Object.assign(state, { failures: 0, until: 0 });

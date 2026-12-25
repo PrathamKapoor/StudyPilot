@@ -24,7 +24,7 @@ export type Validation = {
 interface Inputs {
   identity: Record<string, never>;
   intent: Intent;
-  chat: { question: string; sourceUrls?: string[] };
+  chat: { question: string; sourceUrls?: string[]; topic?: string; conversation?: { version: 1; turns: { role: 'user' | 'assistant'; text: string }[] } };
   research: { topic: string; urls?: string[] };
   outline: Intent & { sourceUrls?: string[] };
   module: Intent & { outline: Outline; moduleId: string; sourceUrls?: string[] };
@@ -37,7 +37,7 @@ export type Request = {
 export type Failure = { code: string; message: string; recoverable: boolean };
 interface Events {
   start: { operation: keyof Inputs };
-  identity: { mode: 'hosted' | 'development' };
+  identity: { mode: 'hosted' | 'development'; accountId?: string };
   intent: Intent & { publicOnly: true; purpose: 'learn' | 'review' | 'practice'; objective?: string };
   source: Source;
   research_warning: { url: string; reason: 'source_unverified' };

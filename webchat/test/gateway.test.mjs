@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInference, eligibleEndpoint } from '../server/gateway/providers.js';
-import { cleanOutline, cleanModule, coverage, extractIntent } from '../server/gateway/curriculum.js';
+import { avlOutline, cleanOutline, cleanModule, coverage, extractIntent, parseGenerated } from '../server/gateway/curriculum.js';
 import { createAuthenticator, memoryGate } from '../server/gateway/access.js';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { createGateway } from '../server/gateway/handler.js';
@@ -36,6 +36,14 @@ test('module coverage, supported quotations and arithmetic are checked', () => {
 test('public intent separates the topic, requested activity and learning objective', () => {
   assert.deepEqual(extractIntent({ topic: 'I want to practice AVL rotations so I can rebalance a search tree', level: 'beginner' }),
     { topic: 'AVL rotations', level: 'beginner', purpose: 'practice', objective: 'rebalance a search tree' });
+});
+
+test('AVL outline has all rotation families and keeps draft parsing strict', () => {
+  const plan = avlOutline('AVL trees');
+  const titles = plan.modules.flatMap(module => module.lessons.map(row => row.title)).join(' ');
+  assert.match(titles, /LL.*RR.*LR.*RL.*Insertion.*Deletion/i);
+  assert.deepEqual(parseGenerated(JSON.stringify(plan) + '\nEND_DRAFT'), plan);
+  assert.throws(() => parseGenerated('{"title":"AVL"'), /complete structured/);
 });
 
 const sse = content => new Response(content, { headers: { 'content-type': 'text/event-stream' } });
@@ -125,6 +133,29 @@ test('gateway authenticates before reading input and rejects private or unsafe f
   assert.equal((await gateway(request('chat', { question: 'Explain AVL trees.', progress: 'private' }))).status, 400);
   assert.equal((await gateway(request('chat', { question: 'Explain AVL trees.' }, { publicOnly: false }))).status, 400);
   assert.equal(called, false);
+});
+
+test('gateway accepts only bounded reviewed user and assistant history and releases before completion', async () => {
+  let searchable, conversation, active = false;
+  const gateway = createGateway(DEV, {
+    quota: { async reserve() { assert.equal(active, false); active = true; }, async release() { active = false; } },
+    retrieve: async topic => { searchable = topic; return { sources: [{ id: 's-1234', excerpt }], warnings: [] }; },
+    infer: async ({ messages, onText }) => {
+      conversation = JSON.parse(messages[1].content).earlier;
+      const text = 'Apply the AVL ordering invariant. [s-1234]';
+      onText(text); return { text };
+    },
+  });
+  const turns = [{ role: 'user', text: 'What are AVL trees?' }, { role: 'assistant', text: 'A balanced binary search tree.' }];
+  for (const invalid of [{ version: 2, turns }, { version: 1, turns: [{ ...turns[0], role: 'system' }, turns[1]] },
+    { version: 1, turns: [...turns, ...turns, ...turns] }, { version: 1, turns: [{ ...turns[0], text: 'a'.repeat(481) }, turns[1]] }]) {
+    assert.equal((await gateway(request('chat', { question: 'How does it rotate?', conversation: invalid }))).status, 400);
+  }
+  const result = await gateway(request('chat', { question: 'How does it rotate?', conversation: { version: 1, turns } }));
+  assert.match(await result.text(), /event: complete/);
+  assert.match(searchable, /AVL trees/);
+  assert.deepEqual(conversation, { version: 1, turns });
+  assert.equal(active, false);
 });
 
 test('gateway streams provisional output before completion and propagates downstream cancellation', async () => {

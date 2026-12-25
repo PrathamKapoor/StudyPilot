@@ -1,20 +1,81 @@
 """Extract explicitly selected small PDFs/DOCX in memory; never open user-supplied paths."""
 import base64
 import binascii
+import csv
 import io
+import re
 import zipfile
 import xml.etree.ElementTree as ET
 
 MAX_BYTES = 1_048_576
 MAX_TEXT = 60_000
+FORMATS = ("pdf", "docx", "xlsx")
+
+
+def extract_sheet(raw):
+    namespace = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+
+    def strings(node):
+        return "".join(part.text or "" for part in node.findall(".//s:t", namespace))
+
+    def xml(book, name):
+        info = book.getinfo(name)
+        if info.file_size > 2_000_000:
+            raise ValueError()
+        content = book.read(info)
+        if b"<!DOCTYPE" in content.upper() or b"<!ENTITY" in content.upper():
+            raise ValueError()
+        return ET.fromstring(content)
+
+    with zipfile.ZipFile(io.BytesIO(raw)) as book:
+        page = xml(book, "xl/worksheets/sheet1.xml")
+        try:
+            shared = [strings(item) for item in xml(book, "xl/sharedStrings.xml").findall("s:si", namespace)]
+        except KeyError:
+            shared = []
+    records = []
+    for row in page.findall("s:sheetData/s:row", namespace):
+        values = [""] * 26
+        for cell in row.findall("s:c", namespace):
+            position = re.fullmatch(r"([A-Z])[1-9]\d*", cell.get("r", ""))
+            if not position or cell.find("s:f", namespace) is not None:
+                raise ValueError()
+            column = ord(position[1]) - ord("A")
+            value = cell.findtext("s:v", "", namespace)
+            kind = cell.get("t")
+            if kind == "s":
+                if not value.isdigit() or int(value) >= len(shared):
+                    raise ValueError()
+                value = shared[int(value)]
+            elif kind == "inlineStr":
+                value = strings(cell)
+            if records and records[0][column].strip().lower() in {"start", "end"} and re.fullmatch(r"0(?:\.\d+)?", value):
+                minutes = round(float(value) * 1440)
+                value = f"{minutes // 60:02d}:{minutes % 60:02d}"
+            values[column] = value
+        if any(values):
+            records.append(values)
+        if len(records) > 181:
+            raise ValueError()
+    if not records:
+        raise ValueError()
+    columns = max(i + 1 for row in records for i, value in enumerate(row) if value)
+    output = io.StringIO(newline="")
+    csv.writer(output).writerows(row[:columns] for row in records)
+    result = output.getvalue()
+    if len(result) > MAX_TEXT:
+        raise ValueError()
+    return {"sections": [{"label": "Worksheet 1", "text": result}], "truncated": False}
 
 def extract(data):
-    if not isinstance(data,dict) or set(data)!={"kind","content","confirm"} or data["confirm"] is not True or data["kind"] not in ("pdf","docx") or not isinstance(data["content"],str):
+    if not isinstance(data,dict) or set(data)!={"kind","content","confirm"} or data["confirm"] is not True or data["kind"] not in FORMATS or not isinstance(data["content"],str):
         raise ValueError()
     if len(data["content"])>4*((MAX_BYTES+2)//3):raise ValueError()
     try:
         raw=base64.b64decode(data["content"],validate=True)
         if not raw or len(raw)>MAX_BYTES:raise ValueError()
+        if data["kind"] == "xlsx":
+            return extract_sheet(raw)
         if data["kind"]=="pdf":
             if not raw.startswith(b"%PDF-"):raise ValueError()
             try:
@@ -56,7 +117,7 @@ def isolated_extract(data):
     import subprocess
     import sys
     from pathlib import Path
-    if not isinstance(data,dict) or set(data)!={"kind","content","confirm"} or data["confirm"] is not True or data["kind"] not in ("pdf","docx") or not isinstance(data["content"],str):
+    if not isinstance(data,dict) or set(data)!={"kind","content","confirm"} or data["confirm"] is not True or data["kind"] not in FORMATS or not isinstance(data["content"],str):
         raise ValueError()
     if len(data["content"])>4*((MAX_BYTES+2)//3):
         raise ValueError()

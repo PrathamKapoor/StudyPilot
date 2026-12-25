@@ -1,5 +1,13 @@
 # StudyPilot handoff
 
+## Current native integration
+
+The desktop student entry point on `desktop/student-course-player` uses the v1 inference gateway for reviewed public chat and curriculum generation. The original offline profile and lessons remain available. Neon email sign-in was verified against the existing development project. Google and GitHub OAuth are deferred at the owner's direction.
+
+Native Windows verification completed all three hosted AVL questions and restored their genuine transcript after restart. The native course smoke approved the five-module outline and the first live module, displayed verified evidence, graded a checkpoint and exercised lesson history with Alt+Left and Alt+Right. The Semester Workspace smoke imported a multi-subject timetable and policy through the native picker, saved revision and focus sessions, restored local records, re-imported a timetable without duplicate subjects, and verified removal of reference text from search without deleting the original file.
+
+Use [the development and deployment verification notes](docs/GATEWAY-VERIFICATION.md), [the v1 API](docs/INFERENCE-API-v1.md), and [the Semester Workspace feature matrix](docs/SEMESTER-WORKSPACE.md). The remaining release gates include a reliable approved hosted production model, ordinary-student usability, signed Windows distribution and the remaining advanced import, planning and academic memory features in the matrix.
+
 ## Current backend handoff
 
 The desktop branch now provides a separate authenticated inference gateway and local module-approval actions. The existing offline profile, encrypted storage, assessments and student renderer routes still work. Use the [v1 API and Electron contract](docs/INFERENCE-API-v1.md) for frontend integration and the [gateway verification report](docs/GATEWAY-VERIFICATION.md) for commands, live evidence and release gates.

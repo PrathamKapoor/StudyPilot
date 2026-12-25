@@ -1,0 +1,235 @@
+'use strict';
+const { randomUUID, createHash } = require('node:crypto');
+const { text } = require('./learning.cjs');
+
+const profileFields = ['preferredName', 'university', 'college', 'programme', 'specialization', 'year', 'semester',
+  'goals', 'language', 'style', 'availability', 'proficiency', 'accessibility'];
+const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const normalized = value => value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+const hash = value => createHash('sha256').update(value).digest('hex').slice(0, 20);
+const academic = data => data.academic ||= { version: 1, learner: {}, semesters: [], sessions: [], memories: [], disabledMemory: false };
+const semester = (data, id) => {
+  const row = academic(data).semesters.find(item => item.id === id);
+  if (!row) throw Error('Semester unavailable.');
+  return row;
+};
+const subject = (term, id) => {
+  const row = term.subjects.find(item => item.id === id);
+  if (!row) throw Error('Subject unavailable.');
+  return row;
+};
+function saveLearner(data, fields) {
+  const learner = academic(data).learner;
+  for (const key of profileFields) if (typeof fields[key] === 'string') learner[key] = text(fields[key], 300);
+}
+function saveSemester(data, fields) {
+  const records = academic(data).semesters;
+  const current = fields.id ? semester(data, fields.id) : null;
+  if (!current && records.length >= 24) throw Error('Archive records externally before adding more semesters.');
+  const patch = Object.fromEntries(['title', 'university', 'college', 'programme', 'specialization', 'year', 'term']
+    .map(key => [key, text(fields[key] || '', 150, key === 'title')]));
+  if (current) Object.assign(current, patch);
+  else records.push({ ...patch, id: randomUUID(), archived: false, subjects: [], timetable: [], versions: [], deadlines: [] });
+}
+function parseCsv(value) {
+  const records = [];
+  let row = [], cell = '', quoted = false;
+  function separator() { row.push(cell.trim()); cell = ''; }
+  function next() { separator(); if (row.some(Boolean)) records.push(row); row = []; }
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (ch === '"') {
+      if (quoted && value[i + 1] === '"') { cell += ch; i++; }
+      else if (quoted || !cell.trim()) quoted = !quoted;
+      else throw Error('A CSV quote must start a cell.');
+    } else if (!quoted && ch === ',') separator();
+    else if (!quoted && ch === '\n') next();
+    else cell += ch;
+  }
+  if (quoted) throw Error('The timetable has an unclosed CSV quotation.');
+  next();
+  const headers = records.shift()?.map(header => normalized(header.replace(/^\uFEFF/, '')));
+  if (!headers || !['subject', 'day', 'start', 'end'].every(key => headers.includes(key)) || new Set(headers).size !== headers.length) {
+    throw Error('Use CSV headings Subject, Day, Start and End. Optional headings are Code, Faculty, Room, Type, Batch and Elective.');
+  }
+  return records.map((values, index) => {
+    if (values.length !== headers.length) throw Error('CSV row ' + (index + 2) + ' has the wrong number of fields.');
+    return Object.fromEntries(headers.map((key, i) => [key, values[i]]));
+  });
+}
+function parseIcs(value) {
+  const rows = [];
+  for (const event of value.replace(/\r?\n[ \t]/g, '').matchAll(/BEGIN:VEVENT\r?\n([\s\S]*?)\r?\nEND:VEVENT/g)) {
+    const entry = event[1];
+    const property = name => entry.match(new RegExp('^' + name + '(?:;[^:\\n]*)?:([^\\r\\n]+)', 'm'))?.[1];
+    const start = property('DTSTART'), end = property('DTEND');
+    const rule = property('RRULE');
+    const pattern = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})\d{2}$/;
+    const time = start?.match(pattern), finish = end?.match(pattern);
+    if (!time || !finish || time[0].slice(0, 8) !== finish[0].slice(0, 8) || !rule || !/^FREQ=WEEKLY(?:;BYDAY=(?:MO|TU|WE|TH|FR|SA|SU))?$/.test(rule)
+      || /^DT(?:START|END);/m.test(entry) || /^EXDATE|^RDATE|^RECURRENCE-ID/m.test(entry)) {
+      throw Error('This calendar contains a recurrence or timezone that needs manual review. Use the timetable CSV template.');
+    }
+    const date = new Date(Date.UTC(Number(time[1]), Number(time[2]) - 1, Number(time[3])));
+    const day = days[(date.getUTCDay() + 6) % 7];
+    if (rule.includes('BYDAY=') && !day.toUpperCase().startsWith(rule.slice(-2))) throw Error('The event start does not match its recurring weekday.');
+    rows.push({ subject: property('SUMMARY'), room: property('LOCATION'), day, start: time[4] + ':' + time[5], end: finish[4] + ':' + finish[5] });
+  }
+  return rows;
+}
+const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+function cleanTimetable(rows) {
+  if (!Array.isArray(rows) || !rows.length || rows.length > 180) throw Error('A timetable needs 1 to 180 weekly entries.');
+  return rows.map((row, index) => {
+    const day = days.find(value => value.toLowerCase() === String(row.day).toLowerCase() ||
+      value.slice(0, 3).toLowerCase() === String(row.day).toLowerCase());
+    if (!day || !clock.test(row.start) || !clock.test(row.end) || row.start >= row.end) {
+      throw Error('Entry ' + (index + 1) + ' needs a weekday and a valid start and end (24-hour HH:MM).');
+    }
+    const fields = Object.fromEntries(['subject', 'code', 'faculty', 'room', 'type', 'batch', 'elective']
+      .map(key => [key, text(row[key] || '', 150, key === 'subject')]));
+    return { ...fields, day, start: row.start, end: row.end, confidence: fields.code ? 'identified' : 'review subject code' };
+  });
+}
+function timetablePreview(value, name) {
+  const original = text(value, 45000, true);
+  const parsePdf = input => {
+    const extracted = [];
+    for (const line of input.split(/\r?\n/)) {
+      const match = line.match(/^\s*(Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)\s+(\d\d:\d\d)\s*[-–—]\s*(\d\d:\d\d)\s+(.+?)\s*$/i);
+      if (match) extracted.push({ day: match[1], start: match[2], end: match[3], subject: match[4] });
+    }
+    if (!extracted.length) throw Error('This PDF does not contain recognizable weekday and time rows. Enter the timetable from the source or import its CSV export.');
+    return extracted;
+  };
+  const rows = cleanTimetable(/\.ics$/i.test(name) ? parseIcs(original) : /\.pdf$/i.test(name) ? parsePdf(original) : parseCsv(original));
+  return { rows, conflicts: conflicts(rows) };
+}
+function conflicts(rows) {
+  const pairs = [];
+  for (const [i, first] of rows.entries()) {
+    for (let j = i + 1; j < rows.length; j++) {
+      const second = rows[j];
+      if (first.day === second.day && first.start < second.end && second.start < first.end) pairs.push([i + 1, j + 1]);
+    }
+  }
+  return pairs;
+}
+function approveTimetable(term, input) {
+  if (input.approve !== true) throw Error('Review the extracted timetable first.');
+  const rows = cleanTimetable(input.rows);
+  if (conflicts(rows).length && input.acceptConflicts !== true) throw Error('Resolve or explicitly accept timetable clashes.');
+  const seen = new Set(), entries = [];
+  for (const row of rows) {
+    const code = normalized(row.code), name = normalized(row.subject);
+    let current = term.subjects.find(item => code && normalized(item.code) === code);
+    current ||= term.subjects.find(item => normalized(item.name) === name && (!code || !item.code));
+    if (!current) {
+      if (term.subjects.length >= 80) throw Error('This semester already has 80 subjects.');
+      current = { id: randomUUID(), code: row.code, name: row.subject, policies: [], books: [], notes: [] };
+      term.subjects.push(current);
+    } else if (code) current.code = row.code;
+    const id = hash([current.id, row.day, row.start, row.end, normalized(row.batch)].join('|'));
+    if (!seen.has(id)) entries.push({ ...row, id, subjectId: current.id, recurrence: 'weekly' });
+    seen.add(id);
+  }
+  if (JSON.stringify(entries) !== JSON.stringify(term.timetable)) {
+    term.versions.unshift({ id: randomUUID(), saved: Date.now(), entries });
+    term.versions.length = Math.min(term.versions.length, 8);
+    term.timetable = entries;
+  }
+}
+const policyKeys = new Map(Object.entries({ credits: 'credits', 'course code': 'code', objectives: 'objectives',
+  outcomes: 'outcomes', prerequisites: 'prerequisites', modules: 'modules', 'teaching hours': 'hours',
+  'assessment weightage': 'weightage', examinations: 'examinations', assignments: 'assignments',
+  attendance: 'attendance', practicals: 'practicals', textbooks: 'textbooks', references: 'references' }));
+function policyPreview(content, filename) {
+  const value = text(content, 45000, true), name = text(filename, 150, true);
+  const document = { id: hash(name + '\n' + value), name };
+  const fields = [];
+  let last, section, offset = 0;
+  for (const [i, line] of value.split(/\r?\n/).entries()) {
+    const locator = line.match(/^\[(Page \d+|Document)\]$/);
+    if (locator) { section = locator[1]; offset = i + 1; last = null; continue; }
+    const header = line.match(/^\s*([\w ]{2,48}):\s*(.*)$/);
+    const key = header && policyKeys.get(normalized(header[1]));
+    if (key) {
+      last = { key, value: header[2].trim(),
+        location: section ? section + ' · extracted line ' + (i + 1 - offset) : 'Extracted line ' + (i + 1), confidence: 'review' };
+      fields.push(last);
+    } else if (last && !header && line.trim()) last.value += '\n' + line.trim();
+    else if (header) last = null;
+  }
+  return { document, fields: fields.filter(row => row.value.trim()).slice(0, 40).map(row => ({ ...row, value: row.value.trim().slice(0, 2500) })) };
+}
+function approvePolicy(record, preview, edits) {
+  if (!Array.isArray(edits) || !edits.length || edits.length > 40) throw Error('No recognized policy fields to approve.');
+  const fields = edits.map(({ index, value }) => {
+    if (!Number.isInteger(index) || !preview.fields[index]) throw Error('Review a field from this document.');
+    const original = preview.fields[index];
+    return { ...original, value: text(value, 2500, true), confidence: value === original.value ? 'approved extraction' : 'learner corrected' };
+  });
+  record.policies.unshift({ ...preview, fields, approved: Date.now() });
+  record.policies.length = Math.min(record.policies.length, 8);
+  for (const field of fields.filter(row => row.key === 'textbooks' || row.key === 'references')) {
+    for (const line of field.value.split('\n')) {
+      const title = line.replace(/^[-*\d.)\s]+/, '').trim();
+      if (!title || record.books.some(book => normalized(book.title) === normalized(title)) || record.books.length >= 80) continue;
+      record.books.push({ id: randomUUID(), title: title.slice(0, 250), classification: field.key === 'textbooks' ? 'primary' : 'supplementary',
+        provenance: { document: preview.document, location: field.location } });
+    }
+  }
+}
+function searchAcademic(data, query) {
+  const store = academic(data);
+  if (store.disabledMemory) return [];
+  const tokens = normalized(text(query, 120, true)).split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 1);
+  if (!tokens.length) return [];
+  const records = store.semesters.flatMap(term => term.subjects.flatMap(row => [
+    ...row.policies.slice(0, 1).flatMap(policy => policy.fields.map(field => ({
+      title: row.name + ' · ' + field.key, value: field.value, source: policy.document.name + ' · ' + field.location,
+    }))),
+    ...row.books.map(book => ({ title: book.title, value: [book.authors, book.notes, book.reference?.text].filter(Boolean).join('\n'), source: row.name })),
+  ])).concat(store.memories.filter(row => row.enabled).map(row => ({ ...row, source: 'Learner-approved local memory' })));
+  return records.map(row => ({ ...row, score: tokens.filter(word => normalized(row.title + ' ' + row.value).includes(word)).length }))
+    .filter(row => row.score).sort((a, b) => b.score - a.score).slice(0, 12).map(row => ({ ...row, value: row.value.slice(0, 650) }));
+}
+function studyWeek(term, courses, minutes = 30, now = new Date()) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const topics = courses.filter(course => !course.academicSubject || course.academicSubject.semesterId === term.id)
+    .flatMap(course => course.modules.flatMap(module => module.lessons.filter(lesson => {
+    const progress = course.progress[lesson.id];
+    return (!progress?.complete || progress.reviewAt <= now.getTime()) && lesson.requires.every(id => course.progress[id]?.complete);
+  }).map(lesson => {
+    const progress = course.progress[lesson.id], last = progress?.attempts?.at(-1);
+    const upcoming = course.academicSubject && term.deadlines.find(row => {
+      const daysLeft = (new Date(row.date + 'T23:59:59') - now) / 86400000;
+      return row.subjectId === course.academicSubject.subjectId && row.kind !== 'Holiday' && daysLeft >= 0 && daysLeft <= 7;
+    });
+    const adjustment = progress?.timingFeedback === 'more-time' ? 5 : progress?.timingFeedback === 'less-time' ? -5 : 0;
+    const spent = Math.floor((progress?.studySeconds || 0) / 60);
+    return { title: course.title + ' · ' + lesson.title, minutes: Math.max(5, lesson.minutes + adjustment - (progress?.complete ? 0 : spent)),
+      priority: Number(!!upcoming) * 4 + Number(progress?.reviewAt <= now.getTime()) * 3 + Number(last?.correct === false) * 2 + Number(progress?.difficulty === 'Hard'),
+      reason: [upcoming && 'upcoming ' + upcoming.kind.toLowerCase(), progress?.reviewAt <= now.getTime() && 'revision due', last?.correct === false && 'retry checkpoint',
+        progress?.difficulty === 'Hard' && 'rated hard'].filter(Boolean).join(', ') || 'next available lesson' };
+  }))).sort((a, b) => b.priority - a.priority);
+  const blocks = [];
+  for (let i = 0; i < 7; i++) {
+    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const iso = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(value => String(value).padStart(2, '0')).join('-');
+    if (term.deadlines.some(row => row.date === iso && row.kind === 'Exam')) continue;
+    const day = days[(date.getDay() + 6) % 7];
+    const busy = term.timetable.filter(row => row.day === day);
+    const time = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+    let slot = 17 * 60;
+    const topic = topics[0], duration = Math.min(minutes, topic?.minutes || minutes);
+    while (slot + duration <= 21 * 60 && busy.some(row => slot < time(row.end) && slot + duration > time(row.start))) slot += 15;
+    if (slot + duration > 21 * 60 || !topic) continue;
+    const hhmm = String(Math.floor(slot / 60)).padStart(2, '0') + ':' + String(slot % 60).padStart(2, '0');
+    blocks.push({ day, time: hhmm, minutes: duration, title: topic.title, reason: topic.reason });
+    topic.minutes -= duration; if (topic.minutes <= 0) topics.shift();
+  }
+  return blocks;
+}
+module.exports = { profileFields, days, academic, semester, subject, saveLearner, saveSemester, timetablePreview,
+  approveTimetable, policyPreview, approvePolicy, searchAcademic, studyWeek };

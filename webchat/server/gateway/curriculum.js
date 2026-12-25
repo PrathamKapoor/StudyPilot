@@ -8,6 +8,37 @@ const distinct = values => new Set(values).size === values.length;
 const bounded = (value, count) => Array.isArray(value) && value.length >= 1 && value.length <= count;
 const normalize = value => value.normalize('NFKC').replace(/\s+/g, ' ').trim();
 
+export function avlOutline(topic) {
+  if (!/^(?:intro(?:duction)? to )?avl(?: trees?| rotations?)?$/i.test(topic)) return null;
+  const syllabus = [
+    ['Binary search tree prerequisites', [
+      ['Search trees and insertion', 'Trace insertion in a BST, preserving the ordering invariant.'],
+      ['Height and AVL balance factors', 'Compute heights and use left height minus right height to identify an imbalance.'],
+    ]],
+    ['Single rotations', [
+      ['LL and right rotation', 'Rotate the chain produced by inserting 30, 20, 10 and check that in-order traversal is unchanged.'],
+      ['RR and left rotation', 'Recognize the mirrored right-heavy case and preserve the BST order during a left rotation.'],
+    ]],
+    ['Double rotations', [
+      ['LR rotation', 'Identify a left-right zigzag and trace a left rotation on the child followed by a right rotation on its parent.'],
+      ['RL rotation', 'Recognize the mirrored right-left case and trace the two rotations.'],
+    ]],
+    ['Maintaining an AVL tree', [
+      ['Insertion and height updates', 'Trace upward from an insertion, update heights and rebalance at the first violated node.'],
+      ['Deletion and cascading repairs', 'Remove nodes and check why more than one ancestor can require rebalancing.'],
+    ]],
+    ['Complexity and practice', [
+      ['Logarithmic height and operation cost', 'Connect the minimum node recurrence to height and operation bounds.'],
+      ['Mixed AVL exercises', 'Choose between all four rotation cases and explain the outcome using the ordering and balance invariants.'],
+    ]],
+  ];
+  return cleanOutline({ title: 'AVL trees', modules: syllabus.map(([title, lessons], i) => {
+    const id = 'm' + (i + 1);
+    return { id, title, objective: lessons.map(row => row[1]).join(' ').slice(0, 240),
+      requires: i ? ['m' + i] : [],
+      lessons: lessons.map(([title, objective], j) => ({ id: id + '-l' + (j + 1), title, objective, minutes: 15 })) };
+  }) });
+}
 export function extractIntent(input) {
   const text = normalize(input.topic);
   const match = text.match(/^(?:I (?:want|need|would like) to\s+)?(learn|understand|review|study|practi[cs]e)\s+(.+)$/i);
@@ -137,7 +168,7 @@ export function coverage(outline, modules) {
 
 export function parseGenerated(raw) {
   if (!publicText(raw, 32000)) throw invalid('The model returned an unusable draft.');
-  try { return JSON.parse(raw.trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi, '')); }
+  try { return JSON.parse(raw.trim().replace(/\r?\nEND_DRAFT$/, '').trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi, '')); }
   catch { throw invalid('The model did not return a complete structured draft.'); }
 }
 
@@ -146,7 +177,7 @@ const citationShape = '[{"sourceId":"exact retrieved id","quote":"exact substrin
 const instructions = {
   outline: 'Propose an outline as {"title":"...","modules":[{"id":"m1","title":"...","objective":"...","requires":[],"lessons":[{"id":"l1","title":"...","objective":"...","minutes":20}]}]}. Give one to three modules and one or two lessons per module. Later module requirements refer only to earlier modules.',
   module: 'Develop only the supplied module. Return {"moduleId":"exact requested id","lessons":[{"id":"exact outline id","body":"at least 120 characters of original prose","citations":' + citationShape
-    + ',"example":{"text":"worked explanatory example","calculation":null},"assessment":' + assessmentShape + '}]}. Preserve every lesson ID in order. Write two short paragraphs per lesson, one worked example, one quiz, and one quotation of 20 to 110 characters. Do not repeat sections.',
+    + ',"example":{"text":"worked explanatory example","calculation":null},"assessment":' + assessmentShape + '}]}. Preserve every lesson ID in order. Write a conceptual explanation and a concise practical application or misconception in body. Include a compact text diagram or mathematical notation when useful. Give one worked example, one quiz, and one verbatim quotation of 20 to 110 characters per lesson. Do not repeat sections.',
   questions: 'Return {"questions":[{"assessment":' + assessmentShape + ',"citations":' + citationShape + '}]}. Write one to three focused questions.',
 };
 export function curriculumMessages(type, input, sources) {

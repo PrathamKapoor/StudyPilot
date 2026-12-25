@@ -58,7 +58,8 @@ async function localRead(relative,selected=workspace){
   const parsed=await api('files/extract',{kind:result.kind,content:result.bytes.toString('base64'),confirm:true});
   selected.check(snapshot);
   if(parsed.error)throw Error(parsed.error);
-  return {path:result.path,kind:result.kind,hash:result.hash,text:parsed.sections.map(s=>'['+s.label+']\n'+s.text).join('\n\n'),truncated:parsed.truncated,editable:false}
+  const text = parsed.sections.map(s => result.kind === 'xlsx' ? s.text : '[' + s.label + ']\n' + s.text).join('\n\n');
+  return {path:result.path,kind:result.kind,hash:result.hash,text,truncated:parsed.truncated,editable:false}
  }
  return {path:result.path,kind:result.kind,hash:result.hash,text:result.text,editable:['md','txt'].includes(result.kind)&&!/(^|\/)agents\.md$/i.test(result.path)}
 }
@@ -66,7 +67,7 @@ async function readMaterial(file){
  const selected=new Workspace();
  await selected.select(path.dirname(file));
  const name=path.basename(file);
- if(!/\.(txt|md|pdf|docx)$/i.test(name))throw Error('Choose a text, Markdown, PDF or Word document.');
+ if(!/\.(txt|md|pdf|docx|csv|ics|xlsx)$/i.test(name))throw Error('Choose a supported local document.');
  const result=await localRead(name,selected);
  return {name,text:result.text.slice(0,16000),truncated:!!result.truncated||result.text.length>16000};
 }

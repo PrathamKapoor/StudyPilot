@@ -8,15 +8,18 @@ const { hostedAvailable, hostedReply, reviewedText, lessonReply } = require('./c
 const { assertShareable } = require('./privacy.cjs');
 const { approveModule } = require('./curriculum-approval.cjs');
 const { reviewDue } = require('./adaptive.cjs');
-const { configureGateway, gatewayRequest } = require('./gateway-client.cjs');
+const { configureGateway, gatewayRequest, probeGateway } = require('./gateway-client.cjs');
+const { createHostedAuth } = require('./hosted-session.cjs');
+const academicStore = require('./academic.cjs');
 const DAY = 86400000;
 
 function registerStudent({ handle, app, win, dialog, shell, readMaterial, searchWeb }) {
   const profiles = new Profiles(path.join(app.getPath('userData'), 'student-profiles'));
   let active, queue = Promise.resolve(), ticket, pending, lastAttempt = 0, lastCloud = 0;
   let discoveries = new Map(), lastSearch = 0, studySession = null, cloudToken = null, gatewayPending = null;
-  let gatewayUrl = null;
+  let gatewayUrl = null, hostedAuth = null, policyTicket = null, activity = null, gatewayThreadId = null;
   try { gatewayUrl = configureGateway(process.env.STUDYPILOT_GATEWAY_URL); } catch {}
+  try { hostedAuth = createHostedAuth(process.env.STUDYPILOT_NEON_AUTH_URL, process.env.STUDYPILOT_AUTH_ORIGIN); } catch {}
   win.on?.('blur', () => { studySession = null; });
   const serial = action => {
     const result = queue.then(action);
@@ -66,14 +69,14 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     const current = row.courseId && input.lessonId ? lesson(course(row.courseId), input.lessonId) : null;
     return { row, current, question: text(input.question, 550, true), selection: text(input.selection || '', 400) };
   }
-  async function saveTurns(profile, id, question, answer, origin, sourceIds, contextLabel) {
+  async function saveTurns(profile, id, question, answer, origin, sourceIds, contextLabel, references) {
     return serial(async () => {
       if (active !== profile) return null;
       return update(data => {
         const row = thread(id, data), at = Date.now();
         if (!row.turns.length && row.title === 'New chat') row.title = question.slice(0, 62);
-        row.turns.push({ role: 'user', text: question, at, contextLabel },
-          { role: 'assistant', text: answer, at, origin, sources: sourceIds });
+        row.turns.push({ role: 'user', text: question, at, contextLabel, publicOnly: !!references },
+          { role: 'assistant', text: answer, at, origin, sources: sourceIds, references, publicOnly: !!references });
         row.updated = at;
       });
     });
@@ -93,11 +96,150 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       return activate({ ...profile, state: await profiles.unlock(profile.id, input.passphrase) });
     },
     lock: () => {
-      pending?.controller.abort(); gatewayPending?.abort(); cloudToken = null; ticket = null; studySession = null;
+      pending?.controller.abort(); gatewayPending?.abort(); cloudToken = null; hostedAuth?.clear(); ticket = null; studySession = null;
+      activity = policyTicket = null;
       if (active) profiles.lock(active.id);
       active = null; discoveries.clear(); return true;
     },
-    status: () => { requireActive(); return { sources, hosted: hostedAvailable(), gatewayAvailable: !!gatewayUrl }; },
+    status: () => { requireActive(); return { sources, hosted: hostedAvailable(), gatewayAvailable: !!gatewayUrl,
+      hostedEmailAvailable: !!hostedAuth, gatewayAuthenticated: !!cloudToken }; },
+    'learner-save': input => update(data => academicStore.saveLearner(data, input)),
+    'semester-save': input => update(data => academicStore.saveSemester(data, input)),
+    'semester-archive': input => update(data => { academicStore.semester(data, input.id).archived = input.archived === true; }),
+    'timetable-pick': async () => {
+      requireActive();
+      return pickMaterial('Choose your timetable', ['csv', 'ics', 'xlsx', 'pdf']);
+    },
+    'timetable-preview': input => {
+      requireActive();
+      return academicStore.timetablePreview(input.text, input.name);
+    },
+    'timetable-approve': input => update(data => academicStore.approveTimetable(academicStore.semester(data, input.id), input)),
+    'timetable-restore': input => update(data => {
+      const term = academicStore.semester(data, input.id), version = term.versions.find(row => row.id === input.versionId);
+      if (!version) throw Error('Timetable revision unavailable.');
+      academicStore.approveTimetable(term, { approve: true, rows: version.entries, acceptConflicts: input.acceptConflicts === true });
+    }),
+    'semester-deadline': input => update(data => {
+      const term = academicStore.semester(data, input.id), list = term.deadlines;
+      if (list.length >= 200 || !['Exam', 'Assignment', 'Holiday'].includes(input.kind) ||
+        typeof input.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw Error('Enter a supported item and date.');
+      const date = new Date(input.date + 'T00:00:00Z');
+      if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== input.date) throw Error('Enter a valid calendar date.');
+      const associated = input.subjectId ? academicStore.subject(term, input.subjectId).id : null;
+      list.push({ id: randomUUID(), title: text(input.title, 150, true), date: input.date, kind: input.kind, subjectId: associated });
+    }),
+    'semester-deadline-delete': input => update(data => {
+      const term = academicStore.semester(data, input.id);
+      term.deadlines = term.deadlines.filter(row => row.id !== input.deadlineId);
+    }, true),
+    'policy-preview': async input => {
+      academicStore.subject(academicStore.semester(state(), input.semesterId), input.subjectId);
+      const original = await pickMaterial('Choose a subject policy or syllabus');
+      if (!original) return null;
+      const preview = academicStore.policyPreview(original.text, original.name);
+      policyTicket = { id: randomUUID(), semesterId: input.semesterId, subjectId: input.subjectId, preview };
+      return { ...preview, key: policyTicket.id, truncated: original.truncated };
+    },
+    'policy-approve': input => update(data => {
+      if (!policyTicket || input.key !== policyTicket.id || input.approve !== true) throw Error('Review the selected policy first.');
+      academicStore.approvePolicy(academicStore.subject(academicStore.semester(data, policyTicket.semesterId), policyTicket.subjectId),
+        policyTicket.preview, input.edits);
+      policyTicket = null;
+    }),
+    'textbook-link': async input => {
+      const book = academicStore.subject(academicStore.semester(state(), input.semesterId), input.subjectId).books.find(row => row.id === input.bookId);
+      if (!book) throw Error('Textbook unavailable.');
+      const material = await pickMaterial('Choose an authorized reference copy');
+      if (!material) return state();
+      return update(data => {
+        const selected = academicStore.subject(academicStore.semester(data, input.semesterId), input.subjectId).books.find(row => row.id === input.bookId);
+        selected.reference = { name: material.name, text: material.text, truncated: material.truncated };
+      });
+    },
+    'textbook-edit': input => update(data => {
+      const record = academicStore.subject(academicStore.semester(data, input.semesterId), input.subjectId);
+      const book = input.bookId ? record.books.find(row => row.id === input.bookId) : null;
+      if (input.bookId && !book) throw Error('Textbook unavailable.');
+      const patch = Object.fromEntries(['title', 'authors', 'edition', 'publisher', 'year', 'isbn', 'notes', 'pages', 'mapping', 'bookmark']
+        .map(key => [key, text(input[key] || '', 250, key === 'title')]));
+      if (patch.isbn && !/^(?:97[89])?\d{9}[\dX]$/i.test(patch.isbn.replace(/[- ]/g, ''))) throw Error('Check the ISBN format.');
+      for (const key of ['officialUrl', 'openUrl']) {
+        patch[key] = text(input[key] || '', 300);
+        if (patch[key]) {
+          const url = new URL(patch[key]);
+          if (url.protocol !== 'https:' || url.username || url.password) throw Error('Use an HTTPS bibliographic link.');
+        }
+      }
+      patch.classification = input.classification === 'supplementary' ? 'supplementary' : 'primary';
+      patch.progress = integer(input.progress || 0, 0, 100);
+      if (book) Object.assign(book, patch);
+      else {
+        if (record.books.length >= 80 || record.books.some(row => row.title.toLowerCase() === patch.title.toLowerCase())) throw Error('A reference with this title already exists or this library is full.');
+        record.books.push({ ...patch, id: randomUUID() });
+      }
+    }),
+    'textbook-unlink': input => update(data => {
+      const book = academicStore.subject(academicStore.semester(data, input.semesterId), input.subjectId).books.find(row => row.id === input.bookId);
+      if (!book) throw Error('Textbook unavailable.');
+      delete book.reference;
+    }, true),
+    'academic-search': input => academicStore.searchAcademic(state(), input.query),
+    'memory-save': input => update(data => {
+      const list = academicStore.academic(data).memories, row = input.id && list.find(item => item.id === input.id);
+      if (input.id && !row) throw Error('Memory unavailable.');
+      if (!row && list.length >= 80) throw Error('Delete an older memory first.');
+      const entry = { title: text(input.title, 100, true), value: text(input.value, 2000, true), enabled: input.enabled !== false };
+      if (row) Object.assign(row, entry);
+      else list.push({ ...entry, id: randomUUID(), kind: 'explicit' });
+    }),
+    'memory-remove': input => update(data => {
+      const store = academicStore.academic(data); store.memories = store.memories.filter(row => row.id !== input.id);
+    }, true),
+    'memory-toggle': input => update(data => { academicStore.academic(data).disabledMemory = input.disabled === true; }),
+    'memory-export': async () => {
+      const store = academicStore.academic(state());
+      const result = await dialog.showSaveDialog(win, { title: 'Export learner-approved memory as readable JSON', defaultPath: 'StudyPilot memory.json' });
+      if (result.canceled) return false;
+      await fs.writeFile(result.filePath, JSON.stringify({ version: store.version, memories: store.memories }, null, 2), { mode: 0o600 });
+      return true;
+    },
+    'semester-plan': input => {
+      const current = state();
+      return academicStore.studyWeek(academicStore.semester(current, input.id), current.courses, integer(input.minutes, 5, 120));
+    },
+    'focus-start': input => {
+      requireActive();
+      if (activity) throw Error('End the current focus interval first.');
+      activity = { at: performance.now(), accumulated: 0, ticking: win.isFocused() && win.isVisible() };
+      return true;
+    },
+    'focus-tick': input => {
+      requireActive();
+      if (!activity) return 0;
+      const now = performance.now(), delta = now - activity.at;
+      if (activity.ticking && delta <= 4000 && input.active === true && win.isFocused() && win.isVisible()) activity.accumulated += delta;
+      activity.at = now; activity.ticking = input.active === true && win.isFocused() && win.isVisible();
+      return Math.floor(activity.accumulated / 1000);
+    },
+    'session-save': input => update(data => {
+      const store = academicStore.academic(data);
+      if (!['focus', 'one-time', 'revision', 'exam'].includes(input.mode)) throw Error('Unknown session mode.');
+      const old = input.id ? store.sessions.find(row => row.id === input.id) : null;
+      if (input.id && !old) throw Error('Session unavailable.');
+      const record = { title: text(input.title, 120, true), mode: input.mode, minutes: integer(input.minutes, 1, 180),
+        notes: text(input.notes || '', 4000), updated: Date.now(), complete: input.complete === true,
+        seconds: input.mode === 'focus' ? Math.floor((activity?.accumulated || 0) / 1000) : 0 };
+      if (old) Object.assign(old, record);
+      else {
+        if (store.sessions.length >= 120) throw Error('Delete an older session before saving this one.');
+        store.sessions.unshift({ ...record, id: randomUUID() });
+      }
+      if (input.mode === 'focus') activity = null;
+    }),
+    'session-delete': input => update(data => {
+      const store = academicStore.academic(data); store.sessions = store.sessions.filter(row => row.id !== input.id);
+    }, true),
     draft: input => { requireActive(); return buildDraft(input); },
     'plan-draft': input => { requireActive(); return studyPlan(cleanCourse(input), {}); },
     'pick-syllabus': async () => {
@@ -113,10 +255,21 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       const existing = data.courses.findIndex(item => item.id === clean.id);
       if (existing < 0 && data.courses.length >= 24) throw Error('Export or remove a course before adding another.');
       const previous = data.courses[existing], first = clean.modules[0].lessons[0].id;
+      const oldLessons = new Map(previous?.modules.flatMap(module => module.lessons).map(item => [item.id, item.body]) || []);
+      if (clean.modules.some(module => module.lessons.some(item => item.body !== oldLessons.get(item.id) &&
+        (item.body.trim().length < 120 || item.body.trim() === item.title.trim())))) {
+        throw Error('This outline needs lesson content. Add an explanation and a worked example to each new lesson before approving it.');
+      }
       const kept = clean.modules.some(module => module.lessons.some(item => item.id === previous?.activeLesson));
       const record = { ...clean, created: previous?.created || Date.now(), progress: previous?.progress || {},
         materials: previous?.materials || [], timetable: previous?.timetable || null, activeLesson: kept ? previous.activeLesson : first,
-        gatewayOutline: previous?.gatewayOutline, gatewayModules: previous?.gatewayModules, gatewayEvidence: previous?.gatewayEvidence };
+        gatewayOutline: previous?.gatewayOutline, gatewayModules: previous?.gatewayModules, gatewayEvidence: previous?.gatewayEvidence,
+        gatewayIntent: previous?.gatewayIntent, academicSubject: previous?.academicSubject };
+      if (input.academicSubject) {
+        const { semesterId, subjectId } = input.academicSubject;
+        academicStore.subject(academicStore.semester(data, semesterId), subjectId);
+        record.academicSubject = { semesterId, subjectId };
+      }
       if (existing < 0) data.courses.push(record); else data.courses[existing] = record;
       data.activeCourse = clean.id;
       if (!data.threads.some(item => item.id === data.activeThread && item.courseId === clean.id)) {
@@ -128,6 +281,11 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       const previous = input.courseId ? course(input.courseId, data) : null;
       if (!previous && data.courses.length >= 24) throw Error('Remove a course before adding another.');
       const approved = approveModule(input, previous);
+      if (input.academicSubject) {
+        const { semesterId, subjectId } = input.academicSubject;
+        academicStore.subject(academicStore.semester(data, semesterId), subjectId);
+        approved.academicSubject = { semesterId, subjectId };
+      }
       if (previous) data.courses[data.courses.indexOf(previous)] = approved;
       else data.courses.push(approved);
       data.activeCourse = approved.id;
@@ -271,7 +429,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       if (typeof input.archived === 'boolean') row.archived = input.archived;
     }),
     'thread-delete': input => update(data => {
-      if (pending?.threadId === input.id) throw Error('Stop the reply before deleting its chat.');
+      if (pending?.threadId === input.id || gatewayThreadId === input.id) throw Error('Stop the reply before deleting its chat.');
       thread(input.id, data);
       data.threads = data.threads.filter(row => row.id !== input.id);
       if (data.activeThread === input.id) data.activeThread = null;
@@ -304,32 +462,54 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       return { ticket: ticket.id, message };
     },
   };
-  async function pickMaterial(title) {
+  async function pickMaterial(title, extensions = ['txt', 'md', 'pdf', 'docx']) {
     const result = await dialog.showOpenDialog(win, { title, properties: ['openFile'],
-      filters: [{ name: 'Course material', extensions: ['txt', 'md', 'pdf', 'docx'] }] });
+      filters: [{ name: 'Course material', extensions }] });
     return result.canceled ? null : readMaterial(result.filePaths[0]);
   }
-  async function gatewaySession(input) {
+  async function gatewaySession(input, email = false) {
     const profile = requireActive();
-    if (input?.token === null) { gatewayPending?.abort(); cloudToken = null; return { authenticated: false }; }
+    if (!email && input?.token === null) {
+      gatewayPending?.abort(); cloudToken = null;
+      const signedOut = await hostedAuth?.signOut().then(() => true, () => false);
+      return { authenticated: false, ...(signedOut === false ? { remoteSignOutConfirmed: false } : {}) };
+    }
     if (!gatewayUrl) throw Error('The inference gateway is unavailable. Keep studying in offline profile mode.');
-    if (typeof input?.token !== 'string' || !/^[A-Za-z0-9_.-]{20,4800}$/.test(input.token)) throw Error('Provide a hosted identity token.');
+    if (email && (!hostedAuth || input?.link !== true)) throw Error('Review the local profile link before signing in.');
     if (gatewayPending) throw Error('Stop or finish the current gateway request first.');
     cloudToken = null;
+    hostedAuth?.clear();
     const controller = new AbortController();
     gatewayPending = controller;
     try {
+      const token = email ? await hostedAuth.signIn(input.email, input.password, controller.signal) : input?.token;
+      if (typeof token !== 'string' || !/^[A-Za-z0-9_.-]{20,4800}$/.test(token)) throw Error('Provide a hosted identity token.');
       const envelope = { version: 1, requestId: randomUUID(), type: 'identity', publicOnly: true, input: {} };
-      const result = await gatewayRequest(gatewayUrl, envelope, { token: input.token, signal: controller.signal, emit() {} });
+      let identity;
+      const result = await gatewayRequest(gatewayUrl, envelope, { token, signal: controller.signal, emit(event) {
+        if (event.type === 'identity') identity = event.data;
+      } });
       if (active !== profile || controller.signal.aborted || result.type !== 'complete') {
         throw Error(result.data.message || 'Hosted identity could not be verified.');
       }
-      cloudToken = input.token;
-      return { authenticated: true };
-    } finally { if (gatewayPending === controller) gatewayPending = null; }
+      await serial(async () => {
+        if (active !== profile || controller.signal.aborted) throw Error('The local profile was locked.');
+        if (email && identity?.mode !== 'hosted') throw Error('The gateway did not verify the hosted Neon identity.');
+        if (identity?.mode === 'hosted' && !/^[a-f0-9]{64}$/.test(identity.accountId || '')) throw Error('Missing hosted account identity.');
+        if (profile.state.hostedAccount && profile.state.hostedAccount !== identity?.accountId) throw Error('This local profile belongs to a different hosted account.');
+        if (email && !profile.state.hostedAccount) await update(data => { data.hostedAccount = identity.accountId; });
+        cloudToken = token;
+      });
+      return { authenticated: true, mode: identity?.mode };
+    } finally {
+      if (!cloudToken) hostedAuth?.clear();
+      if (gatewayPending === controller) gatewayPending = null;
+    }
   }
   handle('student', (name, data = {}) => {
     if (name === 'gateway-session') return gatewaySession(data);
+    if (name === 'gateway-email') return gatewaySession(data, true);
+    if (name === 'gateway-check') return probeGateway(gatewayUrl);
     return serial(() => {
       if (!Object.hasOwn(actions, name) || !data || typeof data !== 'object') throw Error('Unknown study action.');
       return actions[name](data);
@@ -362,21 +542,48 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       const answer = online ? await hostedReply(request.message, { signal: controller.signal, onText: chunk => {
         if (active === profile && !win.isDestroyed()) win.webContents.send('studypilot:student-chunk', chunk);
       } }) : lessonReply(request.question, request.current, request.selection);
-      return await saveTurns(profile, request.threadId, request.question, answer, online ? 'Online study demo' : 'Lesson help', online ? [] : request.sourceIds, request.contextLabel);
+      return await saveTurns(profile, request.threadId, request.question, answer, online ? 'Online study demo' : 'Offline lesson help',
+        online ? [] : request.sourceIds, request.contextLabel);
     } finally { if (pending?.controller === controller) pending = null; }
   });
   handle('student-stop', () => { requireActive(); pending?.controller.abort(); return true; });
-  handle('gateway-request', async input => {
+  handle('gateway-request', async (input, options) => {
     const profile = requireActive();
     if (!gatewayUrl || !cloudToken) throw Error('Sign in to use online inference.');
     if (gatewayPending) throw Error('Stop or finish the current gateway request first.');
     const controller = new AbortController();
+    const transcript = input?.type === 'chat' && options?.threadId
+      ? messageContext({ threadId: options.threadId, question: input.input?.question }) : null;
+    gatewayThreadId = transcript?.row.id;
+    let answer = '';
+    const references = [];
     gatewayPending = controller;
     try {
-      return await gatewayRequest(gatewayUrl, input, { token: cloudToken, signal: controller.signal, emit: event => {
+      const send = token => gatewayRequest(gatewayUrl, input, { token, signal: controller.signal, emit: event => {
+        if (event.type === 'chat_delta') answer += event.data.text;
+        if (event.type === 'source') references.push(event.data);
         if (active === profile && !win.isDestroyed()) win.webContents.send('studypilot:gateway-event', event);
       } });
-    } finally { if (gatewayPending === controller) gatewayPending = null; }
+      let result = await send(cloudToken);
+      if (result.data.code === 'unauthorized' && hostedAuth && !controller.signal.aborted) {
+        let replacement;
+        try { replacement = await hostedAuth.refresh(controller.signal); } catch {}
+        if (replacement && active === profile && !controller.signal.aborted) {
+          cloudToken = replacement;
+          result = await send(replacement);
+        }
+      }
+      if (result.data.code === 'unauthorized') { cloudToken = null; hostedAuth?.clear(); }
+      if (transcript && result.type === 'complete' && answer.trim() && !controller.signal.aborted) {
+        const cited = references.filter(source => result.data.citations?.includes(source.id));
+        const profileState = await saveTurns(profile, transcript.row.id, transcript.question, answer, 'Hosted AI', [],
+          input.input.topic, cited.map(({ id, title, url }) => ({ id, title, url })));
+        return { ...result, profileState };
+      }
+      return result;
+    } finally {
+      if (gatewayPending === controller) { gatewayPending = null; gatewayThreadId = null; }
+    }
   });
   handle('gateway-stop', () => { requireActive(); gatewayPending?.abort(); return true; });
 }

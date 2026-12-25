@@ -6,9 +6,16 @@ const make = (tag, text, className) => {
   if (className) node.className = className;
   return node;
 };
-let profile, data, registry = {}, hosted = false, view = 'library', creating = false, working = false;
+let profile, data, registry = {}, view = 'library', creating = false, working = false;
+let gatewayStatus = 'offline', emailAvailable = false, connected = false, offlineHelp = false, gatewayOperation, hostedDraft;
+const gatewayLabels = { offline: 'Offline profile', authentication_required: 'Authentication required', unauthorized: 'Authentication required',
+  gateway_unavailable: 'Gateway unavailable', provider_unavailable: 'Provider unavailable', inference_unavailable: 'Provider unavailable',
+  privacy_route_unavailable: 'Provider unavailable', provider_quota: 'Rate limited',
+  rate_limit: 'Rate limited', incomplete: 'Incomplete generation', connected: 'AI connected' };
 let draft, draftMount, planning, freeChat = false, shelfCollapsed = false;
 let passage = '', lessonContext = true, reveal = false, retryInput, stream, scrollTimer, noticeTimer;
+let currentSemester, currentSubject, focus, focusTimer, lastActivity = Date.now();
+let historyIndex = -1, historyRestoring = false, navigationHistory = [], readingTimer, reading;
 const modulesOpen = new Map(), dark = matchMedia('(prefers-color-scheme: dark)');
 let emotionTimer;
 const visuals = window.StudyVisuals;
@@ -83,8 +90,56 @@ function modal(title, ...children) {
 }
 $('close-dialog').onclick = () => $('dialog').close();
 function confirmAction(title, detail, label, job) {
-  modal(title, make('p', detail), button(label, async () => { await job(); $('dialog').close(); }, 'primary'));
+  const form = make('form'), submit = button(label, () => {}, 'primary');
+  submit.type = 'submit'; submit.onclick = null;
+  form.onsubmit = event => { event.preventDefault(); run(async () => { await job(); $('dialog').close(); }); };
+  form.append(make('p', detail), submit);
+  modal(title, form);
 }
+function renderGatewayStatus() {
+  $('chat-mode').textContent = offlineHelp ? 'Offline lesson help' : gatewayLabels[gatewayStatus] || gatewayLabels.incomplete;
+  $('ai-settings').textContent = connected ? 'Connection' : 'Connect AI';
+}
+function connectionDialog() {
+  const children = [make('p', gatewayLabels[gatewayStatus] || gatewayLabels.incomplete),
+    make('p', 'Hosted AI accepts reviewed public study text. Your profile, local files and progress stay on this device.', 'muted')];
+  if (connected) {
+    children.push(button('Sign out of AI', async () => {
+      await action('gateway-session', { token: null });
+      connected = false; gatewayStatus = await action('gateway-check');
+      renderGatewayStatus(); $('dialog').close();
+    }));
+  } else if (emailAvailable && gatewayStatus !== 'offline') {
+    const form = make('form'), email = input('', 'email', 254), password = input('', 'password', 128);
+    email.required = password.required = true;
+    email.autocomplete = 'username'; password.autocomplete = 'current-password';
+    const link = make('input'); link.type = 'checkbox'; link.required = true;
+    const submit = button('Sign in to hosted AI', () => {}, 'primary');
+    submit.type = 'submit'; submit.onclick = null;
+    form.append(field('Hosted email', email), field('Hosted password', password),
+      field('Link this hosted account to the unlocked local profile', link), submit);
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      run(async () => {
+        const owner = profile;
+        submit.disabled = true;
+        try {
+          await action('gateway-email', { email: email.value.trim(), password: password.value, link: link.checked });
+          if (profile !== owner) return;
+          connected = true; offlineHelp = false; gatewayStatus = 'connected';
+          renderGatewayStatus(); $('dialog').close();
+        } finally { submit.disabled = false; password.value = ''; }
+      });
+    };
+    children.push(form);
+  }
+  children.push(button(offlineHelp ? 'Use hosted AI for the next request' : 'Use offline lesson help', () => {
+    offlineHelp = !offlineHelp; renderGatewayStatus(); $('dialog').close(); $('question').focus();
+  }));
+  modal('Pip connection', ...children);
+}
+$('ai-settings').onclick = () => run(connectionDialog);
 function preferences() {
   if (!data) return;
   document.documentElement.dataset.theme = data.theme === 'system' ? (dark.matches ? 'dark' : 'light') : data.theme;
@@ -135,8 +190,14 @@ $('profile-form').onsubmit = async event => {
     $('passphrase').value = '';
     $('profile-name').value = '';
     const status = await action('status');
-    registry = status.sources; hosted = status.hosted;
-    $('navigation').hidden = false; $('lock').hidden = false; $('gateway').hidden = true;
+    registry = status.sources; emailAvailable = status.hostedEmailAvailable;
+    gatewayStatus = status.gatewayAvailable ? 'authentication_required' : 'offline';
+    connected = status.gatewayAuthenticated; offlineHelp = !status.gatewayAvailable;
+    const unlocked = profile;
+    action('gateway-check').then(value => {
+      if (profile === unlocked && !connected) { gatewayStatus = value; renderGatewayStatus(); }
+    }).catch(() => {});
+    $('navigation').hidden = false; $('history-nav').hidden = false; $('lock').hidden = false; $('gateway').hidden = true;
     $('lock').textContent = 'Lock ' + profile.name;
     preferences();
     visuals.unmount($('auth-backdrop'));
@@ -149,6 +210,11 @@ $('profile-form').onsubmit = async event => {
 $('lock').onclick = () => run(async () => {
   await action('lock');
   profile = data = draft = null;
+  currentSemester = currentSubject = null;
+  clearInterval(focusTimer); focus = null;
+  clearInterval(readingTimer); reading = null;
+  historyIndex = -1; navigationHistory = [];
+  connected = offlineHelp = false; gatewayStatus = 'offline'; hostedDraft = gatewayOperation = null;
   emotion('idle');
   planning = null; freeChat = false; shelfCollapsed = false;
   if (draftMount) visuals.unmount(draftMount);
@@ -167,7 +233,7 @@ $('lock').onclick = () => run(async () => {
   $('article').dataset.selected = '';
   $('reader-bottom').replaceChildren(); $('context').replaceChildren(); $('question').value = '';
   $('page').replaceChildren(); $('player').hidden = true; $('page').hidden = true;
-  $('navigation').hidden = true; $('lock').hidden = true; $('gateway').hidden = false;
+  $('navigation').hidden = true; $('history-nav').hidden = true; $('lock').hidden = true; $('gateway').hidden = false;
   $('conversation-shelf').hidden = true;
   document.body.classList.remove('has-shelf');
   document.querySelector('.skip').href = '#gateway';
@@ -178,6 +244,8 @@ function openView(name) {
   if (working && name !== 'workspace' && name !== 'conversation') { showError('Stop the reply before switching sections.'); return; }
   view = name;
   if (name === 'workspace' && !activeCourse()) view = 'conversation';
+  if (view !== 'workspace') stopReading();
+  rememberLocation();
   if (draftMount) { visuals.unmount(draftMount); draftMount = null; }
   for (const item of $('navigation').querySelectorAll('button')) {
     if (item.dataset.view === view) item.setAttribute('aria-current', 'page');
@@ -196,14 +264,45 @@ function openView(name) {
   } else {
     visuals.unmount($('chat-backdrop'));
     const sheet = make('section', undefined, 'sheet');
-    const title = make('h1', { library: 'My learning', planner: 'Plan a course', chats: 'Chats', settings: 'Settings' }[view]);
+    const title = make('h1', { library: 'My learning', planner: 'Plan a course', chats: 'Chats', settings: 'Settings', semester: 'My semester',
+      sessions: 'Study sessions' }[view]);
     title.id = 'page-title';
     sheet.append(title);
     $('page').replaceChildren(sheet);
     $('page').scrollTop = 0;
-    ({ library: libraryPage, planner: plannerPage, chats: chatPage, settings: settingsPage })[view](sheet);
+    ({ library: libraryPage, planner: plannerPage, chats: chatPage, settings: settingsPage, semester: semesterPage, sessions: sessionsPage })[view](sheet);
   }
 }
+function rememberLocation() {
+  const location = { view, courseId: view === 'workspace' ? activeCourse()?.id : undefined,
+    lessonId: view === 'workspace' ? activeLesson()?.id : undefined, threadId: activeChat()?.id,
+    semester: view === 'semester' ? currentSemester : undefined, subject: view === 'semester' ? currentSubject : undefined };
+  if (!historyRestoring && JSON.stringify(location) !== JSON.stringify(navigationHistory[historyIndex])) {
+    navigationHistory.splice(++historyIndex, Infinity, location);
+    if (navigationHistory.length > 80) { navigationHistory.shift(); historyIndex--; }
+  }
+  $('go-back').disabled = historyIndex <= 0; $('go-back').title = historyIndex <= 0 ? 'No earlier view' : 'Alt+Left';
+  $('go-forward').disabled = historyIndex >= navigationHistory.length - 1;
+  $('go-forward').title = $('go-forward').disabled ? 'No later view' : 'Alt+Right';
+}
+async function restoreLocation(direction) {
+  if (working || gatewayOperation) throw Error('Finish or stop the current reply first.');
+  const target = historyIndex + direction, location = navigationHistory[target];
+  if (!location) return;
+  historyRestoring = true;
+  try {
+    if (location.courseId && data.courses.some(row => row.id === location.courseId)) {
+      stopReading();
+      await update('navigate', { courseId: location.courseId, lessonId: location.lessonId });
+    }
+    if (location.threadId && data.threads.some(row => row.id === location.threadId)) await update('thread-open', { id: location.threadId });
+    currentSemester = location.semester; currentSubject = location.subject;
+    historyIndex = target;
+    openView(location.view);
+  } finally { historyRestoring = false; }
+}
+$('go-back').onclick = () => run(() => restoreLocation(-1));
+$('go-forward').onclick = () => run(() => restoreLocation(1));
 for (const item of $('navigation').querySelectorAll('button')) item.onclick = () => openView(item.dataset.view);
 function refreshShelf() {
   const visible = Boolean(profile && data) && view !== 'workspace' && !shelfCollapsed;
@@ -226,7 +325,12 @@ $('shelf-new').onclick = () => run(() => newChat(false));
 $('shelf-plan').onclick = () => openView('planner');
 $('shelf-toggle').onclick = () => { shelfCollapsed = !shelfCollapsed; refreshShelf(); };
 document.addEventListener('keydown', event => {
-  if ((!event.ctrlKey && !event.metaKey) || event.altKey || !profile || $('dialog').open) return;
+  if (event.altKey && !event.ctrlKey && !event.metaKey && !event.isComposing && profile && !$('dialog').open
+    && !event.target.closest('input, textarea, select, [contenteditable=true]') && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    event.preventDefault(); run(() => restoreLocation(event.key === 'ArrowLeft' ? -1 : 1)); return;
+  }
+  if ((!event.ctrlKey && !event.metaKey) || event.altKey || !profile || $('dialog').open || event.isComposing
+    || event.target.closest('input, textarea, select, [contenteditable=true]')) return;
   const command = event.key.toLowerCase();
   if (command === 'n') {
     event.preventDefault();
@@ -259,6 +363,7 @@ function libraryPage(root) {
   }
 }
 function plannerPage(root) {
+  if (hostedDraft) { renderHostedDraft(root); return; }
   if (draft) {
     const artifact = make('section', undefined, 'planning-artifact');
     artifact.append(make('div', 'Pip · Curriculum draft', 'planning-speaker'), make('h2', 'Review your curriculum'),
@@ -268,12 +373,36 @@ function plannerPage(root) {
     return;
   }
   draftMount = make('div');
-  root.append(draftMount);
+  const publicSource = input(planning?.publicSource || '', 'url', 600);
+  publicSource.oninput = () => { planning = { ...(planning || freshPlan()), publicSource: publicSource.value }; };
+  root.append(make('p', connected ? 'Generate a source-grounded course with hosted AI, or author lessons locally.' :
+    'Hosted generation requires a connection. Local syllabus imports create an outline for you to author.', 'muted'), draftMount);
+  if (!connected) root.append(button('Connect hosted AI', connectionDialog));
+  else root.append(field('Optional authoritative public reference URL', publicSource));
   visuals.planner(draftMount, {
     initial: planning || freshPlan(),
-    onChange: value => { planning = value; },
+    onChange: value => { planning = { ...value, publicSource: publicSource.value, academicSubject: planning?.academicSubject }; },
     pickSyllabus: () => action('pick-syllabus'),
     onDraft: async value => {
+      if (connected && !value.syllabus?.trim()) {
+        const levels = { 'Starting out': 'beginner', 'Some experience': 'intermediate', 'Review': 'review' };
+        const fields = { topic: (value.topic.trim() || value.goal.trim()).slice(0, 180), level: levels[value.level] || 'beginner' };
+        const sourceUrl = publicSource.value.trim();
+        const academicSubject = planning?.academicSubject;
+        reviewHosted('Research and draft a public curriculum', { ...fields, ...(sourceUrl ? { sourceUrl } : {}) }, async () => {
+          const intent = await gatewayTask('intent', fields);
+          const normalized = intent.events.find(event => event.type === 'intent')?.data;
+          const selection = { topic: normalized.topic, level: normalized.level };
+          const researched = await gatewayTask('research', { topic: selection.topic, ...(sourceUrl ? { urls: [sourceUrl] } : {}) });
+          const sources = researched.events.filter(event => event.type === 'source').map(event => event.data.url).slice(0, 3);
+          if (!sources.length) throw Error('No authoritative source could be verified. Supply a relevant public reference or author this course locally.');
+          const result = await gatewayTask('outline', { ...selection, sourceUrls: sources });
+          hostedDraft = { fields: selection, sources, outline: result.events.find(event => event.type === 'outline').data.draft,
+            minutes: Number(value.minutes) || 25, academicSubject };
+          openView('planner');
+        });
+        return;
+      }
       const owner = profile;
       const next = await action('draft', value);
       if (profile !== owner || view !== 'planner') return;
@@ -286,6 +415,92 @@ function plannerPage(root) {
     row.append(make('h2', course.title), button('Edit course or timetable', () => { draft = structuredClone(course); openView('planner'); }));
     root.append(row);
   }
+}
+function reviewHosted(title, fields, job) {
+  const form = make('form'), approval = make('input');
+  approval.type = 'checkbox'; approval.required = true;
+  const submit = button('Continue with hosted AI', () => {}, 'primary');
+  submit.type = 'submit'; submit.onclick = null;
+  form.append(make('p', 'The request below goes to the hosted gateway. It can retrieve public educational sources.'),
+    make('pre', JSON.stringify(fields, null, 2)), field('I reviewed the request and it contains only public study material', approval), submit);
+  form.onsubmit = event => { event.preventDefault(); $('dialog').close(); run(job); };
+  modal(title, form);
+}
+async function gatewayTask(type, fields) {
+  if (gatewayOperation) throw Error('Finish or stop the current request first.');
+  const envelope = { version: 1, requestId: crypto.randomUUID(), type, publicOnly: true, input: fields };
+  gatewayOperation = envelope.requestId;
+  const owner = profile, events = [];
+  const unsubscribe = study.onGatewayEvent(event => { if (event.requestId === envelope.requestId) events.push(event); });
+  modal('Hosted AI · ' + type, make('p', 'Waiting for a verified result…'),
+    button('Stop generation', () => study.stopGateway()));
+  const dialog = $('dialog');
+  const cancel = () => { study.stopGateway(); };
+  dialog.addEventListener('cancel', cancel);
+  $('close-dialog').addEventListener('click', cancel);
+  try {
+    const result = await study.gateway(envelope);
+    if (profile !== owner || result.type !== 'complete') {
+      const code = result.data.code;
+      if (code === 'unauthorized') connected = false;
+      gatewayStatus = gatewayLabels[code] ? code : code === 'cancelled' ? 'connected' : 'incomplete';
+      throw Error(result.data.message || 'Generation did not finish.');
+    }
+    gatewayStatus = 'connected';
+    return { result, events };
+  } catch (error) {
+    if (gatewayStatus === 'connected' && !/cancelled/i.test(error.message)) gatewayStatus = 'incomplete';
+    throw error;
+  } finally {
+    unsubscribe(); gatewayOperation = null;
+    dialog.removeEventListener('cancel', cancel); $('close-dialog').removeEventListener('click', cancel);
+    if (dialog.open) dialog.close();
+    renderGatewayStatus();
+  }
+}
+function renderHostedDraft(root) {
+  const plan = hostedDraft;
+  root.append(make('h2', plan.outline.title),
+    make('p', 'Review the outline and prerequisites. Each module becomes study-ready only after you approve its generated content.', 'muted'));
+  const outline = make('ol');
+  for (const module of plan.outline.modules) {
+    const row = make('li', module.title + ' · ' + module.objective);
+    const lessons = make('ul');
+    for (const lesson of module.lessons) lessons.append(make('li', lesson.title + ' · ' + lesson.minutes + ' min'));
+    row.append(lessons); outline.append(row);
+  }
+  root.append(outline, button('Discard hosted outline', () => { hostedDraft = null; openView('planner'); }),
+    button('Approve outline and generate first module', () => generateModule(plan, plan.outline.modules[0]), 'primary'));
+}
+function generateModule(plan, target, localCourse) {
+  if (!connected) { connectionDialog(); return; }
+  const fields = { ...plan.fields, outline: plan.outline, moduleId: target.id, ...(plan.sources?.length ? { sourceUrls: plan.sources } : {}) };
+  reviewHosted('Generate ' + target.title, fields, async () => {
+    const result = await gatewayTask('module', fields);
+    const content = result.events.find(event => event.type === 'module')?.data.draft;
+    if (!content) throw Error('No validated module was returned.');
+    const evidence = result.events.filter(event => event.type === 'source').map(event => event.data);
+    const section = make('section');
+    for (const lesson of content.lessons) {
+      const reviewed = target.lessons.find(row => row.id === lesson.id);
+      section.append(make('h3', reviewed.title), make('p', lesson.body), make('p', lesson.example.text),
+        make('p', 'Checkpoint: ' + lesson.assessment.question));
+      for (const citation of lesson.citations) {
+        const ref = evidence.find(source => source.id === citation.sourceId);
+        if (ref) section.append(make('p', ref.title + ' · ' + ref.locator), make('blockquote', citation.quote));
+      }
+    }
+    modal('Review generated module', section, button('Approve module and open lesson', async () => {
+      await update('gateway-approve-module', { approve: true, courseId: localCourse?.id, minutes: plan.minutes,
+        outline: plan.outline, module: content, sources: evidence, level: plan.fields.level, topic: plan.fields.topic,
+        academicSubject: plan.academicSubject });
+      const id = activeCourse().modules.at(-1).lessons[0].id;
+      hostedDraft = null; draft = null;
+      $('dialog').close();
+      if (localCourse) await openLesson(id, true);
+      openView('workspace');
+    }, 'primary'));
+  });
 }
 function renderDraft(root) {
   const title = input(draft.title), goal = input(draft.goal, 'text', 300), deadline = input(draft.deadline, 'date');
@@ -370,7 +585,8 @@ function renderDraft(root) {
     const days = await action('plan-draft', draft);
     modal('Draft timetable', timetableList(days, draft.deadline), button('Back to draft', () => $('dialog').close(), 'primary'));
   }), button('Discard draft', () => { draft = null; openView('planner'); }, 'quiet'), button('Approve course', async () => {
-    await update('course-save', draft); draft = null; planning = null; openView('workspace');
+    await update('course-save', { ...draft, academicSubject: planning?.academicSubject });
+    draft = null; planning = null; openView('workspace');
   }, 'primary'));
   root.append(commands);
   const existing = data.courses.find(item => item.id === draft.id);
@@ -409,6 +625,7 @@ async function showPlan(course, minutes = course.minutes, deadline = course.dead
   }, 'primary'));
 }
 async function openLesson(key, override = false) {
+  stopReading();
   const course = activeCourse(), lesson = rows(course).find(item => item.id === key);
   if (!override && lesson.requires.some(id => !course.progress[id]?.complete)) {
     const required = rows(course).filter(item => lesson.requires.includes(item.id) && !course.progress[item.id]?.complete);
@@ -458,13 +675,15 @@ function renderLesson(restore = true) {
   const course = activeCourse(), lesson = activeLesson();
   if (!course || !lesson) { openView('library'); return; }
   const record = course.progress[lesson.id] || {};
+  startReading(course, lesson);
+  rememberLocation();
   const article = $('article'), scroll = $('reading-scroll'), currentScroll = scroll.scrollTop;
   renderOutline(course, lesson);
   const title = make('h1', lesson.title); title.id = 'lesson-title'; title.tabIndex = -1;
   article.replaceChildren(make('div', course.title + ' / ' + lesson.module.title, 'crumb'),
     title, make('div', lesson.type + ' · ' + lesson.minutes + ' min', 'lesson-meta'),
     make('h2', 'Learning objective'), make('p', lesson.objective, 'objective'));
-  for (const paragraph of lesson.body.split(/\n\s*\n/)) article.append(make('p', paragraph));
+  renderProse(article, lesson.body);
   if (lesson.example) article.append(make('h2', 'Worked example'), make('p', lesson.example, 'example'));
   if (lesson.title === 'AVL rotations' && lesson.sources.includes('avl')) {
     const diagram = make('pre', '      30                 20\n     /                  /  \\\n    20       →         10  30\n   /\n  10', 'diagram');
@@ -473,7 +692,13 @@ function renderLesson(restore = true) {
     article.append(diagram);
   }
   if (lesson.quiz) article.append(quizUI(course, lesson, record));
-  if (lesson.sources.length) {
+  const hostedSources = course.gatewayEvidence?.[lesson.id] || [];
+  if (hostedSources.length) {
+    article.append(make('h2', 'Verified sources'));
+    for (const source of hostedSources) article.append(button(source.title, () => action('gateway-open-source', {
+      courseId: course.id, lessonId: lesson.id, sourceId: source.id,
+    })), make('small', source.publisher + ' · ' + source.locator, 'muted'), make('blockquote', source.quote));
+  } else if (lesson.sources.length) {
     article.append(make('h2', 'Sources'));
     for (const key of lesson.sources) {
       const link = sourceButton(key);
@@ -490,8 +715,13 @@ function renderLesson(restore = true) {
   const all = rows(course), index = all.findIndex(row => row.id === lesson.id), navigation = $('reader-bottom');
   const previous = button('← Previous', () => openLesson(all[index - 1].id));
   previous.disabled = !index;
-  const next = button('Next →', () => openLesson(all[index + 1].id));
-  next.disabled = index === all.length - 1;
+  if (!index) previous.title = 'This is the first available lesson.';
+  const completed = course.gatewayModules?.map(module => module.remoteId) || [];
+  const outstanding = course.gatewayOutline?.modules.find(module => !completed.includes(module.id));
+  const next = index < all.length - 1 ? button('Next →', () => openLesson(all[index + 1].id)) :
+    outstanding ? button('Generate next module', () => generateModule({
+      outline: course.gatewayOutline, minutes: course.minutes, fields: course.gatewayIntent || { topic: course.title, level: 'beginner' },
+    }, outstanding, course)) : button('Return to course overview', () => openView('library'));
   const done = button(record.complete ? 'Undo completion' : 'Mark complete', async () => {
     await progressChange(course, lesson, 'complete', !record.complete);
     renderLesson(false);
@@ -502,6 +732,22 @@ function renderLesson(restore = true) {
   emotion('reading');
   renderChat();
   requestAnimationFrame(() => { scroll.scrollTop = restore ? record.scroll || 0 : currentScroll; positionPip(); });
+}
+function stopReading() {
+  clearInterval(readingTimer);
+  if (reading && profile) action('study-timing', { ...reading, event: 'stop' }).catch(() => {});
+  reading = null;
+}
+function startReading(course, lesson) {
+  if (reading?.lessonId === lesson.id) return;
+  stopReading();
+  reading = { courseId: course.id, lessonId: lesson.id };
+  action('study-timing', { ...reading, event: 'start' }).catch(() => {});
+  readingTimer = setInterval(() => {
+    if (!reading) return;
+    const event = document.hasFocus() && Date.now() - lastActivity <= 120000 ? 'heartbeat' : 'stop';
+    action('study-timing', { ...reading, event }).catch(() => {});
+  }, 15000);
 }
 function progressChange(course, lesson, fieldName, value) {
   return update('progress', { courseId: course.id, lessonId: lesson.id, field: fieldName, value });
@@ -684,6 +930,7 @@ function renderMessage(turn) {
     const chip = sourceButton(key);
     if (chip) node.append(chip);
   }
+  for (const reference of turn.references || []) node.append(make('small', reference.title + ' · ' + reference.url, 'muted'));
   return node;
 }
 function renderProse(node, content) {
@@ -733,7 +980,7 @@ function renderProse(node, content) {
 }
 function renderChat() {
   const transcript = $('transcript'), thread = activeChat();
-  $('chat-mode').textContent = data.online && hosted ? 'Online study demo' : 'Lesson help';
+  renderGatewayStatus();
   $('question').placeholder = view === 'workspace' ? 'Ask Pip about this lesson…' : 'Ask Pip or describe what you want to learn…';
   $('attach').hidden = view !== 'workspace';
   const wasNearEnd = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 70;
@@ -746,9 +993,14 @@ function renderChat() {
     paintBackdrop('chat-backdrop');
     const anchor = make('div'); anchor.id = 'chat-start-content';
     transcript.append(anchor);
+    const learner = data.academic?.learner || {};
+    const due = data.courses.flatMap(course => Object.values(course.progress)).filter(record => record.reviewAt && record.reviewAt <= Date.now()).length;
     visuals.start(anchor, {
+      name: learner.preferredName || profile.name, academic: [learner.programme, learner.semester, learner.college || learner.university].filter(Boolean).join(' · '),
+      lesson: activeLesson()?.title, due, onContinue: () => openView('workspace'),
       onPlan: () => openView('planner'),
-      onPrompt: text => { freeChat = true; $('question').value = text; $('question').focus(); },
+      onOnce: () => sessionEditor('one-time'), onRevision: () => sessionEditor('revision'),
+      onFocus: focusDialog, onSemester: () => openView('semester'),
     });
   } else visuals.unmount($('chat-backdrop'));
   if (!thread?.turns.length) {
@@ -806,7 +1058,356 @@ function chatPage(root) {
   }
   filter.oninput = draw; archived.onchange = draw; draw();
 }
+const learnerLabels = { preferredName: 'Preferred name', university: 'University', college: 'College or campus',
+  programme: 'Degree programme', specialization: 'Specialization', year: 'Academic year', semester: 'Semester',
+  goals: 'Learning or examination goals', language: 'Language', style: 'Explanation style',
+  availability: 'Weekly availability', proficiency: 'Proficiency and revision needs', accessibility: 'Accessibility preferences' };
+function editFields(title, labels, original, label, save) {
+  const form = make('form'), controls = {};
+  const grid = make('div', undefined, 'field-grid');
+  for (const [key, caption] of Object.entries(labels)) {
+    const control = input(original[key] || '', 'text', 300);
+    controls[key] = control;
+    grid.append(field(caption, control));
+  }
+  const submit = button(label, () => {}, 'primary');
+  submit.type = 'submit'; submit.onclick = null;
+  form.append(grid, submit);
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    run(async () => {
+      try {
+        await save(Object.fromEntries(Object.entries(controls).map(([key, control]) => [key, control.value])));
+        $('dialog').close();
+      } finally { submit.disabled = false; }
+    });
+  };
+  modal(title, form);
+}
+function learnerDialog() {
+  editFields('Learner profile', learnerLabels, data.academic?.learner || {}, 'Save learner profile', async fields => {
+    await update('learner-save', fields); openView(view);
+  });
+}
+function selectedTerm() { return data.academic?.semesters.find(row => row.id === currentSemester); }
+function semesterPage(root) {
+  const term = selectedTerm();
+  if (term) { semesterDetail(root, term); return; }
+  root.append(button('Create semester', () => semesterDialog(), 'primary'));
+  const records = data.academic?.semesters || [];
+  if (!records.length) root.append(make('p', 'Create a semester to organize your subjects, timetable and academic references.', 'muted'));
+  for (const row of records) {
+    const card = make('section', undefined, 'list-row');
+    card.append(make('h2', row.title), make('p', [row.university, row.programme, row.term, row.archived ? 'Archived' : 'Active'].filter(Boolean).join(' · ')),
+      button('Open ' + row.title, () => { currentSemester = row.id; openView('semester'); }));
+    root.append(card);
+  }
+  root.append(button('Global reference library', () => {
+    const section = make('section');
+    let count = 0;
+    for (const semester of records) for (const subject of semester.subjects) for (const book of subject.books) {
+      count++;
+      section.append(make('h3', book.title), make('p', semester.title + ' · ' + subject.name + ' · ' + book.classification));
+    }
+    if (!count) section.append(make('p', 'Approved textbook references will appear here.'));
+    modal('Reference library', section);
+  }));
+}
+function semesterDialog(term) {
+  const learner = data.academic?.learner || {};
+  const labels = { title: 'Semester title', university: 'University', college: 'College', programme: 'Programme',
+    specialization: 'Specialization', year: 'Academic year', term: 'Semester or term' };
+  editFields(term ? 'Edit semester' : 'Create a semester', labels, term || { ...learner, term: learner.semester },
+    'Save semester', async fields => {
+      await update('semester-save', { ...fields, id: term?.id });
+      currentSemester = term?.id || data.academic.semesters.at(-1).id; openView('semester');
+    });
+}
+function semesterDetail(root, term) {
+  const selected = term.subjects.find(row => row.id === currentSubject);
+  root.append(button(selected ? 'Back to semester' : 'All semesters', () => {
+    if (selected) currentSubject = null; else currentSemester = null;
+    openView('semester');
+  }, 'quiet'));
+  if (selected) { subjectPage(root, term, selected); return; }
+  root.append(make('h2', term.title), make('p', [term.university, term.programme, term.term].filter(Boolean).join(' · ')),
+    button('Edit semester', () => semesterDialog(term)), button(term.archived ? 'Restore semester' : 'Archive semester', async () => {
+      await update('semester-archive', { id: term.id, archived: !term.archived }); openView('semester');
+    }), make('h2', 'Weekly timetable'),
+    button('Import timetable file', async () => {
+      const file = await action('timetable-pick'); if (!file) return;
+      if (file.truncated) throw Error('This timetable is too long to import fully.');
+      await timetableReview(term, file.text, file.name);
+    }, 'primary'),
+    button('Enter timetable manually', () => {
+      const draftCsv = area('Subject,Code,Day,Start,End,Faculty,Room,Type,Batch,Elective\n', 45000, 9);
+      modal('Enter weekly timetable', field('Timetable CSV', draftCsv), button('Review timetable', () => timetableReview(term, draftCsv.value, 'manual.csv'), 'primary'));
+    }),
+    button('Review a weekly study plan', () => {
+      const minutes = input('30', 'number'); minutes.min = '5'; minutes.max = '120';
+      const plan = make('section');
+      modal('Weekly study plan', make('p', 'Review suggested study windows between 5 pm and 9 pm. Weekly timetable commitments are excluded.'),
+        field('Available minutes per day', minutes), button('Calculate plan', async () => {
+          const slots = await action('semester-plan', { id: term.id, minutes: Number(minutes.value) });
+          plan.replaceChildren(...(slots.length ? slots.map(item => make('p', item.day + ' ' + item.time + ' · ' + item.minutes + ' min · ' + item.title + ' · ' + item.reason)) :
+            [make('p', 'No eligible lessons or open study windows this week.')]));
+        }, 'primary'), plan);
+    }));
+  if (term.versions.length) root.append(make('p', term.versions.length + ' saved timetable revisions', 'muted'));
+  if (term.versions.length > 1) root.append(button('Review timetable versions', () => {
+    const revisions = make('section');
+    for (const version of term.versions) revisions.append(make('p', new Date(version.saved).toLocaleString() + ' · ' + version.entries.length + ' entries'),
+      button('Review this revision', () => {
+        const quote = value => '"' + String(value ?? '').replaceAll('"', '""') + '"';
+        const keys = ['subject', 'code', 'day', 'start', 'end', 'faculty', 'room', 'type', 'batch', 'elective'];
+        const csv = keys.join(',') + '\n' + version.entries.map(row => keys.map(key => quote(row[key])).join(',')).join('\n');
+        return timetableReview(term, csv, 'revision.csv');
+      }));
+    modal('Timetable versions', revisions);
+  }));
+  for (const row of term.timetable) root.append(make('p', row.day + ' ' + row.start + '–' + row.end + ' · ' +
+    [row.subject, row.type, row.room, row.batch].filter(Boolean).join(' · ')));
+  root.append(make('h2', 'Subjects'));
+  if (!term.subjects.length) root.append(make('p', 'Approve a timetable to create subject workspaces.', 'muted'));
+  else root.append(make('p', 'Pip · ' + term.subjects.filter(row => !row.policies.length).length + ' of ' + term.subjects.length +
+    ' subjects still need a course policy.', 'muted'));
+  for (const row of term.subjects) root.append(button(row.name, () => { currentSubject = row.id; openView('semester'); }),
+    make('span', row.policies.length ? 'Course policy approved' : 'Course policy needed', 'muted'));
+  root.append(make('h2', 'Academic calendar'), button('Add exam, assignment or holiday', () => {
+    const title = input(), date = input('', 'date'), kind = select(['Exam', 'Assignment', 'Holiday'], 'Exam');
+    const subject = select([['', 'Entire semester'], ...term.subjects.map(row => [row.id, row.name])], '');
+    modal('Add calendar item', field('Title', title), field('Date', date), field('Kind', kind), field('Subject', subject),
+      button('Save calendar item', async () => {
+        await update('semester-deadline', { id: term.id, title: title.value, date: date.value, kind: kind.value, subjectId: subject.value });
+        $('dialog').close(); openView('semester');
+      }, 'primary'));
+  }));
+  for (const row of [...term.deadlines].sort((a, b) => a.date.localeCompare(b.date))) root.append(make('p', row.date + ' · ' + row.kind + ' · ' + row.title),
+    button('Remove ' + row.title, () => confirmAction('Remove calendar item?', row.title, 'Remove item', async () => {
+      await update('semester-deadline-delete', { id: term.id, deadlineId: row.id }); openView('semester');
+    })));
+}
+async function timetableReview(term, value, name) {
+  const draftCsv = area(value, 45000, 12), output = make('section');
+  const check = make('input'); check.type = 'checkbox';
+  const approve = button('Approve timetable and subjects', async () => {
+    const preview = await action('timetable-preview', { text: draftCsv.value, name });
+    await update('timetable-approve', { id: term.id, rows: preview.rows, approve: true, acceptConflicts: check.checked });
+    $('dialog').close(); openView('semester');
+  }, 'primary');
+  async function refresh() {
+    approve.disabled = true;
+    const preview = await action('timetable-preview', { text: draftCsv.value, name });
+    output.replaceChildren(...preview.rows.map(row => make('p', row.subject + ' · ' + row.day + ' ' + row.start + '–' + row.end + ' · ' + row.confidence)));
+    if (preview.conflicts.length) output.prepend(make('p', 'Timetable clashes at rows ' + preview.conflicts.map(pair => pair.join(' and ')).join(', ')));
+    approve.disabled = false;
+  }
+  draftCsv.oninput = () => { approve.disabled = true; };
+  modal('Review imported timetable', ...( /\.pdf$/i.test(name) ? [make('p', 'PDF extraction recognizes weekday and time on the same line. Check that the preview includes every lecture you intend to import.')] : []),
+    field('Editable timetable data', draftCsv), button('Refresh extraction preview', refresh),
+    output, field('Accept timetable clashes', check), approve);
+  await refresh();
+}
+function subjectPage(root, term, subject) {
+  root.append(make('h2', subject.name), make('p', subject.code), make('h3', 'Course policies'),
+    button('Import course policy', async () => {
+      const preview = await action('policy-preview', { semesterId: term.id, subjectId: subject.id });
+      if (!preview) return;
+      const review = make('section');
+      if (preview.truncated) review.append(make('p', 'Only the supported initial portion of the document was extracted.'));
+      if (!preview.fields.length) review.append(make('p', 'No labeled academic fields were recognized. Check and reformat the source before importing.'));
+      const controls = preview.fields.map((row, index) => {
+        const use = make('input'); use.type = 'checkbox'; use.checked = true;
+        const value = area(row.value, 2500);
+        review.append(make('h3', row.key), make('p', preview.document.name + ' · ' + row.location + ' · Review required'),
+          field('Apply ' + row.key, use), field('Extracted ' + row.key, value));
+        return { use, value, index };
+      });
+      modal('Review course policy', review, ...(controls.length ? [button('Approve selected policy fields', async () => {
+        await update('policy-approve', { key: preview.key, approve: true,
+          edits: controls.filter(row => row.use.checked).map(row => ({ index: row.index, value: row.value.value })) });
+        $('dialog').close(); openView('semester');
+      }, 'primary')] : []));
+    }, 'primary'));
+  for (const policy of subject.policies.slice(0, 1)) {
+    root.append(make('p', policy.document.name));
+    for (const row of policy.fields) root.append(make('h4', row.key), make('p', row.value),
+      make('small', row.location + ' · ' + row.confidence, 'muted'));
+    const syllabus = policy.fields.filter(row => row.key === 'modules').map(row => row.value).join('\n');
+    if (syllabus) root.append(button('Use approved outline in Planner', () => {
+      draft = hostedDraft = null;
+      planning = { ...freshPlan(), topic: subject.name, syllabus, syllabusName: policy.document.name,
+        academicSubject: { semesterId: term.id, subjectId: subject.id } };
+      openView('planner');
+    }));
+    root.append(button('Create companion course with public sources', () => {
+      draft = hostedDraft = null; planning = { ...freshPlan(), topic: subject.name,
+        academicSubject: { semesterId: term.id, subjectId: subject.id } };
+      openView('planner');
+    }));
+  }
+  root.append(make('h3', 'Reference textbooks'));
+  const editBook = book => editFields(book ? 'Edit textbook record' : 'Add textbook record', {
+    title: 'Title', authors: 'Authors', edition: 'Edition', year: 'Publication year', publisher: 'Publisher', isbn: 'ISBN',
+    officialUrl: 'Publisher link', openUrl: 'Open-access link', classification: 'Primary or supplementary',
+    pages: 'Page references', mapping: 'Chapter-to-syllabus mapping', progress: 'Percent read', bookmark: 'Bookmark', notes: 'Reading notes',
+  }, book ? { ...book, progress: String(book.progress || '') } : {}, 'Save textbook record', async values => {
+    await update('textbook-edit', { ...values, semesterId: term.id, subjectId: subject.id, bookId: book?.id });
+    openView('semester');
+  });
+  root.append(button('Add reference textbook', () => editBook()));
+  for (const book of subject.books) root.append(make('h4', book.title), make('p', book.classification + ' · ' +
+    [book.provenance?.document.name, book.provenance?.location].filter(Boolean).join(' · ')),
+  button('Edit ' + book.title, () => editBook(book)),
+  button(book.reference ? 'Replace local reference' : 'Link authorized local reference', async () => {
+    await update('textbook-link', { semesterId: term.id, subjectId: subject.id, bookId: book.id }); openView('semester');
+  }), ...(book.reference ? [make('p', book.reference.name + (book.reference.truncated ? ' · partial text indexed' : ' · text indexed locally')),
+    button('Unlink ' + book.title, () => confirmAction('Remove indexed reference text?', book.reference.name, 'Unlink reference', async () => {
+      await update('textbook-unlink', { semesterId: term.id, subjectId: subject.id, bookId: book.id }); openView('semester');
+    }))] : []));
+}
+function memoryDialog() {
+  const store = data.academic;
+  const section = make('section'), query = input('', 'search', 120), results = make('div');
+  section.append(make('p', 'Search approved policies, reference text and learner-approved memories on this device.'), field('Search local academic memory', query),
+    button('Search locally', async () => {
+      const matches = await action('academic-search', { query: query.value });
+      results.replaceChildren(...(matches.length ? matches.map(row => make('p', row.title + ' · ' + row.source + ' · ' + row.value)) : [make('p', 'No local matches.')]));
+    }), results,
+    button(store?.disabledMemory ? 'Enable local memory search' : 'Disable local memory search', async () => {
+      await update('memory-toggle', { disabled: !store?.disabledMemory }); memoryDialog();
+    }), button('Export approved memories', () => action('memory-export')));
+  const edit = row => editFields('Edit approved memory', { title: 'Title', value: 'Memory' }, row || {}, 'Save memory', async fields => {
+    await update('memory-save', { ...fields, id: row?.id, enabled: row?.enabled });
+  });
+  section.append(button('Add approved memory', () => edit()));
+  for (const row of store?.memories || []) section.append(make('h3', row.title), make('p', row.value),
+    button('Edit memory', () => edit(row)), button(row.enabled ? 'Disable memory' : 'Enable memory', async () => {
+      await update('memory-save', { ...row, enabled: !row.enabled }); memoryDialog();
+    }), button('Delete memory', async () => { await update('memory-remove', { id: row.id }); memoryDialog(); }));
+  modal('Academic memory', section);
+}
+function sessionEditor(mode, current) {
+  const titles = { 'one-time': 'One-time learning', revision: 'Quick revision', exam: 'Exam preparation' };
+  if (mode === 'focus') { focusDialog(); return; }
+  const topic = input(current?.title || '', 'text', 120), minutes = input(String(current?.minutes || 20), 'number');
+  minutes.min = '1'; minutes.max = '180';
+  const note = area(current?.notes || '', 4000, 5);
+  const content = make('section');
+  if (mode === 'revision' || mode === 'exam') {
+    const pool = data.courses.flatMap(course => rows(course).filter(lesson => {
+      const progress = course.progress[lesson.id];
+      return progress?.attempts?.at(-1)?.correct === false || (progress?.complete && progress.reviewAt <= Date.now());
+    }).map(lesson => ({ course, lesson }))).slice(0, 8);
+    if (pool.length) content.append(make('h3', 'Review from your learning history'));
+    else content.append(make('p', 'Missed checkpoints and due lessons will appear here as you study.', 'muted'));
+    for (const { course, lesson } of pool) content.append(button(lesson.title, async () => {
+      await update('navigate', { courseId: course.id, lessonId: lesson.id }); $('dialog').close(); openView('workspace');
+    }));
+  }
+  const save = async (complete, ask) => {
+    await update('session-save', { id: current?.id, mode, title: topic.value, minutes: Number(minutes.value), notes: note.value, complete });
+    $('dialog').close();
+    if (ask) {
+      await newChat(false);
+      $('question').value = mode === 'revision' ? 'Help me revise ' + topic.value : 'Explain ' + topic.value + ' with one example and a checkpoint.';
+      $('question').focus();
+    } else openView('sessions');
+  };
+  modal(titles[mode], field('Study topic', topic), field('Minutes', minutes), content, field('Session notes', note),
+    button('Save session and ask Pip', () => save(false, true), 'primary'),
+    button('Save for later', () => save(false, false)), button('Record completed session', () => save(true, false)));
+}
+for (const event of ['keydown', 'pointerdown', 'wheel', 'focusin']) {
+  document.addEventListener(event, () => { lastActivity = Date.now(); }, { passive: true });
+}
+function focusDialog() {
+  if (focus) { showFocus(); return; }
+  const title = input(activeLesson()?.title || 'Independent study', 'text', 120), minutes = input('25', 'number');
+  minutes.min = '1'; minutes.max = '180';
+  const breaks = input('5', 'number'); breaks.min = '0'; breaks.max = '60';
+  const idle = select([['30', '30 seconds'], ['60', '1 minute'], ['120', '2 minutes'], ['300', '5 minutes']], '120');
+  const readingMode = make('input'); readingMode.type = 'checkbox'; readingMode.checked = !!activeLesson();
+  modal('Start a focus session', field('Study topic', title), field('Focus minutes', minutes), field('Optional break minutes', breaks),
+    field('Pause after inactivity', idle), field('Show lesson in the focus reader', readingMode),
+    button('Start focus', async () => {
+      if (!title.value.trim() || !minutes.checkValidity() || !breaks.checkValidity() || !minutes.value || !breaks.value) throw Error('Enter a title and supported durations.');
+      await action('focus-start');
+      const lesson = readingMode.checked ? activeLesson() : null;
+      focus = { title: title.value, minutes: Number(minutes.value), breakMinutes: Number(breaks.value),
+        idle: Number(idle.value), lesson, seconds: 0, paused: false };
+      lastActivity = Date.now(); showFocus();
+      focusTimer = setInterval(() => run(tickFocus), 1000);
+    }, 'primary'));
+}
+async function tickFocus() {
+  const current = focus;
+  if (!current) return;
+  const active = !current.paused && document.hasFocus() && Date.now() - lastActivity < current.idle * 1000;
+  const seconds = await action('focus-tick', { active });
+  if (current !== focus) return;
+  current.seconds = seconds;
+  const remaining = Math.max(0, current.minutes * 60 - seconds);
+  if ($('focus-clock')) $('focus-clock').textContent = Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0') +
+    ' · ' + (active ? 'Studying' : 'Paused');
+  if (!remaining && !current.ending) await endFocus(true);
+}
+async function endFocus(complete) {
+  const current = focus;
+  if (!current || current.ending) return;
+  current.ending = true;
+  try { await update('session-save', { mode: 'focus', title: current.title, minutes: current.minutes, complete }); }
+  catch (error) { current.ending = false; throw error; }
+  clearInterval(focusTimer); focus = null;
+  if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+  $('dialog').close(); openView('sessions');
+  if (complete && current.breakMinutes) modal('Focus session complete', make('p', 'Take a ' + current.breakMinutes + '-minute break before continuing.'));
+}
+function showFocus() {
+  const current = focus, clock = make('p'); clock.id = 'focus-clock';
+  const reader = make('article');
+  if (current.lesson) { reader.append(make('h3', current.lesson.title)); renderProse(reader, current.lesson.body); }
+  const pause = button(current.paused ? 'Resume focus' : 'Pause focus', () => {
+    current.paused = !current.paused; lastActivity = Date.now(); pause.textContent = current.paused ? 'Resume focus' : 'Pause focus'; return tickFocus();
+  });
+  modal(current.title, clock, reader, pause, button('Full screen', () => document.fullscreenElement ?
+    document.exitFullscreen() : $('dialog').requestFullscreen()), button('End and save session', () => endFocus(false), 'primary'));
+  run(tickFocus);
+}
+$('dialog').addEventListener('close', () => {
+  if (!focus || $('dialog').open || focus.ending) return;
+  focus.paused = true;
+  if (view === 'sessions') openView('sessions');
+});
+function sessionsPage(root) {
+  root.append(button(focus ? 'Open active focus session' : 'Start focus', focusDialog, 'primary'),
+    button('One-time learning', () => sessionEditor('one-time')), button('Quick revision', () => sessionEditor('revision')),
+    button('Exam preparation', () => sessionEditor('exam')), button('Full course', () => openView('planner')),
+    button('Conversation', () => newChat(false)));
+  const records = data.academic?.sessions || [], now = new Date(), midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const daily = records.filter(row => row.mode === 'focus' && row.updated >= midnight).reduce((sum, row) => sum + row.seconds, 0);
+  const weekly = records.filter(row => row.mode === 'focus' && row.updated >= midnight - 6 * 86400000).reduce((sum, row) => sum + row.seconds, 0);
+  root.append(make('h2', 'Session history'), make('p', Math.floor(daily / 60) + ' active focus minutes today · ' +
+    Math.floor(weekly / 60) + ' in the last seven days', 'muted'));
+  if (!records.length) root.append(make('p', 'Saved study sessions appear here.'));
+  for (const row of records) {
+    const section = make('section', undefined, 'list-row');
+    const label = row.mode === 'focus' ? row.seconds + ' active seconds' : row.minutes + ' planned minutes';
+    section.append(make('h3', row.title), make('p', label + (row.complete ? ' · Complete' : ' · Saved')));
+    if (row.mode !== 'focus') section.append(button('Resume ' + row.title, () => sessionEditor(row.mode, row)),
+      button('Turn into a course', () => {
+        planning = { ...freshPlan(), topic: row.title }; draft = hostedDraft = null; openView('planner');
+      }));
+    section.append(button('Delete session', () => confirmAction('Delete this session?', row.title, 'Delete session', async () => {
+      await update('session-delete', { id: row.id }); openView('sessions');
+    })));
+    root.append(section);
+  }
+}
 function settingsPage(root) {
+  root.append(make('h2', 'Learner profile'), button('Edit learner profile', learnerDialog), button('Academic memory', memoryDialog));
   const grid = make('div', undefined, 'field-grid');
   const theme = select([['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']], data.theme);
   const background = select([['grain', 'Amber grain'], ['veil', 'Dark veil']], backdropVariant());
@@ -829,21 +1430,21 @@ function settingsPage(root) {
     bool('Animate Pip', data.pip.motion, value => change({ pip: { motion: value } })));
   const wardrobe = make('div', undefined, 'field-grid');
   wardrobe.append(field('Hat', hat), field('Glasses', glasses), field('Pip size', size));
-  root.append(wardrobe, make('h2', 'Online help'),
-    make('p', hosted ? 'The temporary shared study demo uses reviewed excerpts and recent chat turns. Lesson help is available offline.' : 'The temporary study demo has ended. Lesson help is available offline.', 'muted'),
-    bool('Offer online study help', data.online === true, value => change({ online: value })),
+  root.append(wardrobe, make('h2', 'Hosted AI'),
+    button('Manage Pip connection', connectionDialog),
     make('h2', 'This device'),
     make('p', 'The passphrase unlocks encrypted course and chat storage on this device. Keep it somewhere safe. StudyPilot cannot reset it. Your original documents and exported files stay outside this profile.', 'muted'),
     button('Lock this profile', () => $('lock').click()));
 }
 function showWorking(value) {
-  working = value; $('send').disabled = value; $('stop').hidden = !value || !data?.online;
+  working = value; $('send').disabled = value; $('stop').hidden = !value || !gatewayOperation;
   $('chat-new').disabled = value; $('retry').hidden = value || !retryInput;
 }
 async function sendQuestion(prepared) {
   if (working) return;
-  const mode = data.online === true, thisProfile = profile;
+  const mode = !!prepared.envelope, thisProfile = profile;
   retryInput = null;
+  if (mode) gatewayOperation = prepared.envelope.requestId;
   showWorking(true);
   emotion('thinking');
   $('chat-status').textContent = mode ? 'Waiting for an online reply…' : 'Finding help in the lesson…';
@@ -860,7 +1461,15 @@ async function sendQuestion(prepared) {
   transcript.append(stream);
   transcript.scrollTop = transcript.scrollHeight;
   try {
-    const next = await study.ask(prepared.ticket ? { ticket: prepared.ticket, publicOnly: true } : prepared);
+    const result = mode ? await study.gateway(prepared.envelope, { threadId: prepared.threadId }) : null;
+    if (mode && result.type === 'failure') {
+      if (result.data.code === 'unauthorized') connected = false;
+      gatewayStatus = gatewayLabels[result.data.code] ? result.data.code : result.data.code === 'cancelled' ? 'connected' : 'incomplete';
+      renderGatewayStatus();
+      throw Error(result.data.message);
+    }
+    if (mode) { gatewayStatus = 'connected'; renderGatewayStatus(); }
+    const next = mode ? result.profileState : await study.ask(prepared);
     if (profile !== thisProfile || !next) return;
     data = next;
     refreshShelf();
@@ -871,18 +1480,23 @@ async function sendQuestion(prepared) {
   } catch (error) {
     if (profile !== thisProfile) return;
     retryInput = prepared.question;
+    if (mode && gatewayStatus === 'connected' && !/cancelled/i.test(error.message)) {
+      gatewayStatus = 'incomplete'; renderGatewayStatus();
+    }
     $('chat-status').textContent = error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
-    renderChat();
+    if (!mode || !stream?.textContent) renderChat();
+    else stream.setAttribute('aria-label', 'Incomplete reply. This response was not saved.');
     emotion('concerned');
   } finally {
-    if (profile === thisProfile) { stream = null; showWorking(false); }
+    if (profile === thisProfile) { gatewayOperation = null; stream = null; showWorking(false); }
   }
 }
-study.onChunk(chunk => {
+study.onGatewayEvent(event => {
+  if (event.requestId !== gatewayOperation || event.type !== 'chat_delta') return;
   if (!stream) return;
   const transcript = $('transcript');
   const follow = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 70;
-  stream.textContent += chunk;
+  stream.textContent += event.data.text;
   if (follow) transcript.scrollTop = transcript.scrollHeight;
 });
 async function prepareQuestion() {
@@ -890,14 +1504,15 @@ async function prepareQuestion() {
   const question = $('question').value.trim();
   if (!question) return;
   const courseRequest = /^(?:please\s+)?(?:(?:i (?:want|would like|need) to|help me)\s+(?:learn|study)|(?:plan|create|build|make)\s+(?:me\s+)?(?:a\s+)?course\s+(?:on|about|for)|learn)\s+(.+)/i.exec(question);
-  if (view === 'conversation' && (courseRequest || (!freeChat && !activeChat()?.turns.length && !/\?$/.test(question)))) {
-    const topic = (courseRequest?.[1] || question).split('\n')[0].trim();
+  if (view === 'conversation' && courseRequest) {
+    const topic = courseRequest[1].split('\n')[0].trim();
     planning = { ...freshPlan(), topic: topic.slice(0, 100), goal: question.slice(0, 300) };
     draft = null;
     $('question').value = '';
     openView('planner');
     return;
   }
+  if (!connected && !offlineHelp) { connectionDialog(); return; }
   if (activeChat()?.archived) throw Error('Unarchive this chat before continuing it, or start a new one.');
   if (!activeChat()) await update('thread-new', {
     courseId: view === 'workspace' ? activeCourse()?.id : null,
@@ -905,24 +1520,40 @@ async function prepareQuestion() {
   });
   const input = { question, threadId: activeChat().id, selection: passage,
     lessonId: lessonContext && view === 'workspace' ? activeLesson()?.id : null };
-  if (!data.online) { await sendQuestion(input); return; }
-  const preview = await action('chat-prepare', input);
+  if (offlineHelp) { await sendQuestion(input); return; }
+  const history = activeChat().turns;
+  const turns = [];
+  for (let i = history.length - 2; i >= 0 && turns.length < 4; i -= 2) {
+    const pair = history.slice(i, i + 2);
+    if (pair.some(turn => !turn.publicOnly)) break;
+    turns.unshift(...pair.map(turn => ({ role: turn.role, text: turn.text.slice(0, 480) })));
+  }
+  const lesson = view === 'workspace' && lessonContext ? activeLesson() : null, course = activeCourse();
+  const refs = lesson && course.gatewayEvidence?.[lesson.id];
+  const sourceUrls = [...new Set([...(refs || []).map(row => row.url),
+    ...(lesson?.sources || []).map(key => registry[key]?.url).filter(Boolean)])].slice(0, 3);
+  const reviewed = { question, ...(sourceUrls.length ? { sourceUrls, topic: course.title.slice(0, 180) } : {}),
+    ...(turns.length ? { conversation: { version: 1, turns } } : {}) };
+  const envelope = { version: 1, requestId: crypto.randomUUID(), type: 'chat', publicOnly: true, input: reviewed };
   const allowed = make('input'); allowed.type = 'checkbox';
   const check = make('label', undefined, 'choice');
   check.append(allowed, make('span', 'This request contains only public study material.'));
   const send = button('Send this text', async () => {
-      $('dialog').close(); await sendQuestion({ ...input, ticket: preview.ticket });
+      $('dialog').close(); await sendQuestion({ question, threadId: input.threadId, envelope });
   }, 'primary');
   send.disabled = true;
   allowed.onchange = () => { send.disabled = !allowed.checked; };
-  modal('Review before sending', make('p', 'This text goes to StudyPilot’s temporary online demo. Keep private notes and personal details in lesson help.'),
-    make('pre', preview.message), check, send);
+  const form = make('form'); send.type = 'submit'; const submit = send.onclick; send.onclick = null;
+  form.onsubmit = event => { event.preventDefault(); if (allowed.checked) submit(); };
+  form.append(check, send);
+  modal('Review before sending', make('p', 'Only the public question and any context shown below will be sent. Selected passages and private local data stay on this device.'),
+    make('pre', JSON.stringify(reviewed, null, 2)), form);
 }
 $('composer').onsubmit = event => { event.preventDefault(); run(prepareQuestion); };
 $('question').onkeydown = event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); $('composer').requestSubmit(); }
 };
-$('stop').onclick = () => run(() => study.stop());
+$('stop').onclick = () => run(() => gatewayOperation ? study.stopGateway() : study.stop());
 $('retry').onclick = () => { if (retryInput) { $('question').value = retryInput; run(prepareQuestion); } };
 function installHandle(id, key, min, max, direction) {
   const handle = $(id);

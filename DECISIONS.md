@@ -1,5 +1,20 @@
 # StudyPilot decisions
 
+### D-004: Connect hosted Pip and progressive curriculum through the desktop v1 transport
+
+- Date and phase. 2026-12-26 desktop integration.
+- The renderer previously called the legacy local reply and draft actions. It now reviews public requests and uses gateway streaming, cancellation, terminal completion and local citations. Recent conversation context is bounded and explicitly reviewed. Hosted identity is linked by verified subject. Existing encrypted profiles remain the entry point.
+- Approval now requires sufficient authored content for a new manual lesson. Hosted outlines stay in review until each module passes validation and receives explicit approval. The AVL outline has a curated prerequisite sequence and still uses hosted generation for module material.
+- A live follow-up hit the earlier 500-token response ceiling. The gateway retains truthful incomplete status and now gives the model a bounded 1,450-token budget with a concise-answer target.
+- Related files. `desktop/student-ui.js`, `desktop/student.cjs`, `desktop/gateway-client.cjs`, `desktop/hosted-session.cjs`, `webchat/server/gateway/`, and `desktop/smoke_gateway_student.py`.
+
+### D-005: Store semester and learner records in the existing encrypted profile
+
+- Date and phase. 2026-12-26 Semester Workspace.
+- The optional versioned academic record uses the existing atomic profile write and encryption. Older profiles load without migration or data duplication. Stable subjects survive timetable replacement. Per-field policy review and local text retrieval keep academic evidence inspectable and avoid a second database and separate index lifecycle.
+- This release uses local matching against small approved documents and policies. XLSX support reads the first worksheet with prescribed headings. PDF import requires recognizable timetable rows. Rich layouts, OCR and semantic indexing need independent acceptance.
+- Related files. `desktop/academic.cjs`, `desktop/student.cjs`, `desktop/student-ui.js`, `studyfiles.py`, and the native and unit regression tests.
+
 ### D-001: Split long lessons at the daily time limit
 
 - Date / phase / commit: 2026-12-25, local course planner verification, commit containing this entry.

@@ -1,0 +1,29 @@
+name: Desktop student preview verification
+
+on:
+  push:
+    branches: [desktop/student-course-player]
+    paths: ['desktop/**', '*.py', 'package*.json', '.github/workflows/desktop-preview.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: npm ci
+      - run: npm run check:renderer
+      - run: npm run build:renderer
+      - run: npm test
+      - run: python -m pip install playwright==1.62.0 pypdf==6.21.4
+      - run: python -m unittest -q

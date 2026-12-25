@@ -1,5 +1,15 @@
 # StudyPilot flow
 
+## Desktop learner journey
+
+Electron opens the original passphrase-protected profile. The home workspace uses the learner's preferred name, actual course position and due reviews. The Pip connection panel checks the configured gateway and can link a verified Neon email account. It keeps active hosted credentials in the main process. The local profile remains available across lock, sign-out and gateway failure.
+
+The renderer previews each public request before dispatching it through the v1 preload API. Pip shows streamed text provisionally. The main process saves the answer and verified citations to the selected local transcript only after the terminal completion event. Offline lesson help is visibly labeled.
+
+The planner reviews a public topic and source selection, researches evidence and shows a prerequisite-ordered outline. The learner requests and reviews each generated module. Approval creates or extends the encrypted local course. A syllabus imported from disk is a curriculum requirement and remains an editable manual outline until it contains lesson prose. The reader offers lesson history and a useful next action at the end of available content.
+
+Semester Workspace previews imported timetable rows and clashes. Approval resolves stable subject IDs and saves a timetable revision. Course policy fields retain document and locator metadata with approval status. The subject library indexes selected local references. Local academic search computes matches from retained records during the request, so removing a memory or reference removes its text from search. The weekly planner chooses prerequisite-ready lessons and avoids approved recurring class blocks and examination days.
+
 ## 1. Local course planning
 
 The learner opens `webchat/course.html`, answers knowledge checks, and selects a daily time limit in Study plan.

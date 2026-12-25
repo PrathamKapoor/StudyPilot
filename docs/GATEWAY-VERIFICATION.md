@@ -1,5 +1,17 @@
 # Gateway verification and release gates
 
+## Native integration evidence on December 26, 2026
+
+| Check | Result |
+| --- | --- |
+| Real identity and three-turn chat | Electron completed Neon email authentication and three live NVIDIA AVL responses. The native test checked balance, rotations for the input 30, 20, 10, the LR follow-up, citations and encrypted restart. An earlier response reached its token cap and was correctly rejected as incomplete. |
+| Real course | Electron researched AVL evidence and reviewed a curated prerequisite sequence containing BST, balance factors, LL, RR, LR and RL, insertion, deletion and complexity. NVIDIA generated and validated the first two-lesson module. The native test approved it, rendered citations, attempted a checkpoint and navigated back and forward. Subsequent modules remain individually generated and approved. |
+| Real provider probes | NVIDIA completed arithmetic, structured outline and a checked example, citation and assessment. The exact OpenRouter free ZDR route returned quota error on this run. No paid or privacy-lowered route was used. |
+| Semester Workspace | Native Windows test used the file picker for a timetable, policy and local textbook. It re-imported a timetable after restart and confirmed stable subjects and policy records. It also saved focus and revision sessions and verified reference unlinking clears the local search result. |
+| Local and simulated tests | 25 Node desktop tests, 34 gateway and web tests and 65 Python tests. The gateway suites use simulated providers for authorization, expiry, prompt and URL rejection, premature finish, cancellation, quota and switching behavior. Browser smoke covers desktop and mobile. |
+
+The Windows package remains an unsigned preview. Hosted NVIDIA testing used a loopback gateway with the existing Neon development project. A protected Vercel preview uses production provider policy, which excludes NVIDIA developer access and paid inference. A successful protected deployment alone does not establish a usable public AI service.
+
 ## Development configuration
 
 Vercel provisioned `studypilot-gateway-dev` on Neon Free with Auth enabled, and connected it to the existing `askpip` project for **Development** only. The first connect rejected an invalid environment prefix. The existing resource was then connected with `STUDYPILOT_NEON`. The PostgreSQL quota migration ran on that development database. The passwordless command `psql -h pg.neon.tech` reached Neon's browser-approval step. Migration and quota verification used the development connection through the installed `psql` client and Neon serverless driver.

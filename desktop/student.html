@@ -15,10 +15,12 @@
 <a class="skip" href="#gateway">Skip to content</a>
 <header class="top">
   <div class="brand"><img src="/desktop/studypilot.svg" alt="" width="27" height="27"> StudyPilot</div>
+  <div id="history-nav" class="row" hidden><button id="go-back" type="button" aria-label="Go back">←</button><button id="go-forward" type="button" aria-label="Go forward">→</button></div>
   <nav id="navigation" aria-label="Main navigation" hidden>
     <button data-view="conversation" class="home-nav"><span data-icon="chat"></span> Home</button>
     <button data-view="library">My learning</button><button data-view="planner">Planner</button>
-    <button data-view="workspace">Study workspace</button><button data-view="chats">Chats</button><button data-view="settings">Settings</button>
+    <button data-view="workspace">Study workspace</button><button data-view="semester">My semester</button>
+    <button data-view="sessions">Study sessions</button><button data-view="chats">Chats</button><button data-view="settings">Settings</button>
   </nav>
   <button id="lock" class="quiet" hidden>Lock profile</button>
 </header>
@@ -72,7 +74,7 @@
   <aside id="assistant" aria-label="Pip conversation">
     <div class="assistant-head">
       <button id="shelf-toggle" class="quiet icon-button" type="button" aria-label="Toggle conversation sidebar" aria-controls="conversation-shelf"><span data-icon="panel"></span></button>
-      <div class="assistant-title"><span class="pip-dot" aria-hidden="true"></span><strong>Pip</strong><span id="chat-mode" class="muted"></span></div>
+      <div class="assistant-title"><span class="pip-dot" aria-hidden="true"></span><strong>Pip</strong><span id="chat-mode" class="muted" role="status"></span><button id="ai-settings" type="button">Connect AI</button></div>
       <div class="assistant-actions"><button id="chat-history" class="quiet">History</button><button id="chat-new" class="quiet">New chat</button><button id="close-assistant" class="quiet mobile-control">Close</button></div>
     </div>
     <div id="chat-backdrop" class="ambient" aria-hidden="true"></div>

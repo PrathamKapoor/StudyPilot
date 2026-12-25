@@ -71,17 +71,30 @@ function ConversationShelf({ threads, active, onOpen }: { threads: Thread[]; act
   </>;
 }
 
-function ChatStart({ onPlan, onPrompt }: { onPlan: () => void; onPrompt: (text: string) => void }) {
+function ChatStart({ name, academic, lesson, due, onContinue, onPlan, onRevision, onFocus, onSemester, onOnce }: {
+  name: string; academic: string; lesson?: string; due: number; onContinue: () => void; onPlan: () => void;
+  onRevision: () => void; onFocus: () => void; onSemester: () => void; onOnce: () => void;
+}) {
   return <section className="chat-start" aria-labelledby="home-heading">
     <span className="hero-mark" aria-hidden="true"><GraduationCap size={28} strokeWidth={1.6} /></span>
-    <h1 id="home-heading">What do you want to learn?</h1>
-    <p>Tell Pip what you’re curious about. Build a course, work through an idea, or practice something you’ve learned.</p>
+    <h1 id="home-heading">Welcome, {name}.</h1>
+    <p>{academic || 'Your learning workspace'}</p>
+    {lesson && <div><button type="button" className="primary" onClick={onContinue}>Continue learning · {lesson}</button></div>}
     <div className="start-actions">
       <SpotlightCard style={undefined} className="start-card" spotlightColor="#FF6B00" flare={false} proximity={0}>
         <button type="button" onClick={onPlan}><BookOpen size={iconSize} /> Plan a course</button>
       </SpotlightCard>
       <SpotlightCard style={undefined} className="start-card" spotlightColor="#FF6B00" flare={false} proximity={0}>
-        <button type="button" onClick={() => onPrompt('Help me understand ')}><MessageSquare size={iconSize} /> Explore an idea</button>
+        <button type="button" onClick={onOnce}><MessageSquare size={iconSize} /> One-time learning</button>
+      </SpotlightCard>
+      <SpotlightCard style={undefined} className="start-card" spotlightColor="#FF6B00" flare={false} proximity={0}>
+        <button type="button" onClick={onRevision}>Quick revision{due > 0 ? ' · ' + due + ' due' : ''}</button>
+      </SpotlightCard>
+      <SpotlightCard style={undefined} className="start-card" spotlightColor="#FF6B00" flare={false} proximity={0}>
+        <button type="button" onClick={onFocus}>Focus session</button>
+      </SpotlightCard>
+      <SpotlightCard style={undefined} className="start-card" spotlightColor="#FF6B00" flare={false} proximity={0}>
+        <button type="button" onClick={onSemester}>My semester</button>
       </SpotlightCard>
     </div>
   </section>;

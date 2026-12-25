@@ -14,14 +14,25 @@ async function gatewayRequest(url, envelope, { token, signal, emit, fetcher = fe
     || typeof envelope.requestId !== 'string') throw Error('Review the public gateway request first.');
   const data = JSON.stringify(envelope);
   if (Buffer.byteLength(data) > 32000) throw Error('The gateway request is too large.');
-  const response = await fetcher(url, { method: 'POST', redirect: 'error',
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: data,
-    signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
-  });
+  let response;
+  try {
+    response = await fetcher(url, { method: 'POST', redirect: 'error',
+      headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), 'Content-Type': 'application/json' }, body: data,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+    });
+  } catch {
+    return { type: 'failure', data: { code: signal.aborted ? 'cancelled' : 'gateway_unavailable',
+      message: signal.aborted ? 'Request cancelled.' : 'The gateway could not be reached.', recoverable: true } };
+  }
   if (!response.ok) {
-    await response.body?.cancel().catch(() => {});
-    const codes = { 401: ['unauthorized', 'Sign in again.'], 409: ['request_duplicate', 'Generate a new request ID.'],
-      429: ['rate_limit', 'Wait before trying again.'], 400: ['invalid_request', 'Review the gateway request.'] };
+    const body = await response.json().catch(() => null);
+    const duplicate = body?.error?.code !== 'request_active';
+    const active = body?.error?.code === 'request_active';
+    const codes = { 401: body?.error?.code === 'unauthorized' ? ['unauthorized', 'Sign in again.'] : ['gateway_unavailable', 'The gateway is behind an additional access check.'],
+      409: duplicate ? ['request_duplicate', 'Generate a new request ID.']
+      : ['request_active', 'The previous request is still closing. Try again shortly.'],
+      429: active ? ['request_active', 'The previous request is still closing. Try again shortly.'] : ['rate_limit', 'Wait before trying again.'],
+      400: ['invalid_request', 'Review the gateway request.'] };
     const [code, message] = codes[response.status] || ['gateway_unavailable', 'Online inference is unavailable.'];
     return { type: 'failure', data: { code, message, recoverable: response.status !== 400 } };
   }
@@ -52,4 +63,14 @@ async function gatewayRequest(url, envelope, { token, signal, emit, fetcher = fe
   } finally { await reader.cancel().catch(() => {}); }
 }
 
-module.exports = { configureGateway, gatewayRequest };
+async function probeGateway(url, fetcher = fetch) {
+  if (!url) return 'offline';
+  try {
+    const response = await fetcher(url, { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
+      body: '{}', signal: AbortSignal.timeout(5000) });
+    const body = await response.json().catch(() => null);
+    return response.status === 401 && body?.error?.code === 'unauthorized' ? 'authentication_required' : 'gateway_unavailable';
+  } catch { return 'gateway_unavailable'; }
+}
+
+module.exports = { configureGateway, gatewayRequest, probeGateway };

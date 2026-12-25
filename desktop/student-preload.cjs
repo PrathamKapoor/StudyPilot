@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld('study', {
   ask: input => ipcRenderer.invoke('studypilot:student-chat', input),
   stop: () => ipcRenderer.invoke('studypilot:student-stop'),
   onChunk: fn => { ipcRenderer.on('studypilot:student-chunk', (_event, chunk) => fn(chunk)); },
-  gateway: envelope => ipcRenderer.invoke('studypilot:gateway-request', envelope),
+  gateway: (envelope, options) => ipcRenderer.invoke('studypilot:gateway-request', envelope, options),
   stopGateway: () => ipcRenderer.invoke('studypilot:gateway-stop'),
   onGatewayEvent: fn => {
     const listener = (_event, data) => fn(data);
