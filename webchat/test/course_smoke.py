@@ -32,15 +32,15 @@ try:
             def router_mock(route):
                 payload=route.request.post_data_json
                 router_sent.append(payload)
-                route.fulfill(status=200,content_type='application/json',body=json.dumps({'draft':{'order':[t['id'] for t in payload['topics']],'advice':'Practise recall daily.'},'model':'nvidia/nemotron-3.5-super-vl:free'}))
+                route.fulfill(status=200,content_type='application/json',body=json.dumps({'draft':{'order':[t['id'] for t in router_outline['topics']],'advice':'Practise recall daily.'},'model':'nvidia/nemotron-3.5-super-vl-120b-a12b'}))
             page.route('**/api/planner',router_mock)
             page.locator('#plan-view .plan-assistant').filter(has=page.locator('#router-access')).evaluate('(e)=>e.open=true')
             page.fill('#router-access','test-access-code')
             page.click('#router-send');expect(page.locator('#router-status')).to_contain_text('Prepare and review')
             assert not router_sent
             page.click('#router-prepare');expect(page.locator('#router-payload')).to_have_value(__import__('re').compile('.*Python programming.*',__import__('re').S))
-            page.click('#router-send');expect(page.locator('#router-result')).to_contain_text('Practise recall daily.')
-            assert len(router_sent)==1 and router_sent[0]['confirm'] and router_sent[0]['minutesPerDay']==60
+            router_outline=json.loads(page.locator('#router-payload').input_value());page.click('#router-send');expect(page.locator('#router-result')).to_contain_text('Practise recall daily.')
+            assert len(router_sent)==1 and router_sent[0]['confirm'] and set(router_sent[0])=={'confirm','courseId'}
             expect(page.locator('#router-access')).to_have_value('')
             page.click('#tab-review');expect(page.locator('#review-list')).to_contain_text('Values and variables');page.locator('#review-list button').first.click()
             page.click('#start-quiz');page.locator('#quiz-options input').nth(1).check();page.click('#submit-answer');expect(page.locator('#quiz-feedback')).to_contain_text('Correct');expect(page.locator('#progress-text')).to_have_text('25%')

@@ -26,5 +26,5 @@ Open `/course.html` to select a subject, study lessons with worked examples, com
 
 Browser acceptance: `python test/course_smoke.py` in addition to the chat acceptance test.
 
-### Optional OpenRouter planner (restricted pilot)
-The Study plan tab includes a separately review-gated OpenRouter draft. See [configuration and architecture](research/OPENROUTER-PLANNER.md) and `.env.example`. The server key never goes to the browser; use a distinct pilot access code. The deterministic local plan stays available and unchanged. Live model evaluation requires configuring the production secrets and opting in.
+### Optional dual-provider planner (restricted prototype)
+The Study plan tab includes a review-gated public-course draft: NVIDIA Nemotron direct first, OpenRouter GLM-5.3 free fallback. See [configuration and architecture](research/OPENROUTER-PLANNER.md) and `.env.example`. Server keys never go to the browser. Only fixed published course outlines are sent; personalized scheduling and custom courses remain local. NVIDIA hosted free access is for prototyping, not unrestricted production. Live model evaluation requires the new NVIDIA secret.
