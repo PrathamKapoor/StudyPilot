@@ -8,7 +8,7 @@ import time
 
 from playwright.sync_api import expect, sync_playwright
 
-from smoke_student import ROOT, launch, navigate, screenshot, stop
+from smoke_student import ROOT, launch, screenshot, stop
 
 
 def approve(page):
@@ -17,9 +17,11 @@ def approve(page):
 
 
 def verify_course(page):
-    navigate(page, "Planner")
+    page.fill("#question", "Create a course on AVL trees")
+    page.locator("#question").press("Enter")
+    expect(page.get_by_role("heading", name="Plan a course", exact=True)).to_be_visible()
     page.get_by_role("button", name="Advanced settings").click()
-    page.fill("#topic", "AVL trees")
+    expect(page.locator("#topic")).to_have_value("AVL trees")
     page.get_by_role("button", name="Review course draft").click()
     expect(page.get_by_role("heading", name="Research and draft a public curriculum")).to_be_visible()
     approve(page)

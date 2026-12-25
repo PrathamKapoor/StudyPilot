@@ -138,14 +138,17 @@ export function cleanModule(value, outline, moduleId, sources) {
   const target = cleanOutline(outline).modules.find(module => module.id === moduleId);
   if (!target || !exact(value, 'lessons,moduleId') || value.moduleId !== moduleId || !Array.isArray(value.lessons)
     || value.lessons.length !== target.lessons.length) throw invalid('Module coverage does not match the requested outline.');
-  for (const [index, lesson] of value.lessons.entries()) {
-    if (!exact(lesson, 'assessment,body,citations,example,id') || lesson.id !== target.lessons[index].id
-      || !publicText(lesson.body, 5500) || lesson.body.trim().length < 120) throw invalid('A lesson is missing, out of order or too short.');
+  const byId = new Map(value.lessons.map(lesson => [lesson?.id, lesson]));
+  const ordered = target.lessons.map(row => byId.get(row.id));
+  if (ordered.some(row => !row)) throw invalid('The draft must include each exact requested lesson ID once.');
+  for (const lesson of ordered) {
+    if (!exact(lesson, 'assessment,body,citations,example,id')) throw invalid('A lesson does not match the required fields.');
+    if (!publicText(lesson.body, 5500) || lesson.body.trim().length < 120) throw invalid('Each lesson needs at least 120 characters of explanation.');
     example(lesson.example);
     assessment(lesson.assessment);
     lesson.citations = verifyCitations(lesson.citations, sources);
   }
-  return value;
+  return { moduleId, lessons: ordered };
 }
 
 export function cleanQuestions(value, sources) {
@@ -194,7 +197,7 @@ const citationShape = '[{"sourceId":"exact retrieved source id","quoteId":"exact
 const instructions = {
   outline: 'Propose an outline as {"title":"...","modules":[{"id":"m1","title":"...","objective":"...","requires":[],"lessons":[{"id":"l1","title":"...","objective":"...","minutes":20}]}]}. Give one to three modules and one or two lessons per module. Later module requirements refer only to earlier modules.',
   module: 'Develop only the supplied module. Return {"moduleId":"exact requested id","lessons":[{"id":"exact outline id","body":"at least 120 characters of original prose","citations":' + citationShape
-    + ',"example":{"text":"worked explanatory example","calculation":null},"assessment":' + assessmentShape + '}]}. Preserve every lesson ID in order. Write a conceptual explanation and a concise practical application or misconception in body. Include a compact text diagram or mathematical notation when useful. Give one worked example, one quiz, and select the most relevant passage by IDs for each lesson. Do not retype or invent quotes. Do not repeat sections.',
+    + ',"example":{"text":"worked explanatory example","calculation":null},"assessment":' + assessmentShape + '}]}. Copy each supplied lesson ID exactly. Write two or three complete explanatory sentences of at least 120 characters per lesson, including a practical application or misconception. Include a compact text diagram or notation when useful. Give one worked example, one quiz, and choose the most relevant passage by IDs for each lesson. Keep height and balance-factor conventions consistent. Do not retype or invent quotes.',
   questions: 'Return {"questions":[{"assessment":' + assessmentShape + ',"citations":' + citationShape + '}]}. Write one to three focused questions.',
 };
 export function curriculumMessages(type, input, sources) {

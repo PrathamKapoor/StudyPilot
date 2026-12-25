@@ -120,13 +120,24 @@ async function execute({ type, fields }, { identity, signal, emit, infer, retrie
   const target = outline?.modules.find(item => item.id === moduleId);
   const detail = target ? { ...intent, module: target, prerequisites: outline.modules.filter(item => target.requires.includes(item.id))
     .map(({ id, title, objective }) => ({ id, title, objective })) } : intent;
-  const result = await infer({ messages: curriculumMessages(type, detail, evidence.sources),
-    maxTokens: type === 'module' ? 3300 : type === 'outline' ? 1400 : 1550, signal, structured: true });
-  const generated = parseGenerated(result.text);
-  let draft;
-  if (type === 'outline') draft = cleanOutline(generated);
-  else if (type === 'module') draft = cleanModule(generated, outline, moduleId, evidence.sources);
-  else draft = cleanQuestions(generated, evidence.sources);
+  const started = Date.now();
+  const messages = curriculumMessages(type, detail, evidence.sources);
+  const options = { maxTokens: type === 'module' ? 3300 : type === 'outline' ? 1400 : 1550, signal, structured: true };
+  const validate = text => {
+    const generated = parseGenerated(text);
+    if (type === 'outline') return cleanOutline(generated);
+    if (type === 'module') return cleanModule(generated, outline, moduleId, evidence.sources);
+    return cleanQuestions(generated, evidence.sources);
+  };
+  let result = await infer({ ...options, messages }), draft;
+  try { draft = validate(result.text); }
+  catch (error) {
+    if (error.code !== 'validation_failed' || Date.now() - started > 18000) throw error;
+    signal.throwIfAborted();
+    const retry = [...messages, { role: 'user', content: 'Return the complete draft again, correcting this validation error: ' + error.message }];
+    result = await infer({ ...options, messages: retry });
+    draft = validate(result.text);
+  }
   emit(type, { draft, reviewRequired: true });
   if (type === 'module') emit('validation', coverage(outline, [draft]));
   return { provider: result.provider, model: result.model, reviewRequired: true };

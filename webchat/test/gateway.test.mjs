@@ -161,6 +161,24 @@ test('gateway accepts only bounded reviewed user and assistant history and relea
   assert.equal(active, false);
 });
 
+test('a malformed curriculum gets one bounded repair before any draft is emitted', async () => {
+  let calls = 0;
+  const gateway = createGateway(DEV, {
+    retrieve: async () => ({ sources: [source], warnings: [] }),
+    infer: async ({ messages }) => {
+      calls++;
+      if (calls === 1) return { text: '{' };
+      assert.match(messages.at(-1).content, /validation error/);
+      return { text: JSON.stringify(outline) };
+    },
+  });
+  const response = await gateway(request('outline', { topic: 'Energy', level: 'beginner' }));
+  const result = await response.text();
+  assert.equal(calls, 2);
+  assert.equal([...result.matchAll(/event: outline/g)].length, 1);
+  assert.match(result, /event: complete/);
+});
+
 test('gateway streams provisional output before completion and propagates downstream cancellation', async () => {
   let abortObserved = false;
   const gateway = createGateway(DEV, { retrieve: async () => ({ sources: [source], warnings: [] }),
