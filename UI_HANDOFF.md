@@ -10,7 +10,7 @@ The animated 3D Pip starts at approximately 20% of viewport height and shrinks w
 
 The original flat orange Pip favicon is `webchat/assets/pip-icon.png`. The existing `webchat/src/favicon.js` makes its eyes move left and right when the browser tab is inactive and restores the original favicon on return. The animation is loaded on the landing, entry, course and study pages. The user explicitly requested retaining this favicon.
 
-The Windows desktop app icon uses a portrait rendered from the existing 3D Pip model. Its source is `desktop/studypilot.png`, configured in `package.json` and `desktop/main.cjs`. A locally built executable is at `C:/Projects/studypilot/StudyPilot-Pip-3D-Icon/win-unpacked/StudyPilot.exe`. It is unsigned. The existing released installer has not been replaced by this local build.
+The desktop app retains the existing triangle icon in `desktop/studypilot.png`. A separate prior experimental Pip-icon build exists locally and is superseded by this decision.
 
 ## Entry and integration
 
@@ -18,7 +18,7 @@ The Windows desktop app icon uses a portrait rendered from the existing 3D Pip m
 
 The demo at `webchat/assets/studypilot-demo.mp4` is a real recording of the current hosted workspace. Keep the current app navigation, local profiles, course/session data, consent, IPC isolation and backend contracts intact. The user's backend agent is working independently. Coordinate integration with that agent before merging or changing its files.
 
-The separate working checkout `C:/Projects/studypilot/StudyPilot-git` is on `desktop/student-course-player`. Its latest observed commit was `5e1d782` when this handoff was written. The landing work is on repository `main`, in `C:/Projects/studypilot/StudyPilot-pip-scroll`. Integrate by reviewing branch history and resolving changes with the backend agent. Do not reset or overwrite that checkout.
+The separate working checkout `C:/Projects/studypilot/StudyPilot-git` is on `desktop/student-course-player`. Its latest observed commit was `5e1d782` when this handoff was written. The landing work has been merged into this checkout alongside the backend agent’s work. Review the merge and current working tree before continuing.
 
 ## Verification and evidence
 
