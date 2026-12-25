@@ -25,3 +25,6 @@ The separate public landing page is at `/`; the course workspace is at `/course.
 Open `/course.html` to select a subject, study lessons with worked examples, complete the embedded knowledge checks, and build a daily plan. Failed questions are queued for review. Teachers can create and export course JSON for learners to import. The sample subject library is introductory material, not accredited coursework. Quiz keys are visible in the exported file for offline self-study; this is not a secure high-stakes examination service. Local progress is opt-in and can be erased in Syllabus → Local data preferences. The optional AI planning draft uses the existing review-gated worker; local schedules and grading do not require AI.
 
 Browser acceptance: `python test/course_smoke.py` in addition to the chat acceptance test.
+
+### Optional OpenRouter planner (restricted pilot)
+The Study plan tab includes a separately review-gated OpenRouter draft. See [configuration and architecture](research/OPENROUTER-PLANNER.md) and `.env.example`. The server key never goes to the browser; use a distinct pilot access code. The deterministic local plan stays available and unchanged. Live model evaluation requires configuring the production secrets and opting in.

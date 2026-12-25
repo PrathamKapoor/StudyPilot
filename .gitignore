@@ -2,6 +2,7 @@ __pycache__/
 *.sqlite*
 *.db*
 .env*
+!webchat/.env.example
 .venv/
 private/
 node_modules/
