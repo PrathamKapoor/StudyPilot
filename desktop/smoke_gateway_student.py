@@ -110,6 +110,8 @@ def test_hosted():
                 print("Hosted sign-in status:", page.locator("#dialog-error").text_content(), flush=True)
                 raise
             print("Native Neon email identity verified", flush=True)
+            if os.environ.get("PILOT_EMAIL_ONLY") == "1":
+                return
             if os.environ.get("PILOT_LIVE_COURSE") == "1":
                 verify_course(page)
                 if os.environ.get("PILOT_LIVE_FULL_COURSE") == "1":

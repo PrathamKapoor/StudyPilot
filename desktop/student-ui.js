@@ -117,7 +117,27 @@ function connectionDialog() {
     const submit = button('Sign in to hosted AI', () => {}, 'primary');
     submit.type = 'submit'; submit.onclick = null;
     form.append(field('Hosted email', email), field('Hosted password', password),
-      field('Link this hosted account to the unlocked local profile', link), submit);
+      field('Link this hosted account to the unlocked local profile', link), submit,
+      button('Continue with Google', async () => {
+        if (!link.checked) { link.reportValidity(); return; }
+        const owner = profile, dialog = $('dialog');
+        const cancel = () => action('gateway-google-cancel').catch(() => {});
+        modal('Continue with Google', make('p', 'Finish signing in in your system browser. StudyPilot will verify the session and link this profile.'),
+          button('Cancel Google sign-in', cancel));
+        dialog.addEventListener('close', cancel, { once: true });
+        try {
+          await action('gateway-google', { link: true });
+          if (profile !== owner) return;
+          connected = true; offlineHelp = false; gatewayStatus = 'connected';
+          renderGatewayStatus();
+          dialog.removeEventListener('close', cancel);
+          dialog.close();
+        } catch (error) {
+          if (profile !== owner) return;
+          if (dialog.open) connectionDialog();
+          throw error;
+        } finally { dialog.removeEventListener('close', cancel); password.value = ''; }
+      }));
     form.onsubmit = event => {
       event.preventDefault();
       if (submit.disabled) return;

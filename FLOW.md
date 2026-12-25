@@ -4,6 +4,8 @@
 
 Electron opens the original passphrase-protected profile. The home workspace uses the learner's preferred name, actual course position and due reviews. The Pip connection panel checks the configured gateway and can link a verified Neon email account. It keeps active hosted credentials in the main process. The local profile remains available across lock, sign-out and gateway failure.
 
+Google sign-in starts in Electron's main process and opens the system browser. A three-minute loopback callback accepts a single matching state and Neon verifier. Electron exchanges the verifier with the original Neon challenge cookie, verifies the hosted identity through the gateway, and links it to the approved local profile. Cancelling or locking aborts the attempt. A restart preserves the local profile and clears the hosted session.
+
 The renderer previews each public request before dispatching it through the v1 preload API. Pip shows streamed text provisionally. The main process saves the answer and verified citations to the selected local transcript only after the terminal completion event. Offline lesson help is visibly labeled.
 
 The planner reviews a public topic and source selection, researches evidence and shows a prerequisite-ordered outline. The learner requests and reviews each generated module. Approval creates or extends the encrypted local course. A syllabus imported from disk is a curriculum requirement and remains an editable manual outline until it contains lesson prose. The reader offers lesson history and a useful next action at the end of available content.

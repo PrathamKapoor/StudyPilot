@@ -2,7 +2,7 @@
 
 ## Current native integration
 
-The desktop student entry point on `desktop/student-course-player` uses the v1 inference gateway for reviewed public chat and curriculum generation. The original offline profile and lessons remain available. Neon email sign-in was verified against the existing development project. Google and GitHub OAuth are deferred at the owner's direction.
+The desktop student entry point on `desktop/student-course-player` uses the v1 inference gateway for reviewed public chat and curriculum generation. The original offline profile and lessons remain available. Neon email and system-browser Google sign-in use the existing development Auth branch. The live Google smoke verified an authorized sign-in and confirmed that the encrypted learner profile survived restart while the hosted session cleared. GitHub OAuth remains deferred.
 
 Native Windows verification completed all three hosted AVL questions and restored their genuine transcript after restart. The packaged course smoke approved the five-module outline and all five live-generated modules, displayed verified evidence, graded a checkpoint and exercised lesson history with Alt+Left and Alt+Right. The Semester Workspace smoke imported a multi-subject timetable and policy through the native picker, saved revision and completed focus sessions, restored local records, re-imported a timetable without duplicate subjects, and verified removal of reference text from search while retaining the original file.
 

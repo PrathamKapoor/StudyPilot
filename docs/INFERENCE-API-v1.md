@@ -55,6 +55,8 @@ The Electron student backend owns approved course state. Frontend integration sh
 | `study.action('status')` | Read `gatewayAvailable`, `hostedEmailAvailable` and `gatewayAuthenticated`. |
 | `study.action('gateway-check')` | Probe transport and authentication without sending student data. |
 | `study.action('gateway-email', { email, password, link: true })` | Sign in to configured Neon Auth, verify the JWT through the gateway and link to the unlocked profile. |
+| `study.action('gateway-google', { link: true })` | Open the system browser for Google and verify the resulting Neon identity in the desktop main process. |
+| `study.action('gateway-google-cancel')` | Cancel the current Google sign-in attempt for the unlocked profile. |
 | `study.action('gateway-session', { token })` | Verify a Neon session JWT and hold it only in the main process. Pass `null` to clear it. Local profile lock also clears it. |
 | `study.onGatewayEvent(listener)` | Subscribe to v1 events for the active request. The return value unsubscribes. |
 | `study.gateway(envelope, { threadId }?)` | Begin one reviewed v1 request. For chat, pass a local `threadId` to persist a verified completed reply. The gateway never receives the thread ID. Transport exceptions are incomplete responses. |
@@ -69,3 +71,11 @@ An approved course may contain `gatewayOutline`, `gatewayModules`, and `gatewayE
 ## Local development
 
 Under `webchat`, set `STUDYPILOT_GATEWAY_MODE=development` in the environment and run `node --env-file-if-exists=.env.local server/gateway/dev.mjs`. The server binds to loopback only. Launch Electron with `STUDYPILOT_GATEWAY_URL=http://127.0.0.1:3015/api/v1/inference` and `STUDYPILOT_NEON_AUTH_URL` set to the existing development Auth base URL. `STUDYPILOT_AUTH_ORIGIN` defaults to the trusted development origin `http://localhost:3000`. Keep provider keys in the gateway process. The gateway accepts a verified Neon JWT or a separate high-entropy development token. Deployed Preview uses production policy, which requires Neon quota storage and excludes developer tokens and NVIDIA developer access.
+
+### Google desktop sign-in
+
+Open an encrypted local profile, select **Connect AI**, approve linking the hosted account, and select **Continue with Google**. Use a Google account authorized by the configured consent screen. Electron listens on an ephemeral `127.0.0.1` port for up to three minutes. The development Neon Auth branch needs **Allow Localhost** enabled for this loopback origin. The Google OAuth app uses the provider callback URI shown by Neon for that branch. The loopback URL is the application return address. [Neon trusted-domain guide](https://neon.com/docs/auth/guides/configure-domains)
+
+The system browser returns a Neon one-time verifier and the attempt's random state. The main process validates both the callback and its lifetime, then exchanges the verifier over HTTPS with the Neon challenge cookie kept in memory. The resulting session is used for gateway authentication. Profile linking uses the gateway's verified account identifier, with a different linked account rejected. Lock or restart clears the main-process session. The local profile keeps its original passphrase and learning data.
+
+The Preview gateway uses the existing `NEON_AUTH_URL`, `NEON_AUTH_JWKS_URL`, `NEON_DATABASE_URL`, and `STUDYPILOT_QUOTA_SUBJECT_KEY` configuration and access policy. Google requires no Preview callback route or Google secret in the app. For a desktop development smoke, use the loopback gateway. Preview deployment protection remains a separate access boundary.

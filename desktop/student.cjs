@@ -467,22 +467,27 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       filters: [{ name: 'Course material', extensions }] });
     return result.canceled ? null : readMaterial(result.filePaths[0]);
   }
-  async function gatewaySession(input, email = false) {
+  let googlePending = null;
+  async function gatewaySession(input, method = 'token') {
     const profile = requireActive();
-    if (!email && input?.token === null) {
+    const managed = method !== 'token';
+    if (!managed && input?.token === null) {
       gatewayPending?.abort(); cloudToken = null;
       const signedOut = await hostedAuth?.signOut().then(() => true, () => false);
       return { authenticated: false, ...(signedOut === false ? { remoteSignOutConfirmed: false } : {}) };
     }
     if (!gatewayUrl) throw Error('The inference gateway is unavailable. Keep studying in offline profile mode.');
-    if (email && (!hostedAuth || input?.link !== true)) throw Error('Review the local profile link before signing in.');
+    if (managed && (!hostedAuth || input?.link !== true)) throw Error('Review the local profile link before signing in.');
     if (gatewayPending) throw Error('Stop or finish the current gateway request first.');
     cloudToken = null;
     hostedAuth?.clear();
     const controller = new AbortController();
     gatewayPending = controller;
+    if (method === 'google') googlePending = controller;
     try {
-      const token = email ? await hostedAuth.signIn(input.email, input.password, controller.signal) : input?.token;
+      let token = input?.token;
+      if (method === 'email') token = await hostedAuth.signIn(input.email, input.password, controller.signal);
+      if (method === 'google') token = await hostedAuth.signInGoogle(target => shell.openExternal(target), controller.signal);
       if (typeof token !== 'string' || !/^[A-Za-z0-9_.-]{20,4800}$/.test(token)) throw Error('Provide a hosted identity token.');
       const envelope = { version: 1, requestId: randomUUID(), type: 'identity', publicOnly: true, input: {} };
       let identity;
@@ -494,21 +499,25 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       }
       await serial(async () => {
         if (active !== profile || controller.signal.aborted) throw Error('The local profile was locked.');
-        if (email && identity?.mode !== 'hosted') throw Error('The gateway did not verify the hosted Neon identity.');
+        if (managed && identity?.mode !== 'hosted') throw Error('The gateway did not verify the hosted Neon identity.');
         if (identity?.mode === 'hosted' && !/^[a-f0-9]{64}$/.test(identity.accountId || '')) throw Error('Missing hosted account identity.');
         if (profile.state.hostedAccount && profile.state.hostedAccount !== identity?.accountId) throw Error('This local profile belongs to a different hosted account.');
-        if (email && !profile.state.hostedAccount) await update(data => { data.hostedAccount = identity.accountId; });
+        if (googlePending === controller) googlePending = null;
+        if (managed && !profile.state.hostedAccount) await update(data => { data.hostedAccount = identity.accountId; });
         cloudToken = token;
       });
       return { authenticated: true, mode: identity?.mode };
     } finally {
       if (!cloudToken) hostedAuth?.clear();
+      if (googlePending === controller) googlePending = null;
       if (gatewayPending === controller) gatewayPending = null;
     }
   }
   handle('student', (name, data = {}) => {
     if (name === 'gateway-session') return gatewaySession(data);
-    if (name === 'gateway-email') return gatewaySession(data, true);
+    if (name === 'gateway-email') return gatewaySession(data, 'email');
+    if (name === 'gateway-google') return gatewaySession(data, 'google');
+    if (name === 'gateway-google-cancel') { requireActive(); googlePending?.abort(); return true; }
     if (name === 'gateway-check') return probeGateway(gatewayUrl);
     return serial(() => {
       if (!Object.hasOwn(actions, name) || !data || typeof data !== 'object') throw Error('Unknown study action.');

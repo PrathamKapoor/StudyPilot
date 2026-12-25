@@ -1,5 +1,12 @@
 # StudyPilot decisions
 
+### D-006: Use Neon's one-time verifier for desktop Google sign-in
+
+- Date and phase. 2026-12-26 desktop authentication.
+- A system-browser Google sign-in starts against the existing Neon Auth branch. The desktop binds one three-minute loopback listener to a random port and validates the one-use state. Neon requires the original challenge cookie when Electron redeems the returned verifier.
+- The desktop holds the challenge and resulting hosted session in main-process memory. Linking still requires confirmation and a gateway-verified account identifier. Email sign-in and the offline passphrase use their existing entry points.
+- A live Windows run completed a user-authorized Google sign-in, verified gateway identity, and confirmed that local profile data survived restart with no remaining hosted session. Focused tests cover invalid state, malformed callbacks, cancellation, expiration, replay and unsafe browser targets.
+
 ### D-004: Connect hosted Pip and progressive curriculum through the desktop v1 transport
 
 - Date and phase. 2026-12-26 desktop integration.

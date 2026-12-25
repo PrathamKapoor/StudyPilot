@@ -42,7 +42,7 @@ def main():
             shutil.copy2(ROOT/"desktop"/filename,app/"desktop"/filename)
         shutil.copy2(ROOT/"desktop/studypilot.png",app/"desktop/studypilot.png")
         shutil.copy2(ROOT/"desktop/react-bits/LICENSE.md",app/"LICENSE-react-bits.md")
-        for filename in ("academic.cjs","adaptive.cjs","curriculum-approval.cjs","gateway-client.cjs","hosted-session.cjs"):
+        for filename in ("academic.cjs","adaptive.cjs","curriculum-approval.cjs","gateway-client.cjs","google-handoff.cjs","hosted-session.cjs"):
             shutil.copy2(ROOT/"desktop"/filename,app/"desktop"/filename)
         shutil.copy2(ROOT/"hosted/allocate.cjs",app/"hosted/allocate.cjs")
         for dep in ("three","esbuild"):
