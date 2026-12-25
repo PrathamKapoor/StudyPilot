@@ -34,12 +34,41 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto(origin)
-        expect(page.get_by_role('heading', name='Your personal study companion.')).to_be_visible()
+        expect(page.get_by_role('heading', name='Make progress, not just notes.')).to_be_visible()
         expect(page.locator('#pip-canvas')).to_have_attribute('data-rendered', 'true', timeout=20000)
         assert page.evaluate('document.documentElement.scrollWidth === innerWidth')
         capture(page, 'landing', width)
         capture(page, 'full-landing', width, True)
-        page.get_by_role('link', name='Watch Demo').click()
+        pip = page.locator('#pip-scene')
+        opening_size = pip.bounding_box()['height']
+        assert opening_size > height * .20
+        settled_size, distance = (93, 42) if width == 390 else (112, 72)
+
+        def scroll_to(position):
+            page.evaluate("(y) => window.scrollTo({top: y, behavior: 'instant'})", position)
+
+        def expect_size(size):
+            page.wait_for_function(
+                "(height) => Math.abs(document.querySelector('#pip-scene').getBoundingClientRect().height - height) < 1",
+                arg=size,
+            )
+
+        scroll_to(distance / 2)
+        expect_size((opening_size + settled_size) / 2)
+        capture(page, 'pip-mid-scroll', width)
+        scroll_to(distance)
+        expect_size(settled_size)
+        capture(page, 'pip-settled', width)
+        scroll_to(distance + 40)
+        expect_size(settled_size)
+        scroll_to(0)
+        expect_size(opening_size)
+        page.emulate_media(reduced_motion='reduce')
+        expect_size(settled_size)
+        page.emulate_media(reduced_motion='no-preference')
+        expect_size(opening_size)
+
+        page.get_by_role('link', name='Watch the demo').click()
         page.wait_for_function("document.querySelector('#product-demo').currentTime > .25")
         expect(page.locator('#demo-toggle')).to_have_text('Pause demo')
         page.locator('#demo-toggle').click()
@@ -50,7 +79,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
         page.get_by_role('link', name='Sign in', exact=True).click()
         expect(page.get_by_role('heading', name='Desktop profile')).to_be_visible()
         page.go_back()
-        expect(page.get_by_role('heading', name='Your personal study companion.')).to_be_visible()
+        expect(page.get_by_role('heading', name='Make progress, not just notes.')).to_be_visible()
         page.locator('header [data-try]').click()
         expect(page.get_by_role('heading', name='Open StudyPilot')).to_be_visible()
         capture(page, 'entry', width)

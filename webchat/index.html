@@ -1,59 +1,23 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="StudyPilot is a personal academic companion for planning courses, studying with Pip, and practicing at your own pace.">
-  <title>StudyPilot | Your personal study companion</title>
-  <link rel="icon" href="/assets/studypilot.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/dist/landing.css">
-  <link rel="stylesheet" href="/landing.css">
-  <script type="module" src="/dist/landing.js"></script>
-</head>
-<body data-platform="web">
-<a class="skip" href="#main">Skip to content</a>
-<header class="site-header">
-  <a class="wordmark" href="#main"><img src="/assets/studypilot.svg" width="30" height="30" alt="">StudyPilot</a>
-  <nav id="site-nav" aria-label="Main navigation">
-    <a href="#features">Features</a><a href="#learning">How it works</a><a href="/start.html#desktop-profile" data-signin>Sign in</a>
-  </nav>
-  <div class="header-actions"><a class="button primary" href="/start.html" data-try>Try Now</a><button class="menu-toggle" id="menu-toggle" type="button" aria-label="Open navigation" aria-controls="site-nav" aria-expanded="false"><span></span><span></span></button></div>
-</header>
-<main id="main" tabindex="-1">
-  <section class="hero frame" aria-labelledby="hero-title">
-    <div class="hero-copy">
-      <h1 id="hero-title">Your personal<br class="hero-break"> study companion.</h1>
-      <p>Turn what you want to learn into a course, work through it with Pip, and pick up where you left off.</p>
-      <div class="hero-actions"><a class="button primary" href="/start.html" data-try>Try Now <span data-icon="arrow"></span></a><a class="button secondary watch-link" href="#demo"><span data-icon="play"></span> Watch Demo</a></div>
-    </div>
-    <div class="pip-stage">
-      <div id="hero-grain" aria-hidden="true"></div>
-      <div id="pip-scene" data-hat="none" data-glasses="round" class="hero-pip"><canvas id="pip-canvas" aria-label="Pip, the animated StudyPilot companion"></canvas><img id="pip-fallback" src="/assets/studypilot.svg" width="86" height="86" alt="StudyPilot" hidden></div>
-    </div>
-  </section>
-  <section id="demo" class="demo-stage frame" aria-labelledby="demo-title">
-    <div class="section-intro"><h2 id="demo-title">A study session, start to finish.</h2><p>Watch a course take shape, then see how lessons, practice and Pip fit together.</p></div>
-    <div class="video-window"><video id="product-demo" controls muted playsinline preload="metadata" poster="/assets/demo-poster.jpg" aria-label="A silent recording of planning and studying in the StudyPilot workspace"><source src="/assets/studypilot-demo.mp4" type="video/mp4"><a href="/assets/studypilot-demo.mp4">Open the demo video</a>.</video></div>
-    <div class="demo-caption"><p>Recorded in StudyPilot. The demo is silent.</p><button id="demo-toggle" class="text-button" type="button">Play demo</button></div>
-  </section>
-  <section id="features" class="features-section frame" aria-labelledby="features-title">
-    <div class="section-intro"><h2 id="features-title">A place for the whole course.</h2><p>Plan the work, study the material, and see what needs another pass.</p></div>
-    <div class="features-grid">
-      <article><span class="feature-icon" data-icon="book"></span><h3>Courses and quizzes</h3><p>Start with a subject or your own syllabus. Edit the outline and check your understanding as you go.</p></article>
-      <article><span class="feature-icon" data-icon="calendar"></span><h3>Study plans and timetables</h3><p>Fit upcoming lessons into the time you have. Preview and adjust each course’s desktop timetable.</p></article>
-      <article><span class="feature-icon" data-icon="files"></span><h3>Policies and references</h3><p>Keep course policies, textbook excerpts and notes close enough to consult while studying.</p></article>
-      <article><span class="feature-icon" data-icon="chat"></span><h3>Chat in context</h3><p>Ask Pip about a lesson or attach a passage. Review what you share before sending it online.</p></article>
-      <article><span class="feature-icon" data-icon="focus"></span><h3>Focus and revision</h3><p>Use active recall to practice from your notes, track active lesson time, and revisit missed checkpoints.</p></article>
-      <article><span class="feature-icon" data-icon="lock"></span><h3>Local-first progress</h3><p>Keep courses, notes and progress in an encrypted desktop profile. Browser history and progress are opt-in.</p></article>
-    </div>
-    <p class="availability">In development for desktop: semester-wide imports and dedicated focus sessions.</p>
-  </section>
-  <section id="learning" class="learning-section frame" aria-labelledby="learning-title">
-    <div class="section-intro"><h2 id="learning-title">How it works</h2><p>Build a plan you can actually study from.</p></div>
-    <ol class="learning-steps"><li><h3>Tell Pip what you want to learn</h3><p>Start with a topic, then add your experience, availability and syllabus.</p></li><li><h3>Make the course yours</h3><p>Review and edit the outline before adding it to your workspace.</p></li><li><h3>Study and come back</h3><p>Read a lesson, ask a follow-up, try a quiz, and resume with your progress.</p></li></ol>
-  </section>
-  <section class="closing frame" aria-labelledby="closing-title"><h2 id="closing-title">Ready for your next lesson?</h2><a class="button primary" href="/start.html" data-try>Try StudyPilot <span data-icon="arrow"></span></a></section>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="StudyPilot brings your study plans, lessons, quizzes and AI study companion into one private workspace."><title>StudyPilot — Make progress, not just notes</title><link rel="icon" type="image/png" sizes="64x64" href="/assets/pip-icon.png"><link rel="stylesheet" href="/public-landing.css"><script type="module" src="/dist/landing.js"></script></head>
+<body data-platform="web"><header class="site-header"><a class="wordmark" href="/" aria-label="StudyPilot home"><span class="mark" aria-hidden="true">P</span>StudyPilot</a><nav id="site-nav" aria-label="Main navigation"><a href="#learning">How it works</a><a href="/course.html">Courses</a><a href="/course.html?view=teacher">For teachers</a><a href="#privacy">Privacy</a><a href="/start.html#desktop-profile">Sign in</a></nav><div class="header-actions"><a class="header-cta" href="/start.html" data-try>Open StudyPilot <span>→</span></a><button class="menu-toggle" id="menu-toggle" aria-label="Open navigation" aria-controls="site-nav" aria-expanded="false"><span></span><span></span></button></div></header>
+<main>
+<section class="hero"><div class="hero-copy">
+<div class="hero-pip-slot"><div id="pip-scene" data-hat="none" data-glasses="round" class="hero-pip"><canvas id="pip-canvas" aria-label="Animated 3D Pip, the StudyPilot companion"></canvas><span id="pip-fallback" aria-hidden="true">P</span></div></div>
+<h1>Make progress,<br> not just <span>notes.</span></h1><p>From your first lesson to exam day, keep your syllabus, study plan, practice and Pip in one place.</p>
+<div class="hero-actions"><a class="button primary" href="/start.html" data-try>Start studying <span>→</span></a><a class="watch-link" href="#demo"><span class="play-icon" aria-hidden="true"></span> Watch the demo</a></div>
+</div></section>
+<section id="demo" class="demo-stage" aria-label="StudyPilot product demonstration"><div class="stage-content"><div class="demo-heading"><div><span class="live-dot"></span> StudyPilot in action</div><span>24-second product tour</span></div><div class="video-window"><video id="product-demo" controls muted loop playsinline preload="metadata" poster="/assets/demo-poster.jpg" aria-label="A silent recording of choosing a course, completing a quiz and viewing progress"><source src="/assets/studypilot-demo.mp4" type="video/mp4">Your browser does not support embedded video. <a href="/assets/studypilot-demo.mp4">Open the demo video</a>.</video></div><div class="demo-caption"><span>Real product recording. Choose a subject, set a daily budget, practise, and see your learning progress.</span><button id="demo-toggle" type="button" aria-label="Play or pause demo">Play demo</button></div></div></section>
+<section class="statement"><span class="statement-mark" aria-hidden="true"></span><h2>Learning is more than<br> getting the right answer.</h2><p>StudyPilot helps you build the habits that make knowledge stick, at your own pace.</p></section>
+<section class="learning-section" id="learning"><div class="section-intro"><h2>Everything you need<br> to move forward.</h2><p>Build a routine around your coursework, with short lessons and real feedback.</p></div>
+<div class="features-grid">
+<article class="feature feature-orange"><div class="feature-visual visual-plan"><div class="mini-paper plan-paper"><div class="mini-heading"><b>Today's study plan</b><span class="mini-date">60 min</span></div><div class="plan-entry"><span class="check-mark">✓</span><div><b>Complexity and growth</b><small>25 minutes · Completed</small></div></div><div class="plan-entry active"><span class="circle-mark"></span><div><b>Arrays and linked lists</b><small>30 minutes · Next lesson</small></div></div><div class="plan-entry"><span class="circle-mark"></span><div><b>AVL rotations</b><small>35 minutes · Upcoming</small></div></div><div class="mini-progress"><i></i></div></div></div><div class="feature-copy"><h3>Know what to study next.</h3><p>Turn a subject into a daily plan that adapts to your available time and areas of difficulty.</p><a href="/course.html">Explore courses →</a></div></article>
+<article class="feature feature-blue"><div class="feature-visual visual-quiz"><div class="mini-paper quiz-paper"><div class="mini-heading"><b>Knowledge check</b><span>01</span></div><h4>Which traversal finds the shortest path in an unweighted graph?</h4><div class="mini-option"><i></i> Depth-first search</div><div class="mini-option selected"><i></i> Breadth-first search <b>✓</b></div><div class="mini-feedback">Correct. BFS explores distance layers.</div></div></div><div class="feature-copy"><h3>Practise while you learn.</h3><p>Check your understanding throughout a lesson, then revisit the concepts you miss.</p><a href="/course.html">Start a lesson →</a></div></article>
+<article class="feature feature-green"><div class="feature-visual visual-source"><div class="mini-paper source-paper"><div class="mini-heading"><b>Your study material</b><span>Local</span></div><div class="source-file"><span class="file-icon">PDF</span><div><b>Lecture notes</b><small>Source preview</small></div></div><div class="source-lines"><i></i><i></i><i></i><i></i></div><div class="source-bubble"><b>Ask Pip</b><p>Explain this passage step by step.</p><span>Review &amp; send →</span></div></div></div><div class="feature-copy"><h3>Ask questions from your notes.</h3><p>Link a passage from your materials, review what leaves your device, and get an explanation.</p><a href="/study.html">Open Ask Pip →</a></div></article>
+</div></section>
+<section class="subjects-section" id="subjects"><div class="section-intro"><h2>Learn something today.</h2><p>Start with our original introductory courses or bring one from your teacher.</p></div><div class="subject-grid"><a href="/course.html?subject=ds"><span class="subject-visual sv-orange">DS</span><strong>Data structures &amp; algorithms</strong><small>6 lessons · 3 modules</small></a><a href="/course.html?subject=python"><span class="subject-visual sv-blue">Py</span><strong>Python programming</strong><small>4 lessons · 2 modules</small></a><a href="/course.html?subject=dbms"><span class="subject-visual sv-green">DB</span><strong>Database management systems</strong><small>4 lessons · 2 modules</small></a><a href="/course.html?subject=quantum"><span class="subject-visual sv-purple">Q</span><strong>Quantum computing foundations</strong><small>4 lessons · 2 modules</small></a></div><a class="inline-link" href="/course.html?view=catalog">View all subjects →</a></section>
+<section class="teacher-section"><div class="teacher-content"><div><h2>Teach on your terms.</h2><p>Create a course, write lessons and include assessments. Export a course file and share it with students so they can study at their own pace.</p><a class="button primary" href="/course.html?view=teacher">Open Teacher Studio →</a></div><div class="teacher-visual" aria-label="Illustration of Teacher Studio"><div class="mini-paper teacher-paper"><div class="mini-heading"><b>Course editor</b><span class="mini-date">Draft</span></div><div class="input-mock"><small>Course title</small><b>Operating systems</b></div><div class="input-mock"><small>Lesson</small><b>Process scheduling</b></div><div class="input-mock"><small>Knowledge check</small><b>Which policy uses time slices?</b></div><div class="teacher-footer"><span>Export course JSON</span><span>Save course</span></div></div></div></div></section>
+<section class="privacy-section" id="privacy"><div><span class="privacy-symbol" aria-hidden="true">◈</span><h2>Private by design.</h2><p>Course plans and quizzes work locally. Files stay in your browser unless you explicitly review an excerpt to send to the model. You control whether progress is kept on your device.</p></div><div class="privacy-detail"><details><summary>Do I need an account?</summary><p>No account is required to use the local course tools. Optional hosted AI inference may require a worker access token.</p></details><details><summary>Can I add my own syllabus?</summary><p>Yes, you can import public syllabus links and local materials in Ask Pip, or author a course in Teacher Studio.</p></details><details><summary>Is StudyPilot free to use?</summary><p>The local course, planning and review tools are free. Hosted demo inference has limited availability; private worker access is optional.</p></details><details><summary>Can I use a desktop app?</summary><p>Yes. Download the Windows version from the GitHub releases page.</p></details></div></section>
+<section class="closing"><span class="mark" aria-hidden="true">P</span><h2>Ready for your next lesson?</h2><div class="hero-actions"><a href="/start.html" class="button primary" data-try>Start studying →</a><a class="watch-link" href="https://github.com/PrathamKapoor/StudyPilot/releases/tag/studypilot-v1.1.0">Download desktop app →</a></div></section>
 </main>
-<footer class="frame"><a class="wordmark" href="#main"><img src="/assets/studypilot.svg" width="23" height="23" alt="">StudyPilot</a><p>Built by Pratham Kapoor.</p></footer>
-</body>
-</html>
+<footer><a class="wordmark" href="/"><span class="mark" aria-hidden="true">P</span>StudyPilot</a><span>Built by Pratham Kapoor.</span><div><a href="/study.html">Ask Pip</a><a href="/course.html?view=teacher">Teacher Studio</a><a href="https://github.com/PrathamKapoor/StudyPilot">GitHub →</a></div></footer></body></html>

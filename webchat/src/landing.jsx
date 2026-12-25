@@ -1,20 +1,45 @@
-import {createRoot} from 'react-dom/client';
-import {ArrowRight, BookOpen, CalendarDays, Files, Focus, LockKeyhole, MessageSquare, Play} from 'lucide-react';
-import Grainient from './react-bits/Grainient';
 import './pip.js';
 
-const icons={arrow:ArrowRight,book:BookOpen,calendar:CalendarDays,files:Files,focus:Focus,lock:LockKeyhole,chat:MessageSquare,play:Play};
-for(const node of document.querySelectorAll('[data-icon]')){
-  const Icon=icons[node.dataset.icon];
-  if(Icon)createRoot(node).render(<Icon size={node.classList.contains('feature-icon')?23:16} aria-hidden="true"/>);
+const pipSlot = document.querySelector('.hero-pip-slot');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let scrollDistance;
+let baseHeight;
+let renderHeight;
+let animationFrame = 0;
+
+function positionPip() {
+  animationFrame = 0;
+  const progress = Math.min(1, Math.max(0, scrollY / scrollDistance));
+  const eased = progress * progress * (3 - 2 * progress);
+  const height = renderHeight + (baseHeight - renderHeight) * eased;
+  pipSlot.style.setProperty('--pip-height', `${height}px`);
+  pipSlot.style.setProperty('--pip-scale', height / renderHeight);
 }
 
-const grain=document.querySelector('#hero-grain');
-const background=createRoot(grain);
-const palette=['#000000','#0a0a0b','#1d100b','#572509','#8d4014'];
-new IntersectionObserver(([entry])=>background.render(entry.isIntersecting
-  ? <Grainient colors={palette} type="radial" flow={0.58} silk={0.22} grainAmount={0.05} speed={0} grainAnimated={false} interactive={false} clickSwirl={false} intro={false} dpr={1}/>
-  : null)).observe(grain);
+function sizePip() {
+  const style = getComputedStyle(pipSlot);
+  scrollDistance = parseFloat(style.getPropertyValue('--pip-scroll-distance'));
+  baseHeight = parseFloat(style.getPropertyValue('--pip-base-height'));
+  const baseWidth = parseFloat(style.getPropertyValue('--pip-base-width'));
+  renderHeight = reducedMotion.matches
+    ? baseHeight
+    : Math.max(baseHeight, Math.min(innerHeight * 0.26, pipSlot.clientWidth * 0.6));
+  pipSlot.style.setProperty('--pip-render-height', `${renderHeight}px`);
+  pipSlot.style.setProperty('--pip-render-width', `${renderHeight * baseWidth / baseHeight}px`);
+  pipSlot.style.setProperty('--pip-fallback-text', `${renderHeight * 35 / baseHeight}px`);
+  if (animationFrame) cancelAnimationFrame(animationFrame);
+  positionPip();
+}
+
+addEventListener('scroll', () => {
+  if (!reducedMotion.matches && !animationFrame) {
+    animationFrame = requestAnimationFrame(positionPip);
+  }
+}, {passive: true});
+addEventListener('resize', sizePip);
+addEventListener('pageshow', sizePip);
+reducedMotion.addEventListener('change', sizePip);
+sizePip();
 
 const menu=document.querySelector('#menu-toggle'),nav=document.querySelector('#site-nav');
 function showMenu(open){nav.dataset.open=String(open);menu.setAttribute('aria-expanded',String(open));menu.setAttribute('aria-label',open?'Close navigation':'Open navigation');}
