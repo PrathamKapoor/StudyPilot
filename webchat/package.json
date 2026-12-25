@@ -1,0 +1,1 @@
+{"name":"studypilot-chat","version":"1.0.0","private":true,"type":"module","scripts":{"build":"node build.mjs","test":"node --test test/*.test.mjs"},"dependencies":{"fflate":"0.8.4","pdfjs-dist":"6.5.438","three":"0.188.0"},"devDependencies":{"esbuild":"0.27.3"}}

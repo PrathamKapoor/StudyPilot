@@ -1,0 +1,14 @@
+__pycache__/
+*.sqlite*
+*.db*
+.env*
+.venv/
+private/
+node_modules/
+dist/
+desktop/mascot.bundle.js
+*.log
+desktop/dialogue.bundle.js
+hosted/sprite-worker/backend/state/
+*.gguf
+/webchat/public/

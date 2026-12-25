@@ -1,2 +1,31 @@
 # StudyPilot
-Private, local-first AI study companion with source-grounded tutoring, adaptive practice, and animated Pip.
+
+StudyPilot is a local-first student learning companion developed by Pratham Kapoor. Pip, an original animated 3D bookmark, accompanies the student through reading, source-grounded questions and active recall.
+
+**Live:** https://ask-pip.vercel.app
+**Desktop:** Windows portable builds are published as GitHub releases when the native verification workflow passes.
+
+## What you can do
+
+- Import local notes, PDF, DOCX and public syllabus URLs, then search and link relevant excerpts.
+- Study in a focused browser workspace with an animated, customizable Pip.
+- Practice recall without model inference; mark difficult passages for another attempt.
+- Use source suggestions from a locally trained passage ranker, with explicit review before remote inference.
+- Use the native desktop workspace for governed local file access, study planning, progress evidence and approved note editing.
+- Choose a local-first workflow that does not upload raw course files, uses lossless extract compression, and erases volatile web sessions after inactivity.
+
+StudyPilot evolved from the LearningPanda PS08 prototype. The original [Carryleaf](https://github.com/PrathamKapoor/Carryleaf) project remains separate and unchanged. This repository preserves shared learning engine modules because the desktop application depends on them. It does not contain student materials or private model credentials.
+
+## Run
+
+Web client: `cd webchat && npm ci && npm run build && npm test`. Deploy this directory to Vercel with build output `public` and the included functions. See [web documentation](webchat/README.md).
+
+Desktop: Node.js 24 and Python 3.10+, install `pypdf==6.21.4`, then `npm ci && npm run build:renderer && npm start`. See [architecture](docs/STUDYPILOT-ARCHITECTURE.md) and [release instructions](docs/RELEASE-1.0.0.md).
+
+## Quality and privacy
+
+[Model evaluation](docs/MODEL-EVALUATION.md) documents live synthetic model tests and their failures. [Retrieval research](webchat/research/README.md) documents trained ranker metrics, limitations and reproduction. The hosted GGUF weights are unchanged; training only the small ranker avoids exposing student data and requiring paid accelerators.
+
+The public shared inference demo is temporary and quota limited. A dedicated Fly worker requires a scoped token. No paid subscriptions are required by the local functionality. Vercel Hobby is for personal/noncommercial use; Fly credits are finite. Production commercial deployment requires separate review of hosting terms and funding. No independent security audit or uptime guarantee is claimed.
+
+Run the Python and Node regression suites with `python -m unittest -q` and `npm test`; browser tests are in `smoke*.py` and `webchat/test/smoke.py`. See [inference worker deployment and access](hosted/sprite-worker/README.md).

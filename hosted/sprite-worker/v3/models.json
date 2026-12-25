@@ -1,0 +1,170 @@
+{
+  "source": "https://github.com/PrathamKapoor/PocketAI_v2/blob/49bee89fc5e2131e86dcb5f1b7e4c475222a37db/config/models.json",
+  "tasks": [
+    [
+      "chat",
+      "Chat",
+      0,
+      "short questions"
+    ],
+    [
+      "coding",
+      "Coding",
+      1,
+      "coding"
+    ],
+    [
+      "writing",
+      "Writing",
+      1,
+      "writing"
+    ],
+    [
+      "study",
+      "Study",
+      1,
+      "study help"
+    ],
+    [
+      "docs",
+      "Documents",
+      1,
+      "document summaries"
+    ],
+    [
+      "reason",
+      "Reasoning",
+      2,
+      "multi-step reasoning"
+    ]
+  ],
+  "tiers": [
+    {
+      "id": "0.5b",
+      "label": "0.5B",
+      "quant": "Q8_0",
+      "minimum": 800,
+      "standard": 1200,
+      "working": 600,
+      "speed": 56.6,
+      "bytes": 675710848,
+      "use": "Short answers and simple code completions",
+      "trade": "Often misses nuance and multi-step instructions.",
+      "v2": [
+        "Qwen2.5-Coder",
+        "Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF",
+        "qwen2.5-coder-0.5b-instruct-q8_0.gguf",
+        676,
+        "e1a77721fa97d412f121878223eec81fb4ae6f271e18f922d746711f67b344d1"
+      ],
+      "falcon": [
+        "Falcon-H1",
+        "tiiuae/Falcon-H1-0.5B-Instruct-GGUF",
+        "Falcon-H1-0.5B-Instruct-Q4_K_M.gguf",
+        315,
+        "138a37a94b9e313af4e22d4af46b8119b76a31afdd61cabbeae7010ae45d2ac6"
+      ]
+    },
+    {
+      "id": "1.7b",
+      "label": "1.7B",
+      "quant": "Q4_K_M",
+      "minimum": 2200,
+      "standard": 3000,
+      "working": 1800,
+      "speed": 27.4,
+      "bytes": 1107457856,
+      "use": "Everyday coding, summaries and study help",
+      "trade": "Can lose track of complex bugs and long arguments.",
+      "v2": [
+        "Spark-X2.5",
+        "XHToken/Spark-X2.5-1.7B-GGUF",
+        "Spark-X2.5-1.7B-Q4_K_M.gguf",
+        1110,
+        "902bde2522394954ac17821b3e5fd0df02defbc6944f122253f2580acf0503f4"
+      ],
+      "portable": [
+        "Spark-X2.6",
+        "mradermacher/Spark-X2.6-1.7B-GGUF",
+        "Spark-X2.6-1.7B.Q4_K_M.gguf",
+        1110,
+        "f88a8af278c73f5d6cb62a236c9d2952857859246ea76cd32b2b6e3d735a2d3b"
+      ],
+      "official": [
+        "Spark-X2.6",
+        "XHToken/Spark-X2.6-1.7B-GGUF",
+        "Spark-X2.6-1.7B-Q4_K_M.gguf",
+        1770,
+        "7abd9859c10924be3c583945456fa9b25d0569484876105a7b7376f7938fffb7"
+      ],
+      "liquid": [
+        "LFM3",
+        "LiquidAI/LFM3-1.7B-GGUF",
+        "LFM3-1.7B-Q4_K_M.gguf",
+        1100,
+        "3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4"
+      ]
+    },
+    {
+      "id": "4b",
+      "label": "4B",
+      "quant": "Q4_K_M",
+      "minimum": 4800,
+      "standard": 6000,
+      "working": 4300,
+      "speed": 10.6,
+      "bytes": 2600224352,
+      "use": "Complex debugging and multi-step reasoning",
+      "trade": "Slower responses and less room for other apps.",
+      "v2": [
+        "Spark-X2.5",
+        "XHToken/Spark-X2.5-4B-GGUF",
+        "Spark-X2.5-4B-Q4_K_M.gguf",
+        2600,
+        "adfcfa19a4ed6a5985da8bf565fe15f8e1a7e131d79bae2d19d48d1c40109428"
+      ],
+      "portable": [
+        "Spark-X2.6",
+        "mradermacher/Spark-X2.6-4B-GGUF",
+        "Spark-X2.6-4B.Q4_K_M.gguf",
+        2600,
+        "09fa1bc1415574c09cd6264c9eff342f5e789a88d0759bc1503db29c2de615d9"
+      ],
+      "official": [
+        "Spark-X2.6",
+        "XHToken/Spark-X2.6-4B-GGUF",
+        "Spark-X2.6-4B-Q4_K_M.gguf",
+        3540,
+        "91cb2811aebb47ac916aa619d27d4cdd7f4143106b7917accb8ead4cd7f5cbd9"
+      ],
+      "qwen": [
+        "Qwen3.5",
+        "unsloth/Qwen3.5-4B-GGUF",
+        "Qwen3.5-4B-Q4_K_M.gguf",
+        2740,
+        "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
+      ]
+    }
+  ],
+  "variants": [
+    {
+      "v2": "Qwen2.5-Coder",
+      "falcon": "Falcon-H1"
+    },
+    {
+      "liquid": "LFM3",
+      "portable": "Spark-X2.6 · Compact",
+      "official": "Spark-X2.6 · Official"
+    },
+    {
+      "portable": "Spark-X2.6 · Compact",
+      "qwen": "Qwen3.5",
+      "official": "Spark-X2.6 · Official"
+    }
+  ],
+  "defaults": [
+    "v2",
+    "liquid",
+    "portable"
+  ]
+}

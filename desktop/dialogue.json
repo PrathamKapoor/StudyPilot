@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "character": "Pip",
+  "languages": {
+    "en": {
+      "welcome": ["Little steps, big leaps! Ready to turn a page?", "Pip reporting for study duty. Pick one small goal!"],
+      "listening": ["I'm all ears. Which bit is tricky?", "Tell me the puzzle. We'll untangle it together."],
+      "reading": ["Bookmark patrol! I'm looking through the pages.", "Let's find the clue in your notes."],
+      "source": ["Found a page worth bookmarking!", "A clue! Check the source before we jump in."],
+      "thinking": ["Hmm, gears turning. Give me a tiny moment.", "Thinking cap on. We're working through this."],
+      "answer": ["New clue unlocked! Try explaining it in your own words.", "One more step forward. Let's check the explanation together."],
+      "plan": ["Time tetris complete! You've got a plan.", "Little blocks add up. Start with the hardest one."],
+      "saved": ["Bookmark that win! Your work is saved here.", "Nice work, study explorer. One more page done!"],
+      "progress_good": ["Recall win! Try a new question without a hint.", "You're making connections. Can you explain the rule aloud?"],
+      "progress_struggle": ["Tricky bit ahead. Let's shrink it into smaller steps.", "It's okay to get stuck. Try one worked example first."],
+      "progress_due": ["A page is calling you back. Time for a short recall check.", "Quick revisit! See what you remember before reading again."],
+      "progress_empty": ["Every journey starts with one page. Try a practice question.", "No rush. Start a small practice session and see how it feels."],
+      "error": ["Oops, a little bump. We can try another route.", "No worries. Your work is still here. Let's try a smaller step."],
+      "return": ["Welcome back, study explorer. Let's pick up your page.", "Back for another little win!"]
+    },
+    "hi": {
+      "welcome": ["छोटे कदम, बड़ी जीत! आज एक लक्ष्य चुनें।", "पिप तैयार है। चलो एक पन्ने से शुरू करें!"],
+      "listening": ["मैं सुन रहा हूँ। कौन-सा हिस्सा मुश्किल है?", "बताओ पहेली क्या है, साथ में समझेंगे।"],
+      "reading": ["चलो नोट्स में सुराग ढूँढते हैं।", "मैं तुम्हारे पन्नों में सही हिस्सा खोज रहा हूँ।"],
+      "source": ["सुराग मिल गया! पहले स्रोत देखें।", "यह पन्ना काम आ सकता है।"],
+      "thinking": ["सोचने वाली टोपी पहन ली! थोड़ा समय दो।", "हम्म, इसे छोटे कदमों में समझते हैं।"],
+      "answer": ["नया सुराग! इसे अपने शब्दों में समझाओ।", "एक कदम आगे। चलो उत्तर की जाँच करें।"],
+      "plan": ["समय का प्लान तैयार! कठिन विषय से शुरू करें।", "छोटे अध्ययन सत्र मिलकर बड़ी तैयारी बनाते हैं।"],
+      "saved": ["वाह! तुम्हारा काम यहीं सेव हो गया।", "एक और पन्ना पूरा। आगे बढ़ो!"],
+      "progress_good": ["बहुत बढ़िया! अब बिना संकेत के नया सवाल करो।", "अब इस नियम को अपने शब्दों में समझाओ।"],
+      "progress_struggle": ["मुश्किल है? इसे छोटे हिस्सों में बाँटते हैं।", "अटकना ठीक है। पहले एक उदाहरण देखें।"],
+      "progress_due": ["पुराने विषय की छोटी-सी पुनरावृत्ति करें।", "बिना नोट्स देखे याद करने की कोशिश करो।"],
+      "progress_empty": ["एक छोटे अभ्यास से शुरुआत करें।", "पहला सवाल करो, फिर आगे का रास्ता चुनेंगे।"],
+      "error": ["कोई बात नहीं, दूसरा रास्ता आज़माते हैं।", "तुम्हारा काम यहीं है। फिर कोशिश करें।"],
+      "return": ["वापस स्वागत है! जहाँ रुके थे, वहीं से शुरू करें।", "एक और छोटी जीत के लिए तैयार?"]
+    },
+    "mr": {
+      "welcome": ["छोटी पावले, मोठी झेप! एक ध्येय निवडूया.", "पिप तयार आहे. एका पानापासून सुरू करूया!"],
+      "listening": ["मी ऐकतोय. कोणता भाग कठीण वाटतो?", "सांग, आपण एकत्र समजून घेऊ."],
+      "reading": ["नोट्समध्ये योग्य भाग शोधूया.", "मी तुझ्या पानांमधील धागा शोधतोय."],
+      "source": ["संदर्भ सापडला! आधी तो तपासूया.", "हे पान उपयोगी पडू शकते."],
+      "thinking": ["विचारांची टोपी तयार! थोडा वेळ दे.", "हम्म, छोटे टप्पे घेऊया."],
+      "answer": ["नवा धागा! आपल्या शब्दांत सांगून बघ.", "एक पाऊल पुढे. उत्तर तपासूया."],
+      "plan": ["वेळेचे नियोजन तयार! कठीण विषय आधी घे.", "छोटे अभ्यास सत्र मोठी तयारी करतात."],
+      "saved": ["छान! तुझे काम इथेच जतन झाले.", "आणखी एक पान पूर्ण!"],
+      "progress_good": ["छान आठवलंस! आता संकेताशिवाय प्रश्न सोडव.", "नियम स्वतःच्या शब्दांत समजावून सांग."],
+      "progress_struggle": ["कठीण वाटतंय? छोटे भाग करूया.", "अडकलास तरी हरकत नाही. आधी एक उदाहरण पाहू."],
+      "progress_due": ["जुना विषय थोडा पुन्हा आठवूया.", "नोट्स न पाहता आठवण्याचा प्रयत्न कर."],
+      "progress_empty": ["एका छोट्या प्रश्नापासून सुरुवात करूया.", "पहिला सराव करून मग पुढे जाऊया."],
+      "error": ["काही हरकत नाही, दुसरा मार्ग घेऊया.", "तुझे काम इथेच आहे. पुन्हा प्रयत्न करू."],
+      "return": ["पुन्हा स्वागत! जिथे थांबलो तिथून सुरू करूया.", "आणखी एका छोट्या यशासाठी तयार?"]
+    }
+  }
+}

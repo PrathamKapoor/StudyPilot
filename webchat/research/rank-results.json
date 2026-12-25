@@ -1,0 +1,26 @@
+{
+  "method": "batch logistic regression, synthetic original examples",
+  "trainingExamples": 56,
+  "train": {
+    "total": 28,
+    "top1": 27,
+    "positiveAccepted": 26,
+    "negativeRejected": 28
+  },
+  "heldout": {
+    "total": 12,
+    "top1": 12,
+    "positiveAccepted": 12,
+    "negativeRejected": 12
+  },
+  "model": {
+    "bias": -3.189078875555277,
+    "weights": [
+      3.775698511892802,
+      1.1984219814987218,
+      2.7780008807361933,
+      2.07879436191592
+    ],
+    "threshold": 0.52
+  }
+}

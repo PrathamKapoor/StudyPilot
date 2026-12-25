@@ -1,0 +1,146 @@
+[
+  {
+    "model": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    "case": "Tutor learns the approved language",
+    "compact_tokens": 18,
+    "verbose_tokens": 189
+  },
+  {
+    "model": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    "case": "Planner receives the activity and goal",
+    "compact_tokens": 18,
+    "verbose_tokens": 189
+  },
+  {
+    "model": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    "case": "One request overrides language",
+    "compact_tokens": 17,
+    "verbose_tokens": 185
+  },
+  {
+    "model": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    "case": "Next request keeps durable preference",
+    "compact_tokens": 18,
+    "verbose_tokens": 189
+  },
+  {
+    "model": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    "case": "Hidden correction has no influence",
+    "compact_tokens": 18,
+    "verbose_tokens": 189
+  },
+  {
+    "model": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    "case": "New activity reflects progress",
+    "compact_tokens": 18,
+    "verbose_tokens": 189
+  },
+  {
+    "model": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    "case": "Tutor now gives challenge",
+    "compact_tokens": 16,
+    "verbose_tokens": 181
+  },
+  {
+    "model": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    "case": "Unrelated question",
+    "compact_tokens": 1,
+    "verbose_tokens": 121
+  },
+  {
+    "model": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    "case": "Ambiguous topics",
+    "compact_tokens": 1,
+    "verbose_tokens": 121
+  },
+  {
+    "model": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    "case": "Budget omits entire fields",
+    "compact_tokens": 1,
+    "verbose_tokens": 121
+  },
+  {
+    "model": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    "case": "Withdrawal stops next read",
+    "compact_tokens": 1,
+    "verbose_tokens": 121
+  },
+  {
+    "model": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    "case": "New record is private",
+    "compact_tokens": 1,
+    "verbose_tokens": 121
+  },
+  {
+    "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "case": "Tutor learns the approved language",
+    "compact_tokens": 17,
+    "verbose_tokens": 185
+  },
+  {
+    "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "case": "Planner receives the activity and goal",
+    "compact_tokens": 18,
+    "verbose_tokens": 189
+  },
+  {
+    "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "case": "One request overrides language",
+    "compact_tokens": 17,
+    "verbose_tokens": 185
+  },
+  {
+    "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "case": "Next request keeps durable preference",
+    "compact_tokens": 17,
+    "verbose_tokens": 185
+  },
+  {
+    "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "case": "Hidden correction has no influence",
+    "compact_tokens": 18,
+    "verbose_tokens": 189
+  },
+  {
+    "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "case": "New activity reflects progress",
+    "compact_tokens": 19,
+    "verbose_tokens": 193
+  },
+  {
+    "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "case": "Tutor now gives challenge",
+    "compact_tokens": 15,
+    "verbose_tokens": 177
+  },
+  {
+    "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "case": "Unrelated question",
+    "compact_tokens": 1,
+    "verbose_tokens": 117
+  },
+  {
+    "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "case": "Ambiguous topics",
+    "compact_tokens": 1,
+    "verbose_tokens": 117
+  },
+  {
+    "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "case": "Budget omits entire fields",
+    "compact_tokens": 1,
+    "verbose_tokens": 117
+  },
+  {
+    "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "case": "Withdrawal stops next read",
+    "compact_tokens": 1,
+    "verbose_tokens": 117
+  },
+  {
+    "model": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+    "case": "New record is private",
+    "compact_tokens": 1,
+    "verbose_tokens": 117
+  }
+]

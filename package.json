@@ -1,0 +1,43 @@
+{
+  "name": "studypilot-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local-first student learning agent",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test desktop/*.test.cjs",
+    "build:renderer": "esbuild desktop/mascot.js --bundle --format=iife --outfile=desktop/mascot.bundle.js && esbuild desktop/dialogue-client.js --bundle --format=iife --outfile=desktop/dialogue.bundle.js",
+    "package": "electron-builder --dir",
+    "dist:win": "electron-builder --win nsis"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "0.27.3"
+  },
+  "build": {
+    "appId": "in.studypilot.desktop",
+    "productName": "StudyPilot",
+    "asar": false,
+    "files": [
+      "desktop/**/*",
+      "web/**/*",
+      "hosted/allocate.cjs",
+      "*.py",
+      "package.json",
+      "!smoke*.py",
+      "!test*.py",
+      "!desktop/*.test.cjs"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
+  }
+}

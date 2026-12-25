@@ -1,0 +1,1 @@
+PocketAI_v3 commit a9edada79720335bcc863f4b050a0a2897934143; inference-only deployment with service-scoped authorization and prompt limits aligned to StudyPilot.

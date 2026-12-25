@@ -1,0 +1,18 @@
+[
+  {
+    "model": "SmolLM2-360M-Instruct-Q4_K_M.gguf",
+    "packet": {
+      "topic": "AVL rotations",
+      "activity": "challenge"
+    },
+    "answer": "A",
+    "expected": "C",
+    "passed": false,
+    "usage": {
+      "prompt_tokens": 95,
+      "completion_tokens": 1,
+      "total_tokens": 96
+    },
+    "context_tokens": 12
+  }
+]

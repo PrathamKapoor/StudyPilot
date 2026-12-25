@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>StudyPilot · Study planner</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<body><header><a class="brand" href="/">Study<span>Pilot</span></a><span class="sub"></span><div class="spacer"></div><span class="status"><i></i> Local workspace</span></header>
+<main><aside class="side"><div class="side-label">WORKSPACE</div><button data-tab="today" aria-current="page">Today <span>›</span></button><button data-tab="focus">Focus <span>›</span></button><button data-tab="files">My files <span>›</span></button><button data-tab="desk">Memory <span>›</span></button><button data-tab="practice">Practice <span>›</span></button><button data-tab="handoff">Sharing <span>›</span></button><button data-tab="log">Activity <span>›</span></button><div class="side-note">Local demo<br><small>Use fictional details</small></div></aside>
+<section class="work"><div id="today" class="screen">
+<div class="welcome"><p class="overline">TODAY</p><h1>Where do you want<br>to pick up<span>?</span></h1>
+<canvas id="motif" width="540" height="360" aria-hidden="true"></canvas></div>
+<div class="choices" role="group" aria-label="Study goal">
+<button data-mode="exam" aria-pressed="true">Revise for an exam</button>
+<button data-mode="miss" aria-pressed="false">Catch up on class</button>
+<button data-mode="tutor" aria-pressed="false">Switch tutors</button></div>
+<div class="studygrid">
+<div class="capture"><form id="plan">
+<h2 id="plan-title">Fit revision into your week</h2>
+<label for="course">Subject or course</label><input id="course" required maxlength="80" placeholder="e.g. Data structures">
+<label for="syllabus" id="topic-label">Topics, one per line</label><textarea required id="syllabus" maxlength="2500" placeholder="AVL rotations&#10;B-trees&#10;Hashing"></textarea>
+<div class="inputs"><label>Finish by<input id="deadline" type="date" required></label><label>Minutes per day<input id="minutes" type="number" min="5" max="480" step="1" value="30" required></label></div>
+<label class="check"><input type="checkbox" id="adaptive-plan"> Give harder topics more time using my focus ratings</label><div class="line"><button type="button" class="secondary" id="example">Try an example</button><button class="primary" id="make">Build my plan →</button></div>
+</form>
+<form id="brief" hidden><h2>Brief your next tutor</h2>
+<label for="subject">Practice topic</label><select id="subject"></select>
+<label for="stuck">What do you want help with?</label><textarea id="stuck" maxlength="600" required placeholder="I can identify the imbalance but keep mixing up the two double rotations."></textarea>
+<button class="primary">Preview my message →</button><p class="notice">Only your topic, your question and details already shared with the tutor go into this draft. You decide whether to send it.</p></form>
+<p role="status" id="plan-status"></p></div>
+<section id="agenda" aria-live="polite"></section>
+</div></div><div id="focus" class="screen" hidden>
+<div class="intro"><div><h1>Make time to learn<span>.</span></h1><p>Track a session, see where you get stuck and choose the next step with Pip.</p></div></div>
+<div class="learning-grid"><section class="capture">
+<form id="focus-form"><label for="focus-topic">What are you studying?</label><input id="focus-topic" maxlength="100" required placeholder="e.g. Database joins">
+<label for="focus-target">Focus goal (minutes)</label><input id="focus-target" type="number" min="1" max="120" value="25" required>
+<div class="line"><button type="button" id="focus-from-plan" class="secondary">Use next planned topic</button><button class="primary" id="focus-start">Start focus</button></div></form>
+<div id="focus-active" hidden><h2 id="focus-active-topic"></h2><p class="focus-clock" id="focus-clock">00:00</p><progress id="focus-progress" max="1" value="0" aria-label="Focus goal progress"></progress><p id="focus-state" role="status"></p>
+<label for="focus-rating">How difficult was this session?</label><select id="focus-rating"><option value="">Choose when you finish</option><option value="easy">Easy – I can explain it</option><option value="okay">Manageable – I need practice</option><option value="hard">Hard – I’m still stuck</option></select>
+<div class="line"><button id="focus-pause" class="secondary">Pause</button><button id="focus-finish" class="primary">Finish session</button><button id="focus-discard" class="delete">Discard</button></div></div>
+<p class="notice">Counts time while this tab is visible. Pauses when you leave the tab or enter private practice. No activity outside this workspace is tracked.</p></section>
+<section class="review-panel"><h2>Your focus history</h2><p id="focus-summary"></p><div id="focus-history"></div><label class="check"><input type="checkbox" id="focus-save"> Save completed sessions on this browser</label><div class="line"><button class="secondary" id="focus-clear">Clear history</button><button class="secondary" id="focus-adjust">Adjust my plan</button></div><p class="notice">Private to this browser. History is not sent to AI or search automatically.</p></section></div>
+</div><div id="files" class="screen" hidden>
+<div class="intro"><div><h1>Learn from your own notes<span>.</span></h1><p>Find a specific section, then ask Pip to explain it with the source in view.</p></div></div>
+<div class="learning-grid"><section class="capture">
+<label for="study-files">Add course files</label><input type="file" id="study-files" multiple accept=".txt,.md,.csv,.json,.py,.js,.ts,.html,.css,.java,.c,.cpp,.sql,.pdf,.docx,.log">
+<p class="notice">Text, code, PDF and DOCX. Up to 1 MB each, 12 files per tab. PDFs and DOCX are read by the local server; extracted text stays in this tab. No automatic upload to AI.</p>
+<div id="file-list"></div><button class="secondary" id="files-clear">Remove all files</button><p role="status" id="file-status"></p></section>
+<section class="review-panel"><form id="file-search"><label for="file-query">Find a concept in your files</label><input id="file-query" maxlength="200" required placeholder="e.g. AVL rotation"><button class="primary">Search my files</button></form>
+<div id="file-results" aria-live="polite"></div><p class="notice">Results cite the file, page or line range. Select an excerpt to review it in Pip before sending to the model.</p></section></div>
+</div><div id="desk" class="screen" hidden><div class="intro"><div><p class="overline">YOUR MEMORY</p><h1>What should we remember?</h1><p>Review the information that follows you between learning apps.</p></div><button id="sample" class="secondary">Load example text</button></div>
+<section class="capture"><label for="statement">A note to your tutor</label><textarea id="statement" maxlength="4000" placeholder="I struggle with AVL rotations. I prefer Hindi explanations."></textarea><div class="line"><small>Only approved facts are saved. Use “today” for a temporary preference.</small><button id="review" class="primary">Review note →</button></div><div id="proposals"></div></section>
+<div class="sectionhead"><h2>Saved details</h2><div class="line"><button id="open-grant" class="secondary">Allow once</button><button id="add" class="secondary">+ Add fact</button></div></div><div id="facts" class="factlist"></div>
+<div class="line portability"><div><strong>Take your memory with you</strong><div class="notice">Export current facts only. Imported facts require approval; permissions never travel.</div></div><div class="line"><button id="export-memory" class="secondary">Export JSON</button><button id="import-memory" class="secondary">Import JSON</button><input type="file" id="import-file" accept=".json,application/json" hidden></div></div>
+<dialog id="grant-dialog"><form method="dialog"><h2>One-request permission</h2><p class="notice">A private field can be shared once with a specific agent for a specific topic. The grant expires after 10 minutes. A correction or withdrawal cancels it.</p>
+<label for="grant-field">Field</label><select id="grant-field"></select><label for="grant-role">Recipient</label><select id="grant-role"></select><label for="grant-topic">Topic</label><select id="grant-topic"></select>
+<div class="line"><button>Close</button><button id="create-grant" class="primary" type="button">Create grant</button></div><div id="grant-result" hidden><p class="notice">Keep this authorization private; it works with the correct agent credential only.</p><output id="grant-token"></output><button class="secondary" id="try-grant" type="button">Test in Sharing</button><button class="secondary" id="cancel-grant" type="button">Cancel grant</button></div></form></dialog><dialog id="edit"><form method="dialog"><h2>Edit fact</h2><label for="field">Field</label><select id="field"></select><label for="val">Value</label><select id="val"></select><div class="line"><button>Cancel</button><button id="save" type="button" class="primary">Save privately</button></div></form></dialog>
+</div><div id="practice" class="screen" hidden>
+<div class="intro"><div><p class="overline">LEARNING WORKSPACE</p><h1>Practice a concept<span>.</span></h1><p>Try a question. Choose whether to save the result.</p></div></div>
+<div class="learning-grid"><section class="capture"><div class="line"><h2>Practice a topic</h2><span class="tag" id="question-count">4 questions / topic</span></div>
+<label for="practice-topic">Topic</label><select id="practice-topic"></select><label class="check"><input id="private-practice" type="checkbox"> Private practice — never save this result</label>
+<button class="primary" id="start-practice">Start practice →</button>
+<div id="question-card" hidden><div class="question-meta" id="question-meta"></div><h3 id="question-prompt"></h3><div id="answer-options"></div><div class="line"><button id="show-hint" class="secondary">Need a hint?</button><button id="check-answer" class="primary">Check answer</button></div><p id="hint-text" class="notice" hidden></p><div id="feedback" hidden><strong id="feedback-title"></strong><p id="feedback-explanation"></p><div class="line"><button id="save-evidence" class="primary" hidden>Save this result</button><button id="next-question" class="secondary">Next question →</button></div></div></div>
+</section><section class="review-panel"><div class="sectionhead"><h2>Your review queue</h2><button id="refresh-evidence" class="secondary">Refresh</button></div><div id="evidence-list"></div><p class="notice">Recommendations use distinct self-reported unaided answers. No automatic memory updates. Review dates are a heuristic, not a validated prediction.</p></section></div>
+</div><div id="handoff" class="screen" hidden><div class="intro"><div><p class="overline">SHARING</p><h1>Who sees what?</h1><p>See what each app receives for a particular task.</p></div></div><label for="task">Task</label><input id="task" value="Help with AVL rotations" maxlength="300"><div class="inputs"><label>Maximum shared data (bytes)<input id="budget" type="number" value="128" min="2" max="2048"></label><label>One-time tutor language<select id="once"><option value="">Saved preference</option><option>Hindi</option><option>English</option><option>Marathi</option></select></label></div><div id="grant-active" class="notice" hidden></div><label for="withhold">Preview without one saved detail</label><select id="withhold"><option value="">Use current permissions</option></select><button id="compare" class="primary">Preview sharing →</button><div class="apps" id="apps"></div><p class="notice">Only you see why details were left out. Running an agent uses your actual permissions and may spend a one-use permission.</p></div><div id="log" class="screen" hidden><div class="intro"><div><p class="overline">ACTIVITY</p><h1>What changed<span>.</span></h1><p>Recent events without storing your conversation.</p></div></div><div id="events"></div></div><p id="message" role="status" aria-live="polite"></p></section>
+</main><footer>StudyPilot <span>Use fictional details in the demo</span></footer><aside id="pip" aria-label="Study guide">
+<section hidden id="pip-panel" aria-label="Pip study guide">
+<div class="line"><div class="pip-identity"><span class="pip-face" aria-hidden="true"><i></i><i></i><b></b></span><h2>Ask Pip</h2></div><button id="pip-close" aria-label="Close guide">×</button></div>
+<p id="pip-tip"></p><div id="pip-actions"></div>
+<label class="check"><input id="pip-watch" type="checkbox"> Show study nudges in this tab</label>
+<small>Nudges use this page, unfinished sessions and practice feedback locally. No background uploads.</small>
+<form id="pip-form">
+<label for="pip-message">Your question</label>
+<textarea maxlength="700" required id="pip-message" placeholder="How do I review a chapter in 15 minutes?"></textarea>
+<button id="pip-context" type="button" class="secondary">Insert current task</button>
+<label for="pip-source">Where to run the model</label>
+<select id="pip-source"><option value="local">PocketAI · my computer</option><option value="demo">PocketAI · Fly demo</option><option value="cloud" hidden disabled>Hosted model · configured server</option></select>
+<p class="notice" id="pip-disclose"></p>
+<button class="primary" id="pip-submit">Ask locally</button>
+</form>
+<div id="pip-answer" role="status" aria-live="polite"></div>
+<details id="pip-research"><summary>Find learning sources</summary><form id="pip-search"><label for="pip-query">Search topic</label><input id="pip-query" maxlength="300" required placeholder="e.g. SQL LEFT JOIN examples">
+<div class="line"><button class="secondary" type="button" id="pip-search-task">Use current topic</button><button type="submit" class="primary">Find sources</button></div>
+<label for="pip-search-provider">Search provider</label><select id="pip-search-provider"><option value="wiki">Wikipedia (no API key)</option><option value="web">Full web (Brave API key)</option></select>
+<p class="notice">Only this query goes to the selected search provider. Avoid personal details. Preview the links before using them.</p><a id="pip-open-search" href="https://www.google.com/search" target="_blank" rel="noopener noreferrer">Open full web search in browser</a></form><div id="pip-search-results" aria-live="polite"></div></details>
+</section>
+<button id="pip-toggle" aria-controls="pip-panel" aria-expanded="false" aria-label="Open Pip study guide"><span id="pip-note" hidden></span><span class="pip-face" aria-hidden="true"><i></i><i></i><b></b></span><span>Pip</span><span id="pip-time" hidden></span></button></aside></body></html>

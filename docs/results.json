@@ -1,0 +1,157 @@
+{
+  "cases": [
+    {
+      "name": "Tutor learns the approved language",
+      "role": "tutor",
+      "task": "Help with AVL rotations",
+      "expected": {
+        "topic": "AVL rotations",
+        "activity": "guided example",
+        "language": "Hindi"
+      },
+      "packet": {
+        "topic": "AVL rotations",
+        "activity": "guided example",
+        "language": "Hindi"
+      },
+      "passed": true
+    },
+    {
+      "name": "Planner receives the activity and goal",
+      "role": "planner",
+      "task": "Help with AVL rotations",
+      "expected": {
+        "topic": "AVL rotations",
+        "activity": "guided example",
+        "goal": "GATE CS"
+      },
+      "packet": {
+        "topic": "AVL rotations",
+        "activity": "guided example",
+        "goal": "GATE CS"
+      },
+      "passed": true
+    },
+    {
+      "name": "One request overrides language",
+      "role": "tutor",
+      "task": "Help with AVL rotations",
+      "expected": {
+        "topic": "AVL rotations",
+        "activity": "guided example",
+        "language": "Marathi"
+      },
+      "packet": {
+        "topic": "AVL rotations",
+        "activity": "guided example",
+        "language": "Marathi"
+      },
+      "passed": true
+    },
+    {
+      "name": "Next request keeps durable preference",
+      "role": "tutor",
+      "task": "Help with AVL rotations",
+      "expected": {
+        "topic": "AVL rotations",
+        "activity": "guided example",
+        "language": "Hindi"
+      },
+      "packet": {
+        "topic": "AVL rotations",
+        "activity": "guided example",
+        "language": "Hindi"
+      },
+      "passed": true
+    },
+    {
+      "name": "Hidden correction has no influence",
+      "role": "planner",
+      "task": "Help with AVL rotations",
+      "expected": {
+        "topic": "AVL rotations",
+        "activity": "guided example",
+        "goal": "GATE CS"
+      },
+      "packet": {
+        "topic": "AVL rotations",
+        "activity": "guided example",
+        "goal": "GATE CS"
+      },
+      "passed": true
+    },
+    {
+      "name": "New activity reflects progress",
+      "role": "planner",
+      "task": "Practice tree rotations",
+      "expected": {
+        "topic": "AVL rotations",
+        "activity": "independent check",
+        "goal": "GATE CS"
+      },
+      "packet": {
+        "topic": "AVL rotations",
+        "activity": "independent check",
+        "goal": "GATE CS"
+      },
+      "passed": true
+    },
+    {
+      "name": "Tutor now gives challenge",
+      "role": "tutor",
+      "task": "Help with AVL rotations",
+      "expected": {
+        "topic": "AVL rotations",
+        "activity": "challenge",
+        "language": "English"
+      },
+      "packet": {
+        "topic": "AVL rotations",
+        "activity": "challenge",
+        "language": "English"
+      },
+      "passed": true
+    },
+    {
+      "name": "Unrelated question",
+      "role": "tutor",
+      "task": "What is a database?",
+      "expected": {},
+      "packet": {},
+      "passed": true
+    },
+    {
+      "name": "Ambiguous topics",
+      "role": "planner",
+      "task": "AVL and Bayes",
+      "expected": {},
+      "packet": {},
+      "passed": true
+    },
+    {
+      "name": "Budget omits entire fields",
+      "role": "planner",
+      "task": "Help with AVL rotations",
+      "expected": {},
+      "packet": {},
+      "passed": true
+    },
+    {
+      "name": "Withdrawal stops next read",
+      "role": "planner",
+      "task": "Help with AVL rotations",
+      "expected": {},
+      "packet": {},
+      "passed": true
+    },
+    {
+      "name": "New record is private",
+      "role": "planner",
+      "task": "Help with AVL rotations",
+      "expected": {},
+      "packet": {},
+      "passed": true
+    }
+  ],
+  "mean_lookup_ms": 7.317356389999077
+}

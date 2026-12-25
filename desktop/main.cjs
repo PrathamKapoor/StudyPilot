@@ -1,0 +1,182 @@
+'use strict';
+const {app,BrowserWindow,ipcMain,dialog,shell,session,protocol,safeStorage}=require('electron');
+const {spawn}=require('node:child_process');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {assertShareable}=require('./privacy.cjs');
+const {Workspace,DOCUMENT}=require('./workspace.cjs');
+const {bundled,validate,hash}=require('./catalog.cjs');
+const {allocate}=require('../hosted/allocate.cjs');
+const workspace=new Workspace();
+const root=path.resolve(__dirname,'..'),entry='studypilot://app/desktop/index.html';
+protocol.registerSchemesAsPrivileged([{scheme:'studypilot',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
+const catalogUrl='https://studypilot-engine.vercel.app/catalog.json';
+const planUrl='https://studypilot-engine.vercel.app/api/plan';
+let win,legacy,child,backend=null,starting=null,catalog=bundled,stopping=false;
+const test=process.env.STUDYPILOT_DESKTOP_TEST==='1';
+app.enableSandbox();
+function service(){
+ if(backend)return Promise.resolve(backend);
+ if(starting)return starting;
+ starting=new Promise((resolve,reject)=>{
+  let buffer='',done=false;
+  const bundledPython=process.platform==='win32'?path.join(process.resourcesPath,'python','python.exe'):null;
+  const command=process.env.STUDYPILOT_PYTHON||(bundledPython&&require('node:fs').existsSync(bundledPython)?bundledPython:process.platform==='win32'?'python':'python3');
+  child=spawn(command,[path.join(root,'server.py'),'--port','0','--db',path.join(app.getPath('userData'),'learning.sqlite')],{cwd:root,windowsHide:true,env:{...process.env,PYTHONUTF8:'1'},stdio:['ignore','pipe','pipe']});
+  const timer=setTimeout(()=>finish(Error('Local learning service did not start. Install Python 3.10+ or configure STUDYPILOT_PYTHON.')),15000);
+  function finish(error,value){if(done)return;done=true;clearTimeout(timer);if(error){child?.kill();reject(error)}else resolve(value)}
+  child.on('error',()=>finish(Error('Python runtime is unavailable.')));
+  const running=child;
+  child.on('exit',()=>{if(child===running)backend=null;finish(Error('The local learning service stopped.'))});
+  child.stderr.resume();
+  child.stdout.on('data',chunk=>{
+   if(done)return;
+   buffer+=(chunk.toString('utf8'));
+   const match=buffer.match(/Open (http:\/\/127\.0\.0\.1:\d+)\/#([\w-]+)/);
+   if(match){backend={origin:match[1],token:match[2]};finish(null,backend)}
+   if(buffer.length>4096&&!done)finish(Error('Unexpected service output.'));
+  });
+ });
+ starting=starting.finally(()=>{starting=null});
+ return starting;
+}
+async function api(route,data={}){
+ const b=await service();
+ const r=await fetch(b.origin+'/api/'+route,{method:'POST',headers:{Authorization:'Bearer '+b.token,'Content-Type':'application/json'},body:JSON.stringify(data),signal:AbortSignal.timeout(100000)});
+ const body=await r.json();if(!r.ok)throw Error(body.error||'Local request failed.');return body;
+}
+function trusted(event){if(!win||event.sender!==win.webContents||event.senderFrame!==event.sender.mainFrame||event.senderFrame.url.split('#')[0]!==entry)throw Error('Untrusted renderer.')}
+function handle(name,fn){ipcMain.handle('studypilot:'+name,async(event,...args)=>{trusted(event);try{return await fn(...args)}catch(error){throw Error(error.message||'Action failed.')}})}
+async function localRead(relative){
+ const result=await workspace.read(relative);
+ if(DOCUMENT.has('.'+result.kind)){
+  const snapshot=workspace.snapshot();
+  const parsed=await api('files/extract',{kind:result.kind,content:result.bytes.toString('base64'),confirm:true});
+  workspace.check(snapshot);
+  if(parsed.error)throw Error(parsed.error);
+  return {path:result.path,kind:result.kind,hash:result.hash,text:parsed.sections.map(s=>'['+s.label+']\n'+s.text).join('\n\n'),truncated:parsed.truncated,editable:false}
+ }
+ return {path:result.path,kind:result.kind,hash:result.hash,text:result.text,editable:['md','txt'].includes(result.kind)&&!/(^|\/)agents\.md$/i.test(result.path)}
+}
+function register(){
+ handle('choose',async()=>{const r=await dialog.showOpenDialog(win,{title:'Open student course folder',properties:['openDirectory']});if(r.canceled)return null;return workspace.select(r.filePaths[0])});
+ handle('workspace',()=>workspace.root?{name:path.basename(workspace.root),path:workspace.root}:null);
+ handle('forget',()=>{workspace.clear();return true});
+ handle('list',()=>workspace.list());
+ handle('read',localRead);
+ handle('search',query=>workspace.search(query));
+ handle('save',async data=>{
+  if(!data||typeof data.path!=='string'||typeof data.text!=='string'||!('expectedHash'in data))throw Error('Invalid note.');
+  const draft=await workspace.draft(data.path,data.text,data.expectedHash);
+  const r=await dialog.showMessageBox(win,{type:'question',title:'Confirm local file change',message:(draft.previous===null?'Create ':'Replace ')+draft.relative+'?',detail:'This writes to the selected course folder. Review the exact text in the editor first.',buttons:['Cancel','Save note'],defaultId:0,cancelId:0});
+  if(r.response!==1)return {cancelled:true};
+  return workspace.commit(draft)
+ });
+ handle('open',async relative=>{
+  const target=await workspace.openable(relative);
+  const result=await shell.openPath(target);if(result)throw Error(result);return true
+ });
+ handle('reveal',async relative=>{const target=await workspace.openable(relative);shell.showItemInFolder(target);return true});
+ handle('config',()=>api('guide/config'));
+ handle('learning-progress',async()=>{
+  const values=Object.values(await api('practice/evidence'));
+  return values.reduce((a,r)=>({attempts:a.attempts+(r.attempts||0),independent:a.independent+(r.independent||0),correct:a.correct+(r.correct||0),due:a.due+Number(!!r.review_due)}),{attempts:0,independent:0,correct:0,due:0})
+ });
+ const historyPath=()=>path.join(app.getPath('userData'),'sessions.enc');
+ async function encryptionReady(){
+  if(process.platform==='linux'&&safeStorage.getSelectedStorageBackend()==='basic_text')return false;
+  return safeStorage.isAsyncEncryptionAvailable();
+ }
+ async function sessions(){
+  try{if(!await encryptionReady())return [];const raw=await fs.readFile(historyPath());const d=await safeStorage.decryptStringAsync(raw);const list=JSON.parse(d.result);return Array.isArray(list)?list.slice(0,50):[]}catch{return []}
+ }
+ handle('sessions',sessions);
+ handle('session-save',async record=>{
+  if(!record||typeof record.task!=='string'||record.task.length>600||typeof record.prompt!=='string'||record.prompt.length>2200||typeof record.answer!=='string'||record.answer.length>4096)throw Error('Invalid session.');
+  if(!await encryptionReady())throw Error('Secure OS storage is unavailable. Keep this session open or save an approved course note instead.');
+  const list=await sessions();list.unshift({task:record.task,prompt:record.prompt,answer:record.answer,date:Date.now()});
+  const encrypted=await safeStorage.encryptStringAsync(JSON.stringify(list.slice(0,50)));await fs.writeFile(historyPath(),encrypted,{mode:0o600});return list.slice(0,50)
+ });
+ handle('session-clear',async()=>{
+  const r=await dialog.showMessageBox(win,{type:'question',message:'Clear locally saved sessions?',buttons:['Cancel','Clear'],defaultId:0,cancelId:0});
+  if(r.response===1)await fs.rm(historyPath(),{force:true});
+  return sessions()
+ });
+ handle('agent',async data=>{
+  if(!data||data.confirm!==true||typeof data.message!=='string'||data.message.length>2200||!['demo','cloud'].includes(data.source))throw Error('Review and approve the model request.');
+  assertShareable(data.message);return api('desktop/agent',data)
+ });
+ handle('plan',async(data)=>{
+  if(!data||data.confirm!==true)throw Error('Confirm the numeric plan request.');
+  const input={minutes:data.minutes,ratings:data.ratings};const baseline=allocate(input);
+  try{
+   const response=await fetch(planUrl,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input),redirect:'error',signal:AbortSignal.timeout(10000)});
+   if(!response.ok)throw Error('Hosted allocator unavailable.');
+   const result=await response.json();
+   if(JSON.stringify(result)!==JSON.stringify(baseline))throw Error('Unexpected allocation.');
+   return {...result,source:'Hosted algorithm'};
+  }catch{return {...baseline,source:'Local fallback'};}
+ });
+ handle('web',async(data)=>{if(!data||data.confirm!==true)return Promise.reject(Error('Confirm the search.'));assertShareable(data.query);return api('search',data)});
+ handle('open-url',async value=>{
+  let u;try{u=new URL(value)}catch{throw Error('Invalid link.')}
+  if(u.protocol!=='https:'||u.username||u.password)throw Error('Only HTTPS links may open.');
+  await shell.openExternal(u.href);return true
+ });
+ handle('catalog',()=>({catalog,hash:hash(catalog),source:catalog===bundled?'Bundled snapshot':'Approved hosted catalog'}));
+ handle('catalog-update',async()=>{
+  const response=await fetch(catalogUrl,{redirect:'error',signal:AbortSignal.timeout(12000)});
+  if(!response.ok)throw Error('Hosted catalog is unavailable.');
+  const reader=response.body.getReader();const chunks=[];let size=0;
+  try{while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>18000)throw Error('Catalog too large.');chunks.push(Buffer.from(part.value))}}finally{await reader.cancel().catch(()=>{})}
+  const raw=Buffer.concat(chunks).toString('utf8');
+  const next=validate(JSON.parse(raw));
+  const currentHash=hash(catalog),nextHash=hash(next);
+  if(nextHash===currentHash)return {catalog,hash:currentHash,source:'Hosted catalog verified unchanged'};
+  const r=await dialog.showMessageBox(win,{type:'question',title:'Review hosted skills',message:'Install declarative catalog v'+next.version+'?',detail:'SHA-256 '+nextHash+'\n\n'+next.instructions+'\n\n'+next.skills.map(s=>s.label+': '+s.prompt).join('\n'),buttons:['Keep current','Install catalog'],defaultId:0,cancelId:0});
+  if(r.response!==1)return {catalog,hash:currentHash,source:'Kept current catalog'};
+  catalog=next;await fs.writeFile(path.join(app.getPath('userData'),'catalog.json'),JSON.stringify(catalog),{mode:0o600});
+  return {catalog,hash:nextHash,source:'Approved hosted catalog'}
+ });
+ handle('learning',async()=>{
+  const b=await service();if(legacy&&!legacy.isDestroyed()){legacy.focus();return true}
+  legacy=new BrowserWindow({parent:win,width:1160,height:820,title:'StudyPilot learning workspace',webPreferences:{contextIsolation:true,sandbox:true,nodeIntegration:false}});
+  legacy.webContents.setWindowOpenHandler(({url})=>{try{if(new URL(url).protocol==='https:')shell.openExternal(url)}catch{}return {action:'deny'}});
+  legacy.webContents.on('will-navigate',(event,url)=>{if(!url.startsWith(b.origin+'/'))event.preventDefault()});
+  await legacy.loadURL(b.origin+'/#'+b.token);return true
+ });
+}
+async function launch(){
+ await fs.mkdir(app.getPath('userData'),{recursive:true});
+ const assets=new Map([
+  ['/desktop/index.html',['desktop/index.html','text/html; charset=utf-8']],
+  ['/desktop/style.css',['desktop/style.css','text/css; charset=utf-8']],
+  ['/desktop/renderer.js',['desktop/renderer.js','text/javascript; charset=utf-8']],
+  ['/desktop/mascot.bundle.js',['desktop/mascot.bundle.js','text/javascript; charset=utf-8']],
+  ['/desktop/dialogue.bundle.js',['desktop/dialogue.bundle.js','text/javascript; charset=utf-8']],
+  ['/web/Inter.woff2',['web/Inter.woff2','font/woff2']]
+ ]);
+ protocol.handle('studypilot',async request=>{
+  const u=new URL(request.url),asset=assets.get(u.pathname);
+  if(u.hostname!=='app'||u.search||!asset||request.method!=='GET')return new Response('Not found',{status:404});
+  return new Response(await fs.readFile(path.join(root,asset[0])),{headers:{'Content-Type':asset[1],'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-src 'none'"}});
+ });
+ session.defaultSession.webRequest.onBeforeRequest((details,cb)=>{
+  let ok=false;try{const u=new URL(details.url);ok=u.protocol==='studypilot:'&&u.hostname==='app'||!!backend&&u.origin===backend.origin}catch{}
+  cb({cancel:!ok})
+ });
+ try{catalog=validate(JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'catalog.json'),'utf8')))}catch{}
+ session.defaultSession.setPermissionRequestHandler((_wc,_permission,cb)=>cb(false));
+ session.defaultSession.setPermissionCheckHandler(()=>false);
+ win=new BrowserWindow({width:1440,height:930,minWidth:860,minHeight:650,title:'StudyPilot',backgroundColor:'#111110',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true}});
+ win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+ win.webContents.on('will-navigate',(e,url)=>{if(url.split('#')[0]!==entry)e.preventDefault()});
+ register();
+ // Testing uses a synthetic directory supplied explicitly by the test harness.
+ if(test&&process.env.STUDYPILOT_TEST_WORKSPACE)await workspace.select(process.env.STUDYPILOT_TEST_WORKSPACE);
+ await win.loadURL(entry);
+ if(test&&process.env.STUDYPILOT_TEST_EXIT==='1')setTimeout(()=>app.quit(),3000);
+}
+app.whenReady().then(launch).catch(error=>{dialog.showErrorBox('StudyPilot',error.message);app.quit()});
+app.on('window-all-closed',()=>app.quit());
+app.on('before-quit',()=>{if(!stopping){stopping=true;child?.kill()}});
