@@ -6,8 +6,10 @@ import {extract,htmlText,MAX_TEXT} from './material.js';
 const $=id=>document.getElementById(id),el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
 let materials=[],links=[],messages=[],selected=null,epoch=0,pending=null,working=false,activeRequest=null;
 let lastActivity=Date.now(),idleLimit=30,recall=null,attempts=0,known=0,recallQueue=[],recallCompleted=new Set();
-const sidebar=document.querySelector('.chat-sidebar'),pipPanel=document.querySelector('.pip-panel'),layout=document.querySelector('.chat-layout'),mobile=matchMedia('(max-width:760px)');
-function pane(next){layout.dataset.pane=next;for(const b of document.querySelectorAll('[data-pane]'))if(b.tagName==='BUTTON')b.setAttribute('aria-pressed',String(b.dataset.pane===next));if(mobile.matches&&next==='chat')$('mobile-pip-slot').append(pipPanel);else sidebar.prepend(pipPanel)}
+import {mountCompanion} from './companion.js';
+const layout=document.querySelector('.chat-layout'),mobile=matchMedia('(max-width:760px)');
+const companion=mountCompanion();
+function pane(next){layout.dataset.pane=next;for(const b of document.querySelectorAll('.mobile-nav button'))b.setAttribute('aria-pressed',String(b.dataset.pane===next));companion.follow(next)}
 for(const b of document.querySelectorAll('.mobile-nav button'))b.onclick=()=>pane(b.dataset.pane);mobile.addEventListener('change',()=>pane('chat'));pane('chat');
 function progress(){ $('study-progress').textContent=attempts+' recall attempts · '+known+' understood (self-rated)' }
 function resetPractice(){recall=null;attempts=0;known=0;recallQueue=[];recallCompleted.clear();for(const id of ['practice-source','practice-prompt','practice-reference'])$(id).textContent='';$('practice-answer').value='';if($('practice-dialog').open)$('practice-dialog').close();progress()}
