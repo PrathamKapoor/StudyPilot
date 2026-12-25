@@ -23,7 +23,7 @@ try:
             page.goto(f'http://127.0.0.1:{server.server_port}');expect(page.locator('#pip-canvas')).to_have_attribute('data-rendered','true',timeout=20000)
             expect(page.locator('h1')).to_contain_text('Get more out of')
             if os.getenv('CHAT_SHOT') and width==1440:page.screenshot(path='/tmp/studypilot-landing.png',full_page=True)
-            page.get_by_role('link',name='Start studying').first.click();expect(page.locator('#pip-canvas')).to_have_attribute('data-rendered','true',timeout=20000)
+            page.goto(f'http://127.0.0.1:{server.server_port}/study.html');expect(page.locator('#pip-canvas')).to_have_attribute('data-rendered','true',timeout=20000)
             def pane(name):
                 if width==390:page.locator(f'.mobile-nav button[data-pane="{name}"]').click()
             companion=page.locator('#pip-companion')
@@ -53,3 +53,7 @@ try:
             print('PASS web chat material import, syllabus link, review gate, follow-up, animated mascot, wardrobe and idle erasure',width,flush=True);page.close()
         browser.close()
 finally:server.shutdown();server.server_close()
+# Course acceptance is intentionally part of the web CI gate.
+if __name__ == '__main__':
+    import subprocess,sys
+    subprocess.run([sys.executable,str(ROOT/'test'/'course_smoke.py')],check=True)

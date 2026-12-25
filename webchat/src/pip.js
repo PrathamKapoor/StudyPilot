@@ -3,7 +3,7 @@ const canvas=document.getElementById('pip-canvas'),container=document.getElement
 function start(){
  const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true});
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.setClearColor(0x000000,0);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.3;
- const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,100);cam.position.set(0,.05,8.9);cam.lookAt(0,0,0);
+ const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(35,1,.1,100);cam.position.set(0,.05,8.9);cam.lookAt(0,0,0);cam.zoom=1.25;cam.updateProjectionMatrix();
  scene.add(new THREE.HemisphereLight(0xffebd0,0x463d32,3.0));
  const key=new THREE.DirectionalLight(0xffe3c5,3.3);key.position.set(-3,5,6);scene.add(key);
  const rim=new THREE.DirectionalLight(0xff812b,3);rim.position.set(4,2,-4);scene.add(rim);

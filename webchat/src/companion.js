@@ -1,8 +1,8 @@
 // A presentation-only companion. It tracks the active pane, never the user's text or files.
-export function mountCompanion(){
+export function mountCompanion(customPanes=null){
  const panel=document.querySelector('#pip-companion'),drag=document.querySelector('#pip-drag'),follow=document.querySelector('#pip-follow'),min=document.querySelector('#pip-minimize');
- const panes={chat:'.chat-main',materials:'.chat-sidebar',preview:'.chat-inspector'};
- let active='chat',pinned=false,compact=false,position={x:0,y:0},gesture=null,modal=null;
+ const panes=customPanes||{chat:'.chat-main',materials:'.chat-sidebar',preview:'.chat-inspector'};
+ let active=Object.keys(panes)[0],pinned=false,compact=false,position={x:0,y:0},gesture=null,modal=null;
  const clamp=(x,y)=>({x:Math.max(8,Math.min(x,innerWidth-panel.offsetWidth-8)),y:Math.max(8,Math.min(y,innerHeight-panel.offsetHeight-8))});
  function place(x,y){position=clamp(x,y);panel.style.left=position.x+'px';panel.style.top=position.y+'px'}
  function anchor(){if(modal||pinned)return;const region=document.querySelector(panes[active]),r=region.getBoundingClientRect();if(!r.width)return;
@@ -12,8 +12,9 @@ export function mountCompanion(){
  if(active==='preview'){x=r.left-w-14;y=r.top+85;if(innerWidth<=760){x=r.right-w-10;y=r.top+70}}
  // Avoid obscuring the narrower study pane or mobile composer.
  if(active==='chat'&&innerWidth<=760)y=r.top+58;
+ if(customPanes&&innerWidth<=600)y=r.top+8;
  const evidence=document.querySelector('#evidence-box');
- if(active==='chat'&&!evidence.hidden&&evidence.offsetHeight)y=evidence.getBoundingClientRect().bottom+8;
+ if(active==='chat'&&evidence&&!evidence.hidden&&evidence.offsetHeight)y=evidence.getBoundingClientRect().bottom+8;
  // Score possible anchors against interactive elements, including controls appearing after a search.
  const targets=[...region.querySelectorAll('button,input,textarea,select,summary,a,.upload-label')].filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect());
  const candidates=[y,y+85,y-55,y+170,r.bottom-h-14,r.top+10].map(yy=>clamp(x,yy));
@@ -34,7 +35,7 @@ export function mountCompanion(){
  const observer=new MutationObserver(()=>{const next=dialogs.find(d=>d.open);if(next===modal)return;modal=next||null;if(modal){modal.append(panel);panel.dataset.modal='true';panel.style.removeProperty('left');panel.style.removeProperty('top')}else{document.body.append(panel);delete panel.dataset.modal;if(pinned)place(position.x,position.y);else anchor()}});
  for(const d of dialogs)observer.observe(d,{attributes:true,attributeFilter:['open']});
  new ResizeObserver(()=>{if(modal)return;if(pinned)place(position.x,position.y);else anchor()}).observe(panel);
- new MutationObserver(()=>anchor()).observe(document.querySelector('#evidence-box'),{attributes:true,attributeFilter:['hidden'],childList:true,subtree:true});
+ const evidenceBox=document.querySelector('#evidence-box');if(evidenceBox)new MutationObserver(()=>anchor()).observe(evidenceBox,{attributes:true,attributeFilter:['hidden'],childList:true,subtree:true});
 
  return {follow(next){active=next;anchor()}};
 }

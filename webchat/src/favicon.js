@@ -1,0 +1,6 @@
+// Local, animated bookmark favicon. No tracking or network requests.
+const link=document.querySelector('link[rel="icon"]')||document.head.appendChild(document.createElement('link'));link.rel='icon';link.type='image/png';
+const icon=document.createElement('canvas');icon.width=64;icon.height=64;const ctx=icon.getContext('2d');
+let phase=0;
+function draw(){if(!ctx)return;const inactive=document.hidden;ctx.clearRect(0,0,64,64);ctx.fillStyle='#fc8019';ctx.beginPath();ctx.roundRect(10,5,44,46,8);ctx.fill();ctx.beginPath();ctx.moveTo(10,43);ctx.lineTo(10,57);ctx.lineTo(32,48);ctx.lineTo(54,57);ctx.lineTo(54,43);ctx.fill();const gaze=inactive?(phase++%2?3:-3):0;for(const x of [24,42]){ctx.fillStyle='#fff7e9';ctx.beginPath();ctx.arc(x,25,8,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#251a12';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#251a12';ctx.beginPath();ctx.arc(x+gaze,25,3.5,0,Math.PI*2);ctx.fill()}ctx.strokeStyle='#251a12';ctx.lineWidth=2.6;ctx.lineCap='round';ctx.beginPath();if(inactive){ctx.moveTo(28,39);ctx.lineTo(36,39)}else{ctx.arc(32,35,7,.2,Math.PI-.2)}ctx.stroke();link.href=icon.toDataURL('image/png');link.dataset.pipFace=inactive?'looking':'smiling'}
+draw();document.addEventListener('visibilitychange',draw);setInterval(()=>{if(document.hidden)draw()},1400);

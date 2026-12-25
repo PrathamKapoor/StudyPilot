@@ -1,3 +1,4 @@
+import './favicon.js';
 import './pip.js';
 import {rank,passages} from './retrieval.js';
 import rankModel from './rank-model.json';
@@ -71,3 +72,6 @@ $('chat-save').onclick=()=>{const blob=new Blob([messages.map(m=>m.role+':\n'+m.
 $('chat-question').addEventListener('input',()=>{if(!working)emotion('listening','I’m listening.')});$('chat-review').onclick=()=>run(review);$('chat-consent').onclose=()=>{if($('chat-consent').returnValue==='send')run(send);else pending=null};$('chat-outbound').oninput=updateCount;$('chat-question').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();run(review)}};
 $('chat-source').onchange=()=>{$('chat-disclosure').textContent=$('chat-source').value==='cloud'?'Only reviewed text is sent to the protected Fly worker. The service token is held in this tab.':'Only reviewed text is sent to the shared temporary model. Avoid personal data.';if($('chat-source').value==='cloud')$('access-settings').open=true};
 for(const b of document.querySelectorAll('[data-prompt]'))b.onclick=()=>{$('chat-question').value=b.dataset.prompt;$('chat-question').focus()};controls();renderMaterials();renderLinks();
+
+// A lesson link sets a draft only; nothing is sent without review.
+const lessonTopic=new URLSearchParams(location.search).get('topic');if(lessonTopic)$('chat-question').value=('Help me understand '+lessonTopic.slice(0,100)+'.').slice(0,1200);
