@@ -29,3 +29,21 @@ The plan is computed in the browser. Selecting a session opens its lesson. The q
 | Course planner | Long lessons can span identifiable sessions that fit the selected daily limit. | `webchat/src/curriculum.js`, `webchat/src/course.js`, `webchat/test/course.test.mjs`, `webchat/test/course_smoke.py` | Commit containing this entry | D-001 |
 
 See the archive's `handoff/historical-landing-release/FLOW.md` for the earlier product and desktop flows.
+
+## 3. Native student workspace
+
+```text
+launch()                                   desktop/main.cjs
+└─ student.html + student-preload.cjs      isolated student renderer
+   └─ registerStudent()                    desktop/student.cjs
+      ├─ Profiles.create() or unlock()     scoped encrypted profile and recovery
+      ├─ buildDraft() → cleanCourse()      authored lessons or local syllabus draft
+      ├─ course-save → studyPlan()         explicit approval and local timetable
+      ├─ navigate → progress               resume, checkpoint, difficulty, notes
+      ├─ material → readMaterial()         user-selected file, bounded local excerpt
+      ├─ chat-prepare → student-chat      public-only reviewed online ticket
+      │  └─ hostedReply()                 restricted SSE, timeout and cancellation
+      └─ student-chat → lessonReply()     local lesson guidance without network
+```
+
+Both reply routes append completed turns to the active profile. Online failure leaves the question available for retry. The local scheduler reads progress without sending it to the assistant. Lock aborts pending requests, clears the profile key and removes local data from the renderer. The original workbench uses the explicit legacy route.

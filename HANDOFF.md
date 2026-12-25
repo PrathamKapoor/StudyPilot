@@ -1,5 +1,11 @@
 # StudyPilot handoff
 
+## Desktop redesign follow-up
+
+The desktop student preview is implemented on branch `desktop/student-course-player`, based on public main `12e1a39209fb9e61649452c37d75723f28188b6c`. Read [the desktop runbook and acceptance evidence](docs/DESKTOP-STUDENT-PREVIEW.md) with D-002 and the native flow. The Windows source build starts the student workspace by default. Local profiles, course approval, scheduling, reading, checkpoint review, notes and conversations are usable. The older workbench remains available through `--legacy-workspace`.
+
+Before a public release, arrange student usability sessions, provision enduring authorized hosted services or explicitly ship an offline edition, complete arbitrary-topic generation evaluation, and run signed/package-specific acceptance. Preserve the existing public web catalog scope and hosted provider privacy gates. No desktop deployment or released binary is claimed.
+
 ## 1. Current phase
 
 Local web and native reproduction, followed by a scoped course scheduling fix. Local web verification is complete. Live provider and packaged desktop verification remain open.

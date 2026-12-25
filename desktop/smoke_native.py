@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     with zipfile.ZipFile(folder/'sample.docx','w') as z:
         z.writestr('word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>StudyPilot document test</w:t></w:r></w:p></w:body></w:document>')
     with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
-    env={**os.environ,'STUDYPILOT_DESKTOP_TEST':'1','STUDYPILOT_TEST_WORKSPACE':str(folder)}
+    env={**os.environ,'STUDYPILOT_DESKTOP_TEST':'1','STUDYPILOT_TEST_LEGACY':'1','STUDYPILOT_TEST_WORKSPACE':str(folder)}
     executable=os.environ.get('ELECTRON',str(ROOT/('node_modules/electron/dist/electron.exe' if sys.platform=='win32' else 'node_modules/electron/dist/electron')))
     args=[executable]
     if not os.getenv('PILOT_PACKAGED'):args.append(str(ROOT))

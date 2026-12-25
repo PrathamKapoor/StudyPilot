@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudyPilot</title>
+<link rel="stylesheet" href="/desktop/student.css">
+<script defer src="/desktop/student-ui.js"></script>
+<script defer src="/desktop/mascot.bundle.js"></script>
+</head>
+<body>
+<a class="skip" href="#reader">Skip to lesson</a>
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true">S</span> StudyPilot</div>
+  <nav id="navigation" aria-label="Main navigation" hidden>
+    <button data-view="library">My learning</button><button data-view="planner">Planner</button>
+    <button data-view="workspace">Study workspace</button><button data-view="chats">Chats</button><button data-view="settings">Settings</button>
+  </nav>
+  <button id="lock" class="quiet" hidden>Lock profile</button>
+</header>
+<div id="notice" role="status" hidden></div>
+<main id="gateway">
+  <div class="gateway-inner">
+    <div class="gateway-story">
+      <span class="mark large" aria-hidden="true">S</span>
+      <h1>A place to learn.</h1>
+      <p>Build a course around what you want to understand, and pick up where you left off.</p>
+    </div>
+    <section class="gateway-form" aria-labelledby="profile-title">
+      <h2 id="profile-title">Open your local profile</h2>
+      <p class="muted">Courses, notes, and chats stay on this device. Online help is optional and asks what to share.</p>
+      <form id="profile-form">
+        <label id="existing-label">Profile<select id="profiles-list"></select></label>
+        <label id="name-label" hidden>Your name<input id="profile-name" maxlength="45" autocomplete="off"></label>
+        <label>Passphrase<input id="passphrase" type="password" maxlength="200" required></label>
+        <button id="profile-submit" class="primary" type="submit">Unlock profile</button>
+      </form>
+      <button id="toggle-profile" class="quiet" type="button">Create a local profile</button>
+      <p id="profile-error" class="error" role="alert"></p>
+    </section>
+  </div>
+</main>
+<main id="page" hidden aria-labelledby="page-title"></main>
+<main id="player" hidden>
+  <aside id="outline" aria-label="Course index"></aside>
+  <button id="index-handle" class="handle" aria-label="Resize course index. Use left and right arrows."></button>
+  <section id="reader" aria-label="Lesson reader" tabindex="-1">
+    <div class="reader-tools">
+      <button id="toggle-outline" class="quiet mobile-control">Contents</button>
+      <button id="show-notes" class="quiet">Notes</button><button id="show-material" class="quiet">Materials</button>
+      <button id="toggle-assistant" class="quiet mobile-control">Open Pip</button>
+    </div>
+    <div id="reading-scroll" tabindex="0" aria-label="Lesson content"><article id="article"></article></div>
+    <div id="pip-overlay"><button id="pip-scene" type="button" aria-label="Open chat with Pip">
+      <canvas id="pip-canvas" aria-hidden="true"></canvas><span id="pip-fallback" aria-hidden="true" hidden>Pip</span>
+    </button></div>
+    <div id="reader-bottom"></div>
+  </section>
+  <button id="assistant-handle" class="handle" aria-label="Resize assistant. Use left and right arrows."></button>
+  <aside id="assistant" aria-label="Pip conversation">
+    <div class="assistant-head">
+      <div class="assistant-title"><span class="pip-dot" aria-hidden="true"></span><strong>Pip</strong><span id="chat-mode" class="muted"></span></div>
+      <div class="assistant-actions"><button id="chat-history" class="quiet">History</button><button id="chat-new" class="quiet">New chat</button><button id="close-assistant" class="quiet mobile-control">Close</button></div>
+    </div>
+    <div id="transcript" tabindex="0" role="log" aria-label="Chat messages" aria-live="polite"></div>
+    <form id="composer" aria-label="Ask Pip">
+      <div id="context" class="context"></div>
+      <label class="sr-only" for="question">Ask Pip</label>
+      <textarea id="question" placeholder="Ask Pip about this lesson…" rows="2" maxlength="550"></textarea>
+      <div class="compose-actions"><button type="button" class="quiet" id="attach">Add context</button>
+        <button type="button" class="quiet" id="stop" hidden>Stop reply</button>
+        <button type="button" class="quiet" id="retry" hidden>Retry</button>
+        <button type="submit" class="primary" id="send">Send <span aria-hidden="true">↑</span></button></div>
+      <p id="chat-status" class="muted" role="status"></p>
+    </form>
+  </aside>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <header><h2 id="dialog-title"></h2><button class="quiet" id="close-dialog" aria-label="Close dialog">Close</button></header>
+  <div id="dialog-body"></div>
+  <p id="dialog-error" class="error" role="alert" hidden></p>
+</dialog>
+</body>
+</html>

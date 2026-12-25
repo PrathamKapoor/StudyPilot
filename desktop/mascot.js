@@ -82,12 +82,19 @@ function start(){
  const mat=new THREE.MeshBasicMaterial({color:0xff8a36,transparent:true,opacity:.32});
  for(const radius of [1.05,1.28]){const ring=new THREE.Mesh(new THREE.TorusGeometry(radius,.012,8,96),mat);ring.rotation.x=Math.PI/2;floor.add(ring)}
  const glow=new THREE.Mesh(new THREE.CircleGeometry(.85,64),new THREE.MeshBasicMaterial({color:0x8c3d16,transparent:true,opacity:.11}));glow.rotation.x=-Math.PI/2;floor.add(glow);
- let pointer=0,pointerY=0;container.addEventListener('pointermove',e=>{const b=container.getBoundingClientRect();pointer=(e.clientX-b.left)/b.width-.5;pointerY=(e.clientY-b.top)/b.height-.5});container.addEventListener('pointerleave',()=>{pointer=0;pointerY=0});
+ const pointerArea=document.getElementById('reader')||container;
+ let pointer=0,pointerY=0,visible=false,contextLost=false;
+ pointerArea.addEventListener('pointermove',event=>{
+  const box=pointerArea.getBoundingClientRect();
+  pointer=Math.max(-.5,Math.min(.5,(event.clientX-box.left)/box.width-.5));
+  pointerY=Math.max(-.5,Math.min(.5,(event.clientY-box.top)/box.height-.5));
+ },{passive:true});
+ pointerArea.addEventListener('pointerleave',()=>{pointer=0;pointerY=0});
  function resize(){const w=container.clientWidth,h=container.clientHeight;if(w&&h){renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();renderer.render(scene,cam)}}
  new ResizeObserver(resize).observe(container);resize();
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  function render(t){
-  const mode=document.body.dataset.pip||'idle',motion=!reduced.matches,seconds=t/1000;
+  const mode=document.body.dataset.pip||'idle',motion=!reduced.matches&&document.body.dataset.motion!=='off',seconds=t/1000;
   const thinking=mode==='thinking',reading=mode==='reading',happy=mode==='happy',concerned=mode==='concerned',listening=mode==='listening';
   // Pose transitions use interpolation; the bookmark emotes through mouth, brows, hands and gaze.
   const lerp=(object,key,target)=>object[key]+=(target-object[key])*.12;
@@ -114,6 +121,21 @@ function start(){
   canvas.dataset.emotion=mode;canvas.dataset.hat=hat;canvas.dataset.glasses=glasses;
   renderer.render(scene,cam);canvas.dataset.rendered='true';fallback.hidden=true;
  }
- renderer.setAnimationLoop(render);
+ function playback(){
+  const active=!contextLost&&visible&&!document.hidden;
+  if(active)render(performance.now());
+  renderer.setAnimationLoop(active&&!reduced.matches&&document.body.dataset.motion!=='off'?render:null);
+ }
+ new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;playback()}).observe(container);
+ new MutationObserver(playback).observe(container,{attributes:true});
+ new MutationObserver(playback).observe(document.body,{attributes:true,attributeFilter:['data-pip','data-motion']});
+ document.addEventListener('visibilitychange',playback);
+ reduced.addEventListener('change',playback);
+ canvas.addEventListener('webglcontextlost',event=>{
+  event.preventDefault();contextLost=true;renderer.setAnimationLoop(null);canvas.hidden=true;fallback.hidden=false;
+ });
+ canvas.addEventListener('webglcontextrestored',()=>{
+  contextLost=false;canvas.hidden=false;resize();playback();
+ });
 }
 try{start()}catch(e){canvas.hidden=true;fallback.hidden=false;console.warn('3D preview unavailable; using static Pip.')}

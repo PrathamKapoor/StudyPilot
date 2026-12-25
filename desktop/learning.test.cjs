@@ -1,0 +1,96 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { Profiles } = require('./profiles.cjs');
+const { buildDraft, cleanCourse, studyPlan } = require('./learning.cjs');
+const { hostedReply, reviewedText } = require('./conversation.cjs');
+const pilotTime = Date.parse('2026-12-25T10:00:00Z');
+
+test('drafts contain substantive lessons, stable prerequisite order and bounded days', () => {
+  for (const topic of ['AVL trees', 'Introductory thermodynamics']) {
+    const draft = cleanCourse(buildDraft({ topic, minutes: 20, level: 'Starting out' }));
+    const lessons = draft.modules.flatMap(module => module.lessons);
+    assert.ok(lessons.length >= 3);
+    assert.ok(lessons.every(lesson => lesson.body.length > 200 && lesson.quiz && lesson.sources.length));
+    assert.ok(studyPlan(draft, {}).every(day => day.minutes <= 20));
+    const broken = structuredClone(draft);
+    broken.modules[0].lessons[0].requires = [lessons[1].id];
+    assert.throws(() => cleanCourse(broken), /prerequisite/i);
+  }
+});
+
+test('syllabus draft preserves learner text and does not invent an assessment', () => {
+  const draft = buildDraft({ topic: 'Ocean currents', syllabus: 'Surface currents\nDeep circulation' });
+  assert.deepEqual(draft.modules[0].lessons.map(lesson => lesson.title), ['Surface currents', 'Deep circulation']);
+  assert.ok(draft.modules[0].lessons.every(lesson => lesson.quiz === null && lesson.sources.length === 0));
+  const sections = buildDraft({ topic: 'Ocean currents', syllabus: '# Surface currents\nWind transfers momentum to water.\n## Deep circulation\nDensity differences matter.' });
+  assert.equal(sections.modules[0].lessons[0].body, 'Wind transfers momentum to water.');
+  assert.equal(sections.modules[0].lessons[1].title, 'Deep circulation');
+});
+
+test('profiles isolate course data, require passphrases and restore after restart', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'studypilot-profiles-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  let profiles = new Profiles(root);
+  const alice = await profiles.create('Alice', 'Alice study phrase');
+  const bob = await profiles.create('Bob', 'Bob study phrase');
+  await profiles.write(alice.id, { ...alice.state, theme: 'dark' });
+  profiles = new Profiles(root);
+  await assert.rejects(profiles.unlock(alice.id, 'Bob study phrase'), /incorrect/i);
+  assert.equal((await profiles.unlock(alice.id, 'Alice study phrase')).theme, 'dark');
+  assert.equal((await profiles.unlock(bob.id, 'Bob study phrase')).theme, 'system');
+  const primary = path.join(root, alice.id, 'learning.json');
+  const raw = await fs.readFile(primary, 'utf8');
+  assert.equal(JSON.parse(raw).envelope, 2);
+  assert.doesNotMatch(raw, /dark|courses|Alice study phrase/);
+  profiles.lock(alice.id);
+  await assert.rejects(profiles.write(alice.id, alice.state), /unlock/i);
+  await fs.writeFile(primary, '{"invalid":');
+  assert.equal((await profiles.unlock(alice.id, 'Alice study phrase')).theme, 'dark');
+});
+
+test('hosted message includes only the reviewed excerpt and bounded recent turns', () => {
+  const thread = { turns: ['old turn', 'one', 'two', 'three', 'four'].map(text => ({ role: 'user', text })) };
+  const result = reviewedText('Why?', thread, { title: 'Systems', body: 'A system has a boundary.', progress: 'private-progress' }, 'Study paragraph.');
+  assert.match(result, /Learner: one/);
+  assert.match(result, /Study paragraph/);
+  assert.doesNotMatch(result, /old turn|private-progress/);
+  assert.throws(() => reviewedText('Do not send nvapi-' + 'A'.repeat(30), thread, null, ''), /credential/i);
+});
+
+test('streamed hosted reply handles chunk boundaries and requires a complete response', async () => {
+  const signal = new AbortController().signal;
+  const encode = new TextEncoder();
+  const parts = ['data: {"event":"text","text":"Hello', '"}\n\ndata: {"event":"text","text":" again."}\n', '\ndata: {"event":"done"}\n\n'];
+  const makeStream = values => new Response(new ReadableStream({
+    start(controller) { for (const value of values) controller.enqueue(encode.encode(value)); controller.close(); },
+  }), { headers: { 'content-type': 'text/event-stream; charset=utf-8' } });
+  const events = [];
+  assert.equal(await hostedReply('Public topic question', { signal, now: pilotTime, onText: text => events.push(text),
+    request: async (target, options) => {
+      assert.equal(target, 'https://ask-pip.vercel.app/api/chat');
+      assert.equal(options.redirect, 'error');
+      assert.equal(JSON.parse(options.body).source, 'demo');
+      return makeStream(parts);
+    } }), 'Hello again.');
+  assert.deepEqual(events, ['Hello', ' again.']);
+  await assert.rejects(hostedReply('Public topic question', { signal, now: pilotTime, onText() {}, request: async () => makeStream(parts.slice(0, 2)) }), /complete reply/);
+});
+
+test('quota exhaustion, network loss and cancellation never reroute to another provider', async () => {
+  const controller = new AbortController();
+  let requests = 0;
+  const ask = request => hostedReply('Public topic question', { signal: controller.signal, now: pilotTime, onText() {}, request: (...args) => {
+    requests++; return request(...args);
+  } });
+  await assert.rejects(ask(async () => new Response(null, { status: 429 })), /shared limit/);
+  await assert.rejects(ask(async () => { throw Error('offline'); }), /could not connect/);
+  controller.abort();
+  await assert.rejects(ask(async (_, options) => { options.signal.throwIfAborted(); }), /stopped/);
+  assert.equal(requests, 3);
+  await assert.rejects(hostedReply('Public topic question', { signal: controller.signal, now: Date.parse('2027-01-01'), onText() {},
+    request: async () => { throw Error('Network should not be used'); } }), /ended/);
+});

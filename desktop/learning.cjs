@@ -1,0 +1,152 @@
+'use strict';
+const { randomUUID } = require('node:crypto');
+const accessDate = '2026-12-25';
+const physics = 'https://openstax.org/books/university-physics-volume-2/pages/';
+const sources = Object.freeze({
+  avl: { publisher: 'MIT OpenCourseWare', title: 'Introduction to Algorithms', locator: 'Lecture 7 · Binary Trees, Part 2: AVL', url: 'https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/pages/lecture-notes/', accessDate, type: 'University lecture notes', license: 'Linked reference only. See course terms.', availability: 'Checked' },
+  nptel: { publisher: 'NPTEL / IIT Delhi', title: 'Data Structures and Algorithms', locator: 'Lessons 11 and 12 · AVL Trees', url: 'https://nptel.ac.in/courses/106102064', accessDate, type: 'University lecture index', license: 'Linked reference only. Publisher lists CC BY-NC-SA.', availability: 'Checked' },
+  systems: { publisher: 'OpenStax', title: 'University Physics Volume 2', locator: '§3.1 Thermodynamic Systems', url: physics + '3-1-thermodynamic-systems', accessDate, type: 'Open textbook', license: 'Linked reference only. See book license.', availability: 'Checked' },
+  law: { publisher: 'OpenStax', title: 'University Physics Volume 2', locator: '§3.3 First Law of Thermodynamics', url: physics + '3-3-first-law-of-thermodynamics', accessDate, type: 'Open textbook', license: 'Linked reference only. See book license.', availability: 'Checked' },
+  processes: { publisher: 'OpenStax', title: 'University Physics Volume 2', locator: '§3.4 Thermodynamic Processes', url: physics + '3-4-thermodynamic-processes', accessDate, type: 'Open textbook', license: 'Linked reference only. See book license.', availability: 'Checked' },
+});
+
+function lesson(title, objective, body, example, question, choices, correct, explanation, source, type = 'Reading', minutes = 25) {
+  return { title, objective, body, example, minutes, type, sources: [source], quiz: { question, choices, correct, explanation } };
+}
+const avl = [
+  lesson('Tree height and balance', 'Calculate a balance factor and locate the first unbalanced ancestor.',
+    'An AVL tree is a binary search tree with a height constraint at every node. The search ordering still holds: smaller keys go left and larger keys go right. We will count edges, so a leaf has height 0 and a missing child has height −1. A node has height one plus the larger of its child heights.\n\nSubtract the right height from the left height to get the balance factor. Values −1, 0 and 1 satisfy the AVL constraint. After an insertion, follow the search path back toward the root. Recalculate heights along that path and stop at the lowest node whose factor has magnitude two. That is the first point that needs a repair.',
+    'Suppose the left child has height 2 and the right child has height 0. The balance factor is +2 and the node height is 3. Investigate the left child to choose a repair.',
+    'A node has left height 0 and right height 2. What is its factor?', ['+2', '−2', '0'], 1,
+    'Left minus right is 0 − 2 = −2. The right subtree is too tall.', 'avl'),
+  lesson('AVL rotations', 'Distinguish a left–left imbalance from a left–right imbalance and choose the repair.',
+    'A rotation repairs height without changing the order in which a search tree lists its keys. In a right rotation, the old root’s left child becomes the new root. The old root moves to its right. The middle subtree moves to the old root’s left because its keys fall between the two root keys.\n\nStart at the lowest unbalanced node. If the insertion path goes left and then left again, the heavy branch leans outward. Rotate right once. If it goes left and then right, the heavy branch bends inward. Rotate the left child left to straighten the path, then rotate the unbalanced node right. The mirrored cases use the opposite directions.',
+    'Insert 30, 20, 10. The path from 30 is left then left; rotate right at 30. Insert 30, 10, 20 instead. The path is left then right; rotate left at 10 and right at 30. Both repairs produce root 20 with children 10 and 30.',
+    'Which operations repair the insertion order 30, 10, 20?', ['Right at 30 only', 'Left at 10, then right at 30', 'Left at 30 only'], 1,
+    'The heavy path bends inward. The first rotation straightens the left subtree, and the second rotates around the unbalanced node.', 'avl', 'Reading', 30),
+  lesson('Diagnose and check a repair', 'Verify both the ordering and height constraints after a rotation.',
+    'Check a proposed repair in two passes. First, traverse left subtree, root and right subtree. The resulting keys should still be sorted. This catches a common mistake: moving the middle subtree to the wrong side of the old root.\n\nSecond, recompute heights from the leaves upward and check each changed node. Fixing the root’s balance alone proves little if a child remains unbalanced. For deletion, continue checking ancestors because the repaired subtree may have become shorter.',
+    'Insert 10, 30, 20. The heavy path is right then left. Rotate right at 30 and left at 10. An in-order traversal gives 10, 20, 30, and the new root has equal child heights.',
+    'After a repair the keys are sorted, but a node still has factor +2. Is the AVL repair finished?', ['Yes, sorting is sufficient', 'No, all nodes also need acceptable balance', 'Yes, if the root is balanced'], 1,
+    'The AVL constraint applies at every node. Sorted keys establish search order, not balance.', 'avl', 'Practice', 18),
+];
+const thermo = [
+  lesson('Systems and boundaries', 'Choose a system boundary and identify which quantities can cross it.',
+    'Before writing an energy equation, say what belongs to the system. Everything outside the chosen boundary is the surroundings. The boundary can be a physical surface or a line you imagine for the purpose of bookkeeping. Choose it so each relevant transfer crosses the boundary only once.\n\nA closed system can exchange energy but keeps the same matter. An open system can exchange both matter and energy. An isolated system exchanges neither. A sealed container is therefore closed; whether heat can cross its walls is a separate question.',
+    'Consider air trapped in a cylinder with a movable piston. Choose only the air as the system. The piston can transfer energy by motion and the cylinder wall can transfer heat, even when no air escapes.',
+    'A sealed vessel with warm walls is most accurately described as what?', ['Closed, with possible energy transfer', 'Open, because heat crosses', 'Necessarily isolated'], 0,
+    'The seal prevents matter exchange. It does not prevent heat transfer.', 'systems', 'Reading', 18),
+  lesson('The first law', 'Compute a change in internal energy with an explicit sign convention.',
+    'Use an energy ledger for a closed system. Let Q be positive when heat enters the system, and W be positive when the system does work on its surroundings. With these conventions, ΔU = Q − W. When compression transfers work into a gas, W is negative. Subtracting that negative number adds energy to the gas.\n\nInternal energy belongs to the state. Heat and work describe transfers along a process. Two routes to the same final state can exchange different amounts of heat and work while giving the same change in internal energy.',
+    'Heat adds 180 J to a gas while the gas pushes a piston and does 70 J of work. Its internal energy rises by 180 − 70 = 110 J.',
+    'An insulated gas is compressed. Heat transfer is zero and W is −60 J. What is ΔU?', ['−60 J', '0 J', '+60 J'], 2,
+    'ΔU = 0 − (−60 J) = +60 J. The work transferred into the gas increases its internal energy.', 'law', 'Reading', 27),
+  lesson('Read a process diagram', 'Interpret expansion work and distinguish constant-volume from insulated changes.',
+    'On a pressure–volume diagram, volume increases to the right. During a quasi-static expansion, the area under the pressure curve over the volume change gives the work done by the gas. Reversing the direction reverses the sign of that work. A vertical line represents constant volume, so it encloses zero width and contributes no pressure–volume work.\n\nInsulation is a condition on heat transfer, not on motion. An insulated piston can still move and change the gas’s internal energy by doing work. Check which physical constraint applies before setting either Q or W to zero.',
+    'At a constant pressure of 100 kPa, a system expands by 0.002 m³. W = pΔV = 200 J. A change at fixed volume would instead have zero pressure–volume work.',
+    'Which statement is true for a constant-volume process?', ['Heat transfer is always zero', 'Pressure–volume work is zero', 'Pressure cannot change'], 1,
+    'Volume does not change, so the pressure–volume work term is zero. Heat and pressure can change.', 'processes', 'Practice', 21),
+];
+
+const text = (value, limit, required = false) => {
+  if (typeof value !== 'string' || value.length > limit || value.includes('\0') || (required && !value.trim())) throw Error('A text field is missing or too long.');
+  return value.trim();
+};
+const id = value => {
+  if (typeof value !== 'string' || !/^[a-z0-9-]{1,60}$/i.test(value)) throw Error('Invalid item identifier.');
+  return value;
+};
+function integer(value, minimum, maximum) {
+  if (!Number.isInteger(value) || value < minimum || value > maximum) throw Error('Choose a number within the displayed range.');
+  return value;
+}
+function cleanCourse(data) {
+  const known = new Set();
+  if (!Array.isArray(data?.modules) || data.modules.length < 1 || data.modules.length > 10) throw Error('Include between one and ten modules.');
+  const modules = data.modules.map(module => {
+    if (!Array.isArray(module.lessons) || !module.lessons.length || module.lessons.length > 20) throw Error('Every module needs one to twenty lessons.');
+    return { id: id(module.id), title: text(module.title, 100, true), lessons: module.lessons.map(row => {
+      const lessonId = id(row.id);
+      if (known.has(lessonId)) throw Error('Duplicate lesson.');
+      if (!Array.isArray(row.requires) || row.requires.some(key => !known.has(key))) throw Error('Place each prerequisite before the lesson that uses it.');
+      known.add(lessonId);
+      if (!Array.isArray(row.sources) || row.sources.length > 4 || row.sources.some(key => !Object.hasOwn(sources, key))) throw Error('Use a verified course source.');
+      let quiz = null;
+      if (row.quiz) {
+        const q = row.quiz;
+        if (!Array.isArray(q.choices) || q.choices.length < 2 || q.choices.length > 5) throw Error('A quiz needs two to five choices.');
+        quiz = { question: text(q.question, 450, true), choices: q.choices.map(value => text(value, 200, true)),
+          correct: integer(q.correct, 0, q.choices.length - 1), explanation: text(q.explanation, 900, true) };
+      }
+      if (!['Reading', 'Practice', 'Quiz'].includes(row.type)) throw Error('Unknown lesson type.');
+      return { id: lessonId, title: text(row.title, 100, true), type: row.type, minutes: integer(row.minutes, 5, 120),
+        objective: text(row.objective, 450, true), body: text(row.body, 14000, true), example: text(row.example, 4000),
+        locator: text(row.locator || '', 100), requires: [...new Set(row.requires)], sources: [...new Set(row.sources)], quiz };
+    }) };
+  });
+  if (known.size > 60 || new Set(modules.map(module => module.id)).size !== modules.length) throw Error('Too many lessons or duplicate modules.');
+  const deadline = text(data.deadline || '', 10);
+  if (deadline && (!/^\d{4}-\d{2}-\d{2}$/.test(deadline) || !Number.isFinite(Date.parse(deadline))
+    || new Date(deadline).toISOString().slice(0, 10) !== deadline)) throw Error('Enter a valid exam date.');
+  return { id: id(data.id), title: text(data.title, 100, true), goal: text(data.goal || '', 300), deadline, syllabusName: text(data.syllabusName || '', 150),
+    level: text(data.level || 'Starting out', 32), minutes: integer(data.minutes, 5, 120), modules };
+}
+function buildDraft(input) {
+  const topic = text(input?.topic, 100, true), syllabus = text(input.syllabus || '', 16000);
+  const selected = /\bavl\b/i.test(topic) ? avl : /\bthermodynamics\b/i.test(topic) ? thermo : null;
+  const sections = syllabusSections(syllabus);
+  const rows = selected && !sections.length ? selected : (sections.length ? sections : [{ title: topic, body: '' }]).map(section => ({
+    title: section.title, type: 'Reading', minutes: 25, objective: 'Explain ' + section.title + ' in your own words.',
+    body: section.body || 'Add an explanation from your course notes or an authoritative reference before studying this lesson.',
+    example: '', locator: section.locator || '', sources: [], quiz: null,
+  }));
+  const lessons = structuredClone(rows).map(row => ({ ...row, id: randomUUID(), requires: [] }));
+  if (selected === avl && !sections.length) lessons[1].sources.push('nptel');
+  lessons.forEach((row, i) => { if (i) row.requires.push(lessons[i - 1].id); });
+  const modules = selected && !sections.length ? [
+    { id: randomUUID(), title: 'Foundations', lessons: lessons.slice(0, 1) },
+    { id: randomUUID(), title: 'Apply the concept', lessons: lessons.slice(1) },
+  ] : [{ id: randomUUID(), title: 'Study outline', lessons }];
+  return cleanCourse({ id: randomUUID(), title: topic, level: input.level, goal: input.goal,
+    deadline: input.deadline, minutes: input.minutes ?? 25, syllabusName: input.syllabusName, modules });
+}
+function syllabusSections(content) {
+  const lines = content.split(/\r?\n/);
+  const headingText = line => line.match(/^#{1,4}\s+(\S.*)/)?.[1]
+    || line.match(/^\s*((?:module|unit|week|chapter|lecture)\s+\d+\b.{0,95})$/i)?.[1]
+    || line.match(/^\s*\[((?:page|section|paragraph)\s+\d+)\]\s*$/i)?.[1];
+  if (!lines.some(headingText)) {
+    return lines.map(line => line.trim()).filter(Boolean).slice(0, 12)
+      .map((line, index) => ({ title: line.slice(0, 100), body: line, locator: 'Outline entry ' + (index + 1) }));
+  }
+  const result = [];
+  for (const line of lines) {
+    const heading = headingText(line);
+    if (heading) {
+      if (result.length === 12) break;
+      result.push({ title: heading.slice(0, 100), body: '', locator: heading.slice(0, 100) });
+    } else if (result.length) result.at(-1).body += line + '\n';
+  }
+  return result.map(section => ({ ...section, body: section.body.trim().slice(0, 14000) }));
+}
+function studyPlan(course, progress, now = Date.now()) {
+  const days = [];
+  let day = { minutes: 0, items: [] };
+  for (const lesson of course.modules.flatMap(module => module.lessons)) {
+    const record = progress[lesson.id];
+    const revision = Boolean(record?.complete);
+    if (revision && !(record.reviewAt && record.reviewAt <= now)) continue;
+    const missed = record?.attempts?.at(-1)?.correct === false;
+    let remaining = revision ? (missed ? 15 : 10) : lesson.minutes + (record?.difficulty === 'Hard' || missed ? 5 : 0);
+    while (remaining > 0) {
+      const minutes = Math.min(remaining, course.minutes - day.minutes);
+      day.items.push({ lessonId: lesson.id, title: lesson.title, minutes, revision });
+      day.minutes += minutes;
+      remaining -= minutes;
+      if (day.minutes === course.minutes) { days.push(day); day = { minutes: 0, items: [] }; }
+    }
+  }
+  if (day.items.length) days.push(day);
+  return days;
+}
+module.exports = { sources, buildDraft, cleanCourse, studyPlan, text, integer };

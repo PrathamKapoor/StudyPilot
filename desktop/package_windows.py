@@ -38,7 +38,7 @@ def main():
             shutil.copy2(ROOT/filename,app/filename)
         shutil.copytree(ROOT/"web",app/"web")
         (app/"desktop").mkdir();(app/"hosted").mkdir()
-        for filename in ("main.cjs","preload.cjs","workspace.cjs","privacy.cjs","catalog.cjs","catalog.json","AGENTS.md","index.html","style.css","renderer.js","mascot.js","mascot.bundle.js","dialogue.json","dialogue.bundle.js"):
+        for filename in ("main.cjs","preload.cjs","workspace.cjs","privacy.cjs","catalog.cjs","catalog.json","AGENTS.md","index.html","style.css","renderer.js","mascot.js","mascot.bundle.js","dialogue.json","dialogue.bundle.js","student.html","student.css","student-ui.js","student.cjs","student-preload.cjs","profiles.cjs","learning.cjs","conversation.cjs"):
             shutil.copy2(ROOT/"desktop"/filename,app/"desktop"/filename)
         shutil.copy2(ROOT/"hosted/allocate.cjs",app/"hosted/allocate.cjs")
         for dep in ("three","esbuild"):

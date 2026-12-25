@@ -19,8 +19,13 @@ test('read blocks traversal, hidden files and absolute paths',()=>fixture(async(
  for(const rel of ['../outside.txt','.env',path.join(temp,'outside.txt'),'nested/../lecture.md','C:\\secret.txt','nested//database.txt'])await assert.rejects(ws.read(rel));
  assert.match((await ws.read('lecture.md')).text,/AVL rotation/);
 }));
-test('symlink outside workspace denied',()=>fixture(async(ws,root,temp)=>{
- await fs.symlink(path.join(temp,'outside.txt'),path.join(root,'link.txt'));await assert.rejects(ws.read('link.txt'));assert.equal((await ws.list()).files.some(f=>f.path==='link.txt'),false)
+test('filesystem link outside workspace denied',()=>fixture(async(ws,root,temp)=>{
+ const outside=path.join(temp,'outside'),link=path.join(root,'external');
+ await fs.mkdir(outside);
+ await fs.writeFile(path.join(outside,'notes.txt'),'private');
+ await fs.symlink(outside,link,process.platform==='win32'?'junction':'dir');
+ await assert.rejects(ws.read('external/notes.txt'),/Links are outside/);
+ assert.ok(!(await ws.list()).files.some(file=>file.path.startsWith('external/')));
 }));
 test('create and edit requires matching snapshot',()=>fixture(async(ws,root)=>{
  const d=await ws.draft('note.md','new note',null);const created=await ws.commit(d);assert.equal(await fs.readFile(path.join(root,'note.md'),'utf8'),'new note');

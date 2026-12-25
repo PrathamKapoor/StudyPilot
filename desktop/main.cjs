@@ -7,14 +7,18 @@ const {assertShareable}=require('./privacy.cjs');
 const {Workspace,DOCUMENT}=require('./workspace.cjs');
 const {bundled,validate,hash}=require('./catalog.cjs');
 const {allocate}=require('../hosted/allocate.cjs');
+const {registerStudent}=require('./student.cjs');
 const workspace=new Workspace();
-const root=path.resolve(__dirname,'..'),entry='studypilot://app/desktop/index.html';
+const test=process.env.STUDYPILOT_DESKTOP_TEST==='1';
+const legacyMode=process.argv.includes('--legacy-workspace')||(test&&process.env.STUDYPILOT_TEST_LEGACY==='1');
+const root=path.resolve(__dirname,'..'),entry='studypilot://app/desktop/'+(legacyMode?'index.html':'student.html');
 protocol.registerSchemesAsPrivileged([{scheme:'studypilot',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
 const catalogUrl='https://studypilot-engine.vercel.app/catalog.json';
 const planUrl='https://studypilot-engine.vercel.app/api/plan';
 let win,legacy,child,backend=null,starting=null,catalog=bundled,stopping=false;
-const test=process.env.STUDYPILOT_DESKTOP_TEST==='1';
 app.enableSandbox();
+if(!test&&!app.requestSingleInstanceLock())app.exit();
+app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus()}});
 function service(){
  if(backend)return Promise.resolve(backend);
  if(starting)return starting;
@@ -47,16 +51,24 @@ async function api(route,data={}){
 }
 function trusted(event){if(!win||event.sender!==win.webContents||event.senderFrame!==event.sender.mainFrame||event.senderFrame.url.split('#')[0]!==entry)throw Error('Untrusted renderer.')}
 function handle(name,fn){ipcMain.handle('studypilot:'+name,async(event,...args)=>{trusted(event);try{return await fn(...args)}catch(error){throw Error(error.message||'Action failed.')}})}
-async function localRead(relative){
- const result=await workspace.read(relative);
+async function localRead(relative,selected=workspace){
+ const result=await selected.read(relative);
  if(DOCUMENT.has('.'+result.kind)){
-  const snapshot=workspace.snapshot();
+  const snapshot=selected.snapshot();
   const parsed=await api('files/extract',{kind:result.kind,content:result.bytes.toString('base64'),confirm:true});
-  workspace.check(snapshot);
+  selected.check(snapshot);
   if(parsed.error)throw Error(parsed.error);
   return {path:result.path,kind:result.kind,hash:result.hash,text:parsed.sections.map(s=>'['+s.label+']\n'+s.text).join('\n\n'),truncated:parsed.truncated,editable:false}
  }
  return {path:result.path,kind:result.kind,hash:result.hash,text:result.text,editable:['md','txt'].includes(result.kind)&&!/(^|\/)agents\.md$/i.test(result.path)}
+}
+async function readMaterial(file){
+ const selected=new Workspace();
+ await selected.select(path.dirname(file));
+ const name=path.basename(file);
+ if(!/\.(txt|md|pdf|docx)$/i.test(name))throw Error('Choose a text, Markdown, PDF or Word document.');
+ const result=await localRead(name,selected);
+ return {name,text:result.text.slice(0,16000),truncated:!!result.truncated||result.text.length>16000};
 }
 function register(){
  handle('choose',async()=>{const r=await dialog.showOpenDialog(win,{title:'Open student course folder',properties:['openDirectory']});if(r.canceled)return null;return workspace.select(r.filePaths[0])});
@@ -152,6 +164,9 @@ async function launch(){
   ['/desktop/index.html',['desktop/index.html','text/html; charset=utf-8']],
   ['/desktop/style.css',['desktop/style.css','text/css; charset=utf-8']],
   ['/desktop/renderer.js',['desktop/renderer.js','text/javascript; charset=utf-8']],
+  ['/desktop/student.html',['desktop/student.html','text/html; charset=utf-8']],
+  ['/desktop/student.css',['desktop/student.css','text/css; charset=utf-8']],
+  ['/desktop/student-ui.js',['desktop/student-ui.js','text/javascript; charset=utf-8']],
   ['/desktop/mascot.bundle.js',['desktop/mascot.bundle.js','text/javascript; charset=utf-8']],
   ['/desktop/dialogue.bundle.js',['desktop/dialogue.bundle.js','text/javascript; charset=utf-8']],
   ['/web/Inter.woff2',['web/Inter.woff2','font/woff2']]
@@ -168,12 +183,13 @@ async function launch(){
  try{catalog=validate(JSON.parse(await fs.readFile(path.join(app.getPath('userData'),'catalog.json'),'utf8')))}catch{}
  session.defaultSession.setPermissionRequestHandler((_wc,_permission,cb)=>cb(false));
  session.defaultSession.setPermissionCheckHandler(()=>false);
- win=new BrowserWindow({width:1440,height:930,minWidth:860,minHeight:650,title:'StudyPilot',backgroundColor:'#111110',webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true}});
+ win=new BrowserWindow({width:1440,height:930,minWidth:760,minHeight:580,title:'StudyPilot',backgroundColor:'#f6f3ed',webPreferences:{preload:path.join(__dirname,legacyMode?'preload.cjs':'student-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true}});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-navigate',(e,url)=>{if(url.split('#')[0]!==entry)e.preventDefault()});
- register();
+ if(legacyMode)register();else registerStudent({handle,app,win,dialog,shell,readMaterial,
+  searchWeb:query=>api('search',{query,confirm:true,provider:'web'})});
  // Testing uses a synthetic directory supplied explicitly by the test harness.
- if(test&&process.env.STUDYPILOT_TEST_WORKSPACE)await workspace.select(process.env.STUDYPILOT_TEST_WORKSPACE);
+ if(legacyMode&&test&&process.env.STUDYPILOT_TEST_WORKSPACE)await workspace.select(process.env.STUDYPILOT_TEST_WORKSPACE);
  await win.loadURL(entry);
  if(test&&process.env.STUDYPILOT_TEST_EXIT==='1')setTimeout(()=>app.quit(),3000);
 }

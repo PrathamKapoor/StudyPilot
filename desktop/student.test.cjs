@@ -1,0 +1,68 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { registerStudent } = require('./student.cjs');
+const { Workspace } = require('./workspace.cjs');
+
+test('student actions keep selected excerpts, search consent and chat deletion scoped to the unlocked profile', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'student-session-'));
+  t.after(() => fs.rm(root, { force: true, recursive: true }));
+  const file = path.join(root, 'syllabus.txt');
+  await fs.writeFile(file, 'Advection moves a tracer with the flow.');
+  let handlers = new Map(), queries = [];
+  function connect() {
+    handlers = new Map();
+    registerStudent({
+      handle: (name, fn) => handlers.set(name, fn), app: { getPath: () => root }, win: {},
+      dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [file] }) },
+      shell: { openExternal: async url => { assert.equal(url, 'https://ocw.mit.edu/education'); } },
+      readMaterial: async filename => {
+        const scope = new Workspace();
+        await scope.select(path.dirname(filename));
+        return { name: path.basename(filename), text: (await scope.read(path.basename(filename))).text };
+      },
+      searchWeb: async query => {
+        queries.push(query);
+        return { results: [
+          { title: 'Advection notes', snippet: 'Transport example', url: 'https://ocw.mit.edu/education' },
+          { title: 'Advection', snippet: 'Local network', url: 'https://127.0.0.1/' },
+          { title: 'Irrelevant', snippet: 'Another subject', url: 'https://example.edu/research' },
+          { title: 'Advection', snippet: 'Untrusted domain', url: 'https://fake-mit.edu.example.test/' },
+        ] };
+      },
+    });
+    return handlers.get('student');
+  }
+  let command = connect();
+  await assert.rejects(command('pick-syllabus'), /unlock/i);
+  const first = await command('create', { name: 'Student', passphrase: 'Temporary study phrase' });
+  const draft = await command('draft', { topic: 'Advection', syllabus: 'Transport equations' });
+  await command('course-save', draft);
+  const next = await command('material', { courseId: draft.id });
+  assert.equal(next.courses[0].materials[0].text, 'Advection moves a tracer with the flow.');
+  await assert.rejects(command('web-search', { query: 'Advection' }), /review/i);
+  assert.equal(queries.length, 0);
+  const [discovery, ...extra] = await command('web-search', { query: 'Advection', confirm: true });
+  assert.equal(extra.length, 0);
+  await command('web-source', { id: discovery.id });
+  const thread = await command('thread-new', { courseId: draft.id });
+  const before = thread.activeThread;
+  await handlers.get('student-chat')({ threadId: before, question: 'Explain this' });
+  await command('lock');
+  await assert.rejects(command('web-source', { id: discovery.id }), /unlock/i);
+  command = connect();
+  const { state } = await command('unlock', { id: first.id, passphrase: 'Temporary study phrase' });
+  assert.equal(state.courses[0].materials[0].name, 'syllabus.txt');
+  assert.equal(state.threads[0].turns.length, 2);
+  await command('thread-delete', { id: before });
+  await command('material-remove', { courseId: draft.id, id: state.courses[0].materials[0].id });
+  await command('lock');
+  command = connect();
+  const restored = await command('unlock', { id: first.id, passphrase: 'Temporary study phrase' });
+  assert.deepEqual(restored.state.threads, []);
+  assert.deepEqual(restored.state.courses[0].materials, []);
+  assert.equal(await fs.readFile(file, 'utf8'), 'Advection moves a tracer with the flow.');
+});
