@@ -79,10 +79,14 @@ function start(){
  // Raised paper tab and subtle highlight on the top edge.
  tube([[-.53,1.08,.22],[0,1.09,.24],[.52,1.08,.22]],light,.017);
  const floor=new THREE.Group();floor.position.y=-1.8;scene.add(floor);
- const mat=new THREE.MeshBasicMaterial({color:0xff8a36,transparent:true,opacity:.32});
- for(const radius of [1.05,1.28]){const ring=new THREE.Mesh(new THREE.TorusGeometry(radius,.012,8,96),mat);ring.rotation.x=Math.PI/2;floor.add(ring)}
- const glow=new THREE.Mesh(new THREE.CircleGeometry(.85,64),new THREE.MeshBasicMaterial({color:0x8c3d16,transparent:true,opacity:.11}));glow.rotation.x=-Math.PI/2;floor.add(glow);
- let pointer=0,pointerY=0;container.addEventListener('pointermove',e=>{const b=container.getBoundingClientRect();pointer=(e.clientX-b.left)/b.width-.5;pointerY=(e.clientY-b.top)/b.height-.5});container.addEventListener('pointerleave',()=>{pointer=0;pointerY=0});
+ const mat=new THREE.MeshBasicMaterial({color:0xff7a1f,transparent:true,opacity:.26});
+ for(const radius of [1.05,1.28]){const ring=new THREE.Mesh(new THREE.TorusGeometry(radius,.01,8,96),mat);ring.rotation.x=Math.PI/2;floor.add(ring)}
+ const glow=new THREE.Mesh(new THREE.CircleGeometry(.85,64),new THREE.MeshBasicMaterial({color:0x6e3112,transparent:true,opacity:.09}));glow.rotation.x=-Math.PI/2;floor.add(glow);
+ let pointer=0,pointerY=0;
+ const trackTarget=container.closest('[data-pip-track]')||container;
+ const onTrackMove=e=>{const b=trackTarget.getBoundingClientRect();if(!b.width||!b.height)return;const nx=(e.clientX-b.left)/b.width-.5;const ny=(e.clientY-b.top)/b.height-.5;pointer=Math.max(-.65,Math.min(.65,nx));pointerY=Math.max(-.55,Math.min(.55,ny))};
+ const onTrackLeave=()=>{pointer=0;pointerY=0};
+ trackTarget.addEventListener('pointermove',onTrackMove,{passive:true});trackTarget.addEventListener('pointerleave',onTrackLeave);
  function resize(){const w=container.clientWidth,h=container.clientHeight;if(w&&h){renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();renderer.render(scene,cam)}}
  new ResizeObserver(resize).observe(container);resize();
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -91,11 +95,14 @@ function start(){
   const thinking=mode==='thinking',reading=mode==='reading',happy=mode==='happy',concerned=mode==='concerned',listening=mode==='listening';
   // Pose transitions use interpolation; the bookmark emotes through mouth, brows, hands and gaze.
   const lerp=(object,key,target)=>object[key]+=(target-object[key])*(motion?.12:1);
+  const overrideX=container.dataset.pipLookX,overrideY=container.dataset.pipLookY;
+  const gazeX=overrideX!==undefined?Number(overrideX):pointer;
+  const gazeY=overrideY!==undefined?Number(overrideY):pointerY;
   const bounce=happy?Math.abs(Math.sin(seconds*5))*.22:Math.sin(seconds)*(thinking?.13:.08);
   lerp(group.position,'y',motion?bounce:0);
-  lerp(group.rotation,'y',motion?-.22+Math.sin(seconds*1.2)*.13+pointer*.45:-.18);
-  lerp(group.rotation,'x',reading?.14:listening?-.1:motion?pointerY*.12:0);
-  lerp(group.rotation,'z',concerned?-.14:thinking?.1:motion?Math.sin(seconds*1.7)*.045:0);
+  lerp(group.rotation,'y',motion?-.12+Math.sin(seconds*1.1)*.09+gazeX*.52:-.14);
+  lerp(group.rotation,'x',reading?.12:listening?-.08:motion?gazeY*.16:0);
+  lerp(group.rotation,'z',concerned?-.14:thinking?.1:motion?Math.sin(seconds*1.6)*.04:0);
   const wave=motion&&mode==='idle'&&seconds%10<2;
   lerp(arms[0].rotation,'z',happy?-1.9:reading?-.52:concerned?-.15:wave?-1.72+Math.sin(seconds*9)*.35:0);
   lerp(arms[1].rotation,'z',happy?1.9:thinking?1.18+Math.sin(seconds*2)*.1:reading?.72:listening?.45:0);
@@ -103,7 +110,7 @@ function start(){
   book.visible=reading;smile.visible=!concerned&&!thinking;worried.visible=concerned;surprised.visible=thinking;
   const blink=motion&&t%4800>4650?Math.max(.08,Math.abs((t%4800-4725)/75)):1;
   eyes.forEach(e=>lerp(e.scale,'y',blink*(happy?.83:concerned?.90:1)));
-  pupils.forEach(p=>{lerp(p.position,'x',thinking?.075:reading?.035:pointer*.07);lerp(p.position,'y',reading?-.09:thinking?.055:-pointerY*.06)});
+  pupils.forEach(p=>{lerp(p.position,'x',thinking?.075:reading?.035:gazeX*.085);lerp(p.position,'y',reading?-.09:thinking?.055:-gazeY*.07)});
   brows.forEach((b,i)=>{lerp(b.position,'y',listening?.89:concerned?.85:.83);lerp(b.rotation,'z',concerned?(i===0?-.27:.27):thinking?(i===0?.13:-.1):0)});
   floor.rotation.y=motion?t/6000:0;
   legs.forEach((leg,i)=>lerp(leg.rotation,'z',happy?(i?-.24:.24):motion?Math.sin(seconds*2+i*Math.PI)*.075:0));
@@ -126,5 +133,6 @@ function start(){
  new MutationObserver(playback).observe(document.body,{attributes:true,attributeFilter:['data-pip','data-pip-motion']});
  reduced.addEventListener('change',playback);
  document.addEventListener('visibilitychange',playback);
+ render(0);
 }
 try{start()}catch(e){canvas.hidden=true;fallback.hidden=false;console.warn('3D preview unavailable; using static Pip.')}
