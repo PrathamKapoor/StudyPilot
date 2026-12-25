@@ -26,6 +26,9 @@ test('module coverage, supported quotations and arithmetic are checked', () => {
   assert.deepEqual(coverage(outline, [result]).missing, []);
   assert.equal(result.lessons[0].example.calculation.result, 6);
   assert.throws(() => cleanModule({ moduleId: 'm1', lessons: [{ ...lesson, citations: [{ sourceId: 's1', quote: 'The book does not say this.' }] }] }, outline, 'm1', [source]));
+  const selected = cleanModule({ moduleId: 'm1', lessons: [{ ...lesson, citations: [{ sourceId: 's1', quoteId: 'q1' }] }] }, outline, 'm1', [source]);
+  assert.deepEqual(selected.lessons[0].citations, [{ sourceId: 's1', quote: excerpt }]);
+  assert.throws(() => cleanModule({ moduleId: 'm1', lessons: [{ ...lesson, citations: [{ sourceId: 's1', quoteId: 'q999' }] }] }, outline, 'm1', [source]), /citation/);
   for (const field of ['example', 'assessment']) {
     const incorrect = { ...lesson, [field]: { ...lesson[field], calculation: { ...lesson[field].calculation, result: 7 } } };
     assert.throws(() => cleanModule({ moduleId: 'm1', lessons: [incorrect] }, outline, 'm1', [source]), /calculation/i);

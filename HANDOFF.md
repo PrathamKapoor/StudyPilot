@@ -8,7 +8,7 @@ Native Windows verification completed all three hosted AVL questions and restore
 
 Use [the development and deployment verification notes](docs/GATEWAY-VERIFICATION.md), [the v1 API](docs/INFERENCE-API-v1.md), and [the Semester Workspace feature matrix](docs/SEMESTER-WORKSPACE.md). The remaining release gates include a reliable approved hosted production model, ordinary-student usability, signed Windows distribution and the remaining advanced import, planning and academic memory features in the matrix.
 
-## Current backend handoff
+## Previous backend milestone
 
 The desktop branch now provides a separate authenticated inference gateway and local module-approval actions. The existing offline profile, encrypted storage, assessments and student renderer routes still work. Use the [v1 API and Electron contract](docs/INFERENCE-API-v1.md) for frontend integration and the [gateway verification report](docs/GATEWAY-VERIFICATION.md) for commands, live evidence and release gates.
 

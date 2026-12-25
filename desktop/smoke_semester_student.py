@@ -103,7 +103,12 @@ def run():
             page.get_by_role("button", name="Pause focus").click()
             expect(page.locator("#focus-clock")).to_contain_text("Paused")
             screenshot(page, "focus-session")
-            page.get_by_role("button", name="End and save session").click()
+            if os.environ.get("PILOT_FOCUS_FULL") == "1":
+                page.get_by_role("button", name="Resume focus").click()
+                expect(page.get_by_role("heading", name="Focus session complete")).to_be_visible(timeout=80000)
+                page.locator("#close-dialog").click()
+            else:
+                page.get_by_role("button", name="End and save session").click()
             expect(page.get_by_role("heading", name="Practice rotations")).to_be_visible()
         finally:
             stop(process)

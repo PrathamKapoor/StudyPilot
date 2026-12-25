@@ -71,8 +71,8 @@ function ConversationShelf({ threads, active, onOpen }: { threads: Thread[]; act
   </>;
 }
 
-function ChatStart({ name, academic, lesson, due, onContinue, onPlan, onRevision, onFocus, onSemester, onOnce }: {
-  name: string; academic: string; lesson?: string; due: number; onContinue: () => void; onPlan: () => void;
+function ChatStart({ name, academic, lesson, due, today, exams, onContinue, onPlan, onRevision, onFocus, onSemester, onOnce }: {
+  name: string; academic: string; lesson?: string; due: number; today: string[]; exams: string[]; onContinue: () => void; onPlan: () => void;
   onRevision: () => void; onFocus: () => void; onSemester: () => void; onOnce: () => void;
 }) {
   return <section className="chat-start" aria-labelledby="home-heading">
@@ -97,6 +97,12 @@ function ChatStart({ name, academic, lesson, due, onContinue, onPlan, onRevision
         <button type="button" onClick={onSemester}>My semester</button>
       </SpotlightCard>
     </div>
+    {today.length > 0 && <section aria-label="Today's study plan">
+      <h2>Today’s study plan</h2><ul>{today.map(item => <li key={item}>{item}</li>)}</ul>
+    </section>}
+    {exams.length > 0 && <section aria-label="Upcoming examinations">
+      <h2>Upcoming examinations</h2><ul>{exams.map(item => <li key={item}>{item}</li>)}</ul>
+    </section>}
   </section>;
 }
 

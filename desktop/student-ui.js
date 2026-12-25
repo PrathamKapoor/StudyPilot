@@ -995,9 +995,20 @@ function renderChat() {
     transcript.append(anchor);
     const learner = data.academic?.learner || {};
     const due = data.courses.flatMap(course => Object.values(course.progress)).filter(record => record.reviewAt && record.reviewAt <= Date.now()).length;
+    const dayNumber = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+    const now = new Date(), today = data.courses.flatMap(course => {
+      if (!course.timetable) return [];
+      const day = course.timetable.days[dayNumber(now) - dayNumber(new Date(course.timetable.accepted))];
+      return (day?.items || []).filter(item => item.revision || !course.progress[item.lessonId]?.complete)
+        .map(item => item.title + ' · ' + item.minutes + ' min');
+    });
+    const todayKey = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, '0')).join('-');
+    const exams = (data.academic?.semesters || []).filter(row => !row.archived).flatMap(row => row.deadlines)
+      .filter(row => row.kind === 'Exam' && row.date >= todayKey).sort((a, b) => a.date.localeCompare(b.date))
+      .slice(0, 3).map(row => row.title + ' · ' + row.date);
     visuals.start(anchor, {
       name: learner.preferredName || profile.name, academic: [learner.programme, learner.semester, learner.college || learner.university].filter(Boolean).join(' · '),
-      lesson: activeLesson()?.title, due, onContinue: () => openView('workspace'),
+      lesson: activeLesson()?.title, due, today: [...new Set(today)].slice(0, 3), exams: [...new Set(exams)], onContinue: () => openView('workspace'),
       onPlan: () => openView('planner'),
       onOnce: () => sessionEditor('one-time'), onRevision: () => sessionEditor('revision'),
       onFocus: focusDialog, onSemester: () => openView('semester'),

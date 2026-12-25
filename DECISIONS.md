@@ -6,6 +6,7 @@
 - The renderer previously called the legacy local reply and draft actions. It now reviews public requests and uses gateway streaming, cancellation, terminal completion and local citations. Recent conversation context is bounded and explicitly reviewed. Hosted identity is linked by verified subject. Existing encrypted profiles remain the entry point.
 - Approval now requires sufficient authored content for a new manual lesson. Hosted outlines stay in review until each module passes validation and receives explicit approval. The AVL outline has a curated prerequisite sequence and still uses hosted generation for module material.
 - A live follow-up hit the earlier 500-token response ceiling. The gateway retains truthful incomplete status and now gives the model a bounded 1,450-token budget with a concise-answer target.
+- A later AVL module copied a quotation inaccurately and failed validation. The model now selects the identifier of an actual passage. The gateway resolves and validates the verbatim quotation before returning the existing public citation shape.
 - Related files. `desktop/student-ui.js`, `desktop/student.cjs`, `desktop/gateway-client.cjs`, `desktop/hosted-session.cjs`, `webchat/server/gateway/`, and `desktop/smoke_gateway_student.py`.
 
 ### D-005: Store semester and learner records in the existing encrypted profile

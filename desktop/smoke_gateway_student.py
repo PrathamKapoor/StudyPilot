@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -54,6 +55,39 @@ def verify_course(page):
     print("Native live AVL curriculum, approved first module, citations, checkpoint and keyboard navigation verified", flush=True)
 
 
+def verify_remaining_modules(page):
+    targets = [
+        ("LL and right rotation", "RR and left rotation"),
+        ("LR rotation", "RL rotation"),
+        ("Insertion and height updates", "Deletion and cascading repairs"),
+        ("Logarithmic height and operation cost", "Mixed AVL exercises"),
+    ]
+    for index, (first, last) in enumerate(targets):
+        if index == 1:
+            # Identity, intent, research, outline and two modules fill the live per-minute quota.
+            time.sleep(61)
+        mark = page.get_by_role("button", name="Mark complete")
+        if mark.count():
+            mark.click()
+        page.get_by_role("button", name="Generate next module").click()
+        approve(page)
+        ready = page.get_by_role("button", name="Approve module and open lesson")
+        try:
+            expect(ready).to_be_visible(timeout=65000)
+        except AssertionError:
+            print("Additional AVL module status:", page.locator("#notice").text_content(), flush=True)
+            raise
+        ready.click()
+        expect(page.locator("#lesson-title")).to_have_text(first)
+        expect(page.locator("#article")).to_contain_text("Verified sources")
+        page.get_by_role("button", name="Mark complete").click()
+        page.get_by_role("button", name="Next →").click()
+        expect(page.locator("#lesson-title")).to_have_text(last)
+        print(f"Native live AVL module {index + 2} approved with two lessons", flush=True)
+    expect(page.get_by_role("button", name="Return to course overview")).to_be_visible()
+    screenshot(page, "hosted-avl-complete-course")
+
+
 def test_hosted():
     executable = Path(os.environ.get("ELECTRON", ROOT / "node_modules/electron/dist/electron.exe"))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch, sync_playwright() as pw:
@@ -76,6 +110,8 @@ def test_hosted():
             print("Native Neon email identity verified", flush=True)
             if os.environ.get("PILOT_LIVE_COURSE") == "1":
                 verify_course(page)
+                if os.environ.get("PILOT_LIVE_FULL_COURSE") == "1":
+                    verify_remaining_modules(page)
                 return
             cases = [
                 ("What are AVL trees?", ("balance", "height")),

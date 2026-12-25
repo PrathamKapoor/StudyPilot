@@ -77,3 +77,9 @@ cross-device memory system, verified model citations, long-lived hosting,
 multilingual teaching and independently evaluated adaptive learning remain
 future work. The current course-file tool is read/search only. The free Fly
 demo is temporary and its availability and billing depend on the account.
+
+## Desktop academic architecture
+
+The student renderer sends scoped actions through `student-preload.cjs`. The main process owns native file picking, the v1 hosted session and writes to the encrypted profile. The profile's optional versioned academic record stores semester facts separately from hosted identity. Academic retrieval evaluates approved local records, extracted textbook text and learner memories on the device. Main-process workspace checks prevent traversal and preserve the selected file identity. Imported text has no ability to grant permissions or execute instructions.
+
+The public gateway accepts a bounded request that the learner has reviewed. Recent public chat turns are eligible only when the review shows them. Local files, notes, calendars, private study history and the resource index remain outside that contract. Hosted educational drafts are attached to a local subject through a profile-only identifier. Module approval stores the exact verified evidence and checkpoint locally.

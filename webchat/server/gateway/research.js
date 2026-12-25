@@ -98,7 +98,10 @@ function relevant(rows, query) {
 }
 
 export async function research(topic, supplied, { signal, fetcher = fetchPublic } = {}) {
-  const selected = supplied?.length ? supplied.map(value => ({ url: educationalUrl(value).href }))
+  const selected = supplied?.length ? supplied.map(value => {
+    const url = educationalUrl(value).href;
+    return catalog.find(item => item.url === url) || { url };
+  })
     : catalog.filter(item => item.terms.test(topic)).slice(0, 3);
   const unique = [...new Map(selected.map(item => [item.url, item])).values()].slice(0, 3);
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
