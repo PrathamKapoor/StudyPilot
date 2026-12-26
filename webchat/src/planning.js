@@ -12,33 +12,75 @@ export function matchLibrary(title){
  return hits[0];
 }
 const checks=[
- {topic:'dna repair',pattern:/mismatch repair corrects mispaired bases[^.]*\./i,
+ {topic:'dna repair',
   objective:'Distinguish a copying error from a bulky lesion.',
   body:'A mismatched pair can remain after DNA has been copied. Mismatch repair targets that pairing error.',
   example:'A polymerase leaves G opposite T after copying. This is a mismatch, even if neither base has a bulky chemical group.',
   question:'Which pathway corrects mispaired bases left after replication?',
   choices:['Mismatch repair','Nucleotide excision repair','Homologous recombination','Non-homologous end joining'],correct:0,
   explanation:'The clue is a mispaired base after copying. Excision of a bulky lesion addresses a different kind of damage.'},
- {topic:'gene regulation',pattern:/a repressor bound to an operator can reduce transcription\./i,
+ {topic:'gene regulation',
   objective:'Predict how an operator affects transcription.',
   body:'An operator is a regulatory DNA site. When a repressor binds there, less RNA may be transcribed.',
   example:'Compare two identical genes. Only one has a repressor on its operator. That copy may produce fewer transcripts.',
   question:'What can happen when a repressor binds an operator?',
   choices:['DNA replication must stop','Transcription decreases','Translation always speeds up','The operator is excised'],correct:1,
-  explanation:'Binding regulates RNA production. It does not require cutting out DNA or stopping genome replication.'}
+  explanation:'Binding regulates RNA production. It does not require cutting out DNA or stopping genome replication.'},
+ {topic:'database indexing',objective:'Explain what a database index can improve.',body:'A database index can speed up data retrieval.',example:'An index can help find matching records.',question:'What can a database index speed up?',choices:['Faster data retrieval','Network encryption','Screen rendering','Power generation'],correct:0,explanation:'The source relates an index to faster retrieval.'},
+ {topic:'thermodynamics',objective:'Identify the direction of heat flow.',body:'Heat flows from a hotter body to a colder body.',example:'A warmer object transfers heat to a cooler object.',question:'In which direction does heat flow?',choices:['From hotter to colder','From colder to hotter','Only between identical temperatures','From smaller to larger'],correct:0,explanation:'The source describes heat flowing from hotter to colder.'},
+ {topic:'software engineering',objective:'Identify the scope of unit tests.',body:'Unit tests check individual components of software.',example:'A unit test can check one component.',question:'What do unit tests check?',choices:['Individual components','Only entire organizations','Physical hardware only','Database passwords'],correct:0,explanation:'The source identifies individual software components as the scope.'}
 ];
+// These local checks deliberately require a complete, directional relationship.
+// Unrecognized wording abstains; a conflicting or negated statement blocks a check.
+function evidence(topic,sentence){
+ const s=sentence.toLowerCase();
+ const negative=/\b(?:false|falsehood|incorrect|untrue|myth|wrong|disproved|disputed|might|hypothetically|if|not|never|no|neither|nor|cannot|can't|doesn't|does not|do not|fails? to|unable to|without)\b/.test(s);
+ let relevant=false,positive=false,opposite=false;
+ if(topic==='dna repair'){
+  relevant=/\bmismatch repair\b/.test(s)&&/\b(?:mispaired|mismatched)\s+(?:dna\s+)?(?:bases|base pairs?)\b/.test(s);
+  const bases='(?:mispaired|mismatched)\\s+(?:dna\\s+)?(?:bases|base pairs?)';
+  positive=(new RegExp('mismatch repair\\s+(?:can\\s+)?(?:corrects?|fixes?|repairs?)\\s+'+bases).test(s)||new RegExp(bases+'\\s+(?:are|is|were)\\s+(?:corrected|fixed|repaired)\\s+by\\s+(?:the\\s+)?mismatch repair').test(s))&&/\b(?:copying|replication|copied)\b/.test(s);
+  opposite=/\b(?:causes?|creates?|introduces?)\b/.test(s);
+ }else if(topic==='gene regulation'){
+  relevant=/\brepressor\b/.test(s)&&/\boperator\b/.test(s)&&/\btranscription\b/.test(s);
+  positive=/\brepressor\b[^.;]*\b(?:bound to|binds?(?: to)?)\s+(?:an? |the )?operator\b[^.;]*\b(?:can |may )?(?:reduce|reduces|decrease|decreases|suppress|suppresses)\s+transcription\b/.test(s)||/\btranscription\s+(?:can |may )?be\s+(?:reduced|decreased|suppressed)\s+by\s+(?:an? |the )?repressor\s+bound to\s+(?:an? |the )?operator\b/.test(s);
+  opposite=/\b(?:increase|increases|increased|activate|activates|activated|enhance|enhances)\b/.test(s);
+ }else if(topic==='database indexing'){
+  relevant=/\bindex(?:es)?\b/.test(s)&&/\b(?:retrieval|queries|query)\b/.test(s);
+  positive=/\b(?:database )?index\s+(?:can\s+)?(?:speeds? up|accelerates?|improves?)\s+(?:data |query )?(?:retrieval|queries|query)\b/.test(s);
+  opposite=/\b(?:slows?|hinders?)\b/.test(s);
+ }else if(topic==='thermodynamics'){
+  relevant=/\bheat\b/.test(s)&&/\bhotter\b/.test(s)&&/\bcolder\b/.test(s);
+  positive=/\bheat\s+flows?\s+from\s+(?:a |the )?hotter\s+(?:body|object)\s+to\s+(?:a |the )?colder\s+(?:body|object)\b/.test(s);
+  opposite=/\bfrom\s+(?:a |the )?colder\b[^.;]*\bto\s+(?:a |the )?hotter\b/.test(s);
+ }else if(topic==='software engineering'){
+  relevant=/\bunit tests?\b/.test(s)&&/\b(?:components?|software)\b/.test(s);
+  positive=/\bunit tests?\s+(?:check|checks|test|tests|verify|verifies)\s+individual\s+(?:components?|units?)\s+of\s+software\b/.test(s);
+  opposite=/\b(?:only|entire|whole)\b/.test(s);
+ }
+ return relevant&&(negative||opposite||sentence.endsWith('?'))?-1:positive?1:0;
+}
 function grounded(topic,sources){
  const check=checks.find(c=>c.topic===normalize(topic));
  if(!check)return;
+ const hits=[];
  for(const source of sources){
-  const match=source.text.match(check.pattern);
-  if(!match)continue;
-  const before=source.text.slice(0,match.index);
-  const page=[...before.matchAll(/\[Page (\d+)\]/g)].at(-1)?.[1];
-  const citation=source.label+(page?' · page '+page:' · line '+before.split('\n').length)+' · '+match[0];
-  return {title:topic,minutes:25,objective:check.objective,body:check.body+'\n'+citation,example:check.example,citation,
-   quiz:{question:check.question,choices:[...check.choices],correct:check.correct,explanation:check.explanation}};
+  for(const match of source.text.matchAll(/[^.!?\n]+[.!?]/g)){
+   const sentence=match[0].trim().replace(/^\[Page \d+\]\s*/i,'');
+   const result=evidence(check.topic,sentence);
+   if(result<0)return;
+   if(!result)continue;
+   const before=source.text.slice(0,match.index);
+   if(/(?:myth|incorrect|false|untrue|disputed|not true)\s*[:.]*\s*$/i.test(before)||
+      /^\s*(?:this|that|the previous statement)\s+(?:claim\s+)?is\s+(?:false|incorrect|wrong)/i.test(source.text.slice(match.index+match[0].length)))return;
+   const page=[...before.matchAll(/\[Page (\d+)\]/gi)].at(-1)?.[1];
+   hits.push(source.label+(page?' · page '+page:' · line '+before.split('\n').length)+' · '+sentence);
+  }
  }
+ if(!hits.length)return;
+ const citation=hits.sort()[0];
+ return {title:topic,minutes:25,objective:check.objective,body:check.body+'\n'+citation,example:check.example,citation,
+  quiz:{question:check.question,choices:[...check.choices],correct:check.correct,explanation:check.explanation}};
 }
 export function makeCourseDraft(answers) {
  const title=answers.topic.trim(),sources=answers.sources||[];

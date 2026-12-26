@@ -1,4 +1,3 @@
-const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 export const localDate=(now=new Date())=>new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
 export function validDay(day){
  const date=new Date(day+'T12:00:00');
@@ -15,22 +14,7 @@ function interval(start,end){
  if(a>=b)throw Error('End must follow start on the same day.');
  return {start:a,end:b};
 }
-export function meetings(sources){
- const unique=new Map();
- for(const {text} of sources){
-  const [head,...lines]=text.trim().split(/\r?\n/);
-  const keys=head.toLowerCase().split(',').map(k=>k.trim());
-  if(!['subject','day','start','end'].every(k=>keys.includes(k)))continue;
-  for(const line of lines.filter(Boolean)){
-   const fields=line.split(',').map(f=>f.trim()),get=k=>fields[keys.indexOf(k)];
-   const day=days.findIndex(x=>x.toLowerCase()===get('day')?.toLowerCase());
-   if(day<0||!get('subject'))throw Error('Check timetable row: '+line);
-   const row={subject:get('code')||get('subject'),day,...interval(get('start'),get('end'))};
-   unique.set(JSON.stringify(row),row);
-  }
- }
- return [...unique.values()];
-}
+export {importedMeetings as meetings} from './timetable.js';
 export function availability(text){
  return text.trim().split(/\n/).filter(Boolean).map(line=>{
   const [date,start,end,...rest]=line.trim().split(/[\s]+/);
@@ -39,27 +23,68 @@ export function availability(text){
   return {date,...interval(start,end)};
  });
 }
-export function allocate({windows,busy,cap,tasks},now=new Date()){
+function dueAt(deadline,today,firstMinute){
+ if(!deadline)return null;
+ const [date,time,...extra]=deadline.split('T');
+ validDay(date);
+ if(extra.length)throw Error('Enter a valid local deadline.');
+ const end=time===undefined?1440:minute(time);
+ if(date<today||(date===today&&end<firstMinute))throw Error('Target is in the past.');
+ // Use a wall-clock minute index so end of day and next midnight compare equally.
+ return {date,end,order:Date.parse(date+'T00:00:00Z')/60000+end};
+}
+function beforeDeadline(date,end,due){
+ return !due||date<due.date||(date===due.date&&end<=due.end);
+}
+
+export function allocate({windows,busy,cap,tasks,pinned=[]},now=new Date()){
  if(!Number.isInteger(cap)||cap<1||cap>1440)throw Error('Invalid daily limit.');
- if(windows.length>366||busy.length>2000||tasks.length>500)throw Error('Split large calendars before planning.');
+ if(windows.length>366||busy.length>2000||tasks.length>500||pinned.length>2000)throw Error('Split large calendars before planning.');
  const today=localDate(now),slots=new Map();
+ const firstMinute=now.getHours()*60+now.getMinutes()+Number(!!(now.getSeconds()||now.getMilliseconds()));
+ const work=tasks.map(task=>{
+  if(!Number.isInteger(task.minutes)||task.minutes<=0)throw Error('Enter positive whole minutes.');
+  return {task,due:dueAt(task.deadline,today,firstMinute)};
+ });
+ const dueById=new Map(work.map(({task,due})=>[task.id,due]));
  for(const {date,start,end} of windows){
   const day=validDay(date).getDay();
   if(date<today)continue;
+  if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>1440||start>=end)throw Error('Invalid study window.');
   if(!slots.has(date))slots.set(date,new Set());
-  for(let m=start;m<end;m++){
-   if(date===today&&m<now.getHours()*60+now.getMinutes()+Number(!!(now.getSeconds()||now.getMilliseconds())))continue;
-   if(!busy.some(b=>(b.date?b.date===date:b.day===day)&&b.start<=m&&m<b.end))slots.get(date).add(m);
+  const conflicts=busy.filter(b=>b.date?b.date===date:b.day===day);
+  for(let m=date===today?Math.max(start,firstMinute):start;m<end;m++){
+   if(!conflicts.some(b=>b.start<=m&&m<b.end))slots.get(date).add(m);
   }
  }
- const free=[...slots.keys()].sort().flatMap(date=>[...slots.get(date)].sort((a,b)=>a-b).slice(0,cap).map(m=>({date,m})));
+ const pinnedPerDay=new Map(),pinnedPerTask=new Map(),fixed=[];
+ for(const {id,label,date,start,end} of pinned){
+  const available=slots.get(date);
+  if(!available||!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>1440||start>=end){
+   throw Error('Pin work inside an available study window.');
+  }
+  if(!beforeDeadline(date,end,dueById.get(id)))throw Error('Pinned work follows its deadline.');
+  const duration=end-start,used=(pinnedPerDay.get(date)||0)+duration;
+  if(used>cap)throw Error('Pinned work exceeds the daily limit.');
+  for(let m=start;m<end;m++){
+   if(!available.delete(m))throw Error('Pinned work overlaps unavailable time.');
+  }
+  pinnedPerDay.set(date,used);
+  pinnedPerTask.set(id,(pinnedPerTask.get(id)||0)+duration);
+  fixed.push({id,label,date,start,end});
+ }
+ // Earlier free minutes can serve every deadline a later minute could serve.
+ const free=[...slots.keys()].sort().flatMap(date=>[...slots.get(date)].sort((a,b)=>a-b)
+  .slice(0,cap-(pinnedPerDay.get(date)||0)).map(m=>({date,m})));
  const blocks=[],missing=[];
  let cursor=0;
- for(const task of [...tasks].sort((a,b)=>Number(!!b.review)-Number(!!a.review)||(a.deadline||'9999').localeCompare(b.deadline||'9999'))){
-  if(task.deadline&&localDate(validDay(task.deadline))<today)throw Error('Target is in the past.');
-  if(!Number.isInteger(task.minutes)||task.minutes<=0)throw Error('Enter positive whole minutes.');
-  let left=task.minutes;
-  while(left&&cursor<free.length&&(!task.deadline||free[cursor].date<=task.deadline)){
+ work.sort((a,b)=>(a.due?.order??Infinity)-(b.due?.order??Infinity)
+  ||Number(!!b.task.review)-Number(!!a.task.review));
+ for(const {task,due} of work){
+  const credit=pinnedPerTask.get(task.id)||0;
+  let left=Math.max(0,task.minutes-credit);
+  if(credit)pinnedPerTask.set(task.id,Math.max(0,credit-task.minutes));
+  while(left&&cursor<free.length&&beforeDeadline(free[cursor].date,free[cursor].m+1,due)){
    const {date,m}=free[cursor++],last=blocks.at(-1);
    if(last?.id===task.id&&last.date===date&&last.end===m)last.end++;
    else blocks.push({id:task.id,label:task.label,date,start:m,end:m+1});
@@ -67,11 +92,15 @@ export function allocate({windows,busy,cap,tasks},now=new Date()){
   }
   if(left)missing.push({id:task.id,label:task.label,minutes:left});
  }
+ blocks.push(...fixed);
+ blocks.sort((a,b)=>a.date.localeCompare(b.date)||a.start-b.start);
  return {blocks,missing,remaining:free.length-cursor};
 }
 export function propose(plan,attempt,now=new Date()){
  if(attempt.correct||plan.tasks.some(t=>t.id===attempt.id))return null;
- const tasks=[{id:attempt.id,label:'Review '+attempt.topic,review:true,minutes:15,deadline:attempt.deadline},...plan.tasks];
+ const minutes=plan.reviewPolicy?.minutes??15;
+ if(!Number.isInteger(minutes)||minutes<1||minutes>60)throw Error('Review duration must be 1 to 60 whole minutes.');
+ const tasks=[{id:attempt.id,label:'Review '+attempt.topic,review:true,minutes,deadline:attempt.deadline},...plan.tasks];
  return {...plan,tasks,result:allocate({...plan,tasks},now)};
 }
 export function describe(result){

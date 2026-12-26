@@ -41,6 +41,7 @@
       "webchat/src/planning.js",
       "webchat/src/curriculum.js",
       "webchat/src/semester.js",
+      "webchat/src/timetable.js",
       "webchat/server/desktop-release.cjs",
       "hosted/allocate.cjs",
       "*.py",

@@ -1,48 +1,73 @@
+import {timetable} from './timetable.js';
+export const FACT_VERSION=2;
 const code=/\b[A-Z]{2,8}-?\d{2,4}\b/i;
 const date=/\b(?:[0-3]?\d\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+[0-3]?\d(?:,?\s+\d{4})?|\d{4}-\d\d-\d\d)\b/gi;
 const kinds={timetable:/\b(?:timetable|schedule|class|lecture)\b/i,deadline:/\b(?:due|deadlines?|submissions?|submit|report|last date)\b/i,exam:/\b(?:exams?|examinations?|paper|midterm|pariksha|test)\b/i,lab:/\b(?:labs?|laboratory|practical)\b/i,attendance:/\b(?:attendance|attn|hazri|presence)\b/i,room:/\b(?:room|venue|rm|classroom)\b/i};
 const subjectOf=text=>text.match(code)?.[0].toUpperCase().replace(/[- ]/g,'');
+const separator=/(?:\r?\n|[;.!?]+(?:\s+|$)|\s+(?:and|then|while|but|aur|whereas)\s+|,\s+(?=(?:the\s+)?(?:[a-z]{2,8}-?\d{2,4}|exam|lab|practical|deadline|room)\b))/gi;
+function* clauses(input){
+ let start=0,line=1;
+ for(const part of [...input.matchAll(separator),{index:input.length,0:''}]){
+  const raw=input.slice(start,part.index);
+  const text=raw.trim(),offset=start+raw.length-raw.trimStart().length;
+  if(text)yield {text,start:offset,end:offset+text.length,line};
+  start=part.index+part[0].length;
+  line+=part[0].split('\n').length-1;
+ }
+}
 export function records(sources){
  const rows=[];
  for(const [i,source] of sources.entries()){
-  let subject='',page='',notice='',issued='';
-  const header=source.text.split('\n',1)[0].split(',').map(x=>x.trim().toLowerCase());
-  const table=['day','start','end'].every(k=>header.includes(k))&&header.includes('subject');
-  for(const [line,raw] of source.text.split(/\r?\n/).entries()){
-   const text=raw.trim();
-   if(table&&text){
-    if(!line)continue;
-    const cells=text.split(',').map(x=>x.trim());
-    const get=key=>cells[header.indexOf(key)];
-    const row={subject:subjectOf(get('code')||'')||get('subject'),name:get('subject'),
-     text:header.join(', ')+'\n'+text,sourceId:source.id||String(i),location:source.label+' · row '+(line+1),
-     provenance:'attachment',confidence:'quoted',confirmed:false,uncertain:false};
-    const period=get('day')+' '+get('start')+'–'+get('end');
-    rows.push({...row,type:'timetable',value:period});
-    if(get('room'))rows.push({...row,type:'room',value:get('room')});
-    continue;
+  const input=source.text,table=timetable(input);
+  const meta={version:FACT_VERSION,sourceId:source.id||String(i),provenance:source.inline?'message':'attachment',confirmed:false};
+  const label=source.label||'Source '+(i+1);
+  if(table){
+   for(const {row,name,subject,room,period} of table.entries){
+    const common={...meta,subject:subjectOf(subject)||subject,name,start:row.start,end:row.end,raw:row.raw,
+     text:table.headers.join(', ')+'\n'+row.raw,location:label+' · row '+row.line,confidence:'quoted',uncertain:false};
+    rows.push({...common,type:'timetable',value:period});
+    if(room)rows.push({...common,type:'room',value:room});
    }
-   if(/^\[Page \d+\]$/.test(text)){page=text;continue}
+   continue;
+  }
+  let subject='',page='',notice='',issued='',supersedes='',pending=null;
+  for(const span of clauses(input)){
+   const {text,line}=span;
+   if(/^\[Page \d+\]$/.test(text)){page=text;pending=null;continue}
+   const own=subjectOf(text);
+   if(own&&own!==subject)pending=null;
+   subject=own||subject;
+   const dates=[...text.matchAll(date)];
    if(/\b(issued|published|dated)\b/i.test(text)){
     notice=text.match(/\b[A-Z]\d+\b/)?.[0]||'';
-    issued=text.match(date)?.[0]||'';
-    if(!subjectOf(text))continue;
+    issued=dates.shift()?.[0]||'';
+    supersedes='';pending=null;
+    if(!own)continue;
    }
-   subject=subjectOf(text)||subject;
-   if(source.inline&&/[?？]/.test(text)&&!text.match(date)&&!/%|percent/.test(text))continue;
-   const correction=/\b(?:correct(?:ed|ion)|moved|rescheduled|revised|instead)\b/i.test(text);
-   const uncertain=/\b(?:rumou?r|might|unverified|maybe|possibly|tentative|could|unconfirmed)\b/i.test(text);
-   const dates=text.match(date)||[];
-   for(const [type,pattern] of Object.entries(kinds)){
-    if(!pattern.test(text)||type==='lab'&&kinds.deadline.test(text))continue;
-    let value=type==='room'?text.match(/\b(?:room|venue|rm|classroom)\.?\s*[:=-]?\s*([A-Z]*\d+[A-Z-]*)/i)?.[1]:
-      type==='attendance'?text.match(/\b\d{1,3}(?:\.\d+)?\s*(?:%|per\s*cent)/i)?.[0]:dates.at(-1);
+   const ref=text.match(/correction to (\w+)/i)?.[1];
+   if(ref)supersedes=ref;
+   const correction=!!ref||/\b(corrected|moved|rescheduled|revised|instead)\b/i.test(text);
+   const uncertain=/\b(rumou?r|might|unverified|maybe|possibly|tentative|could|unconfirmed|not|cancelled)\b/i.test(text);
+   const types=Object.keys(kinds).filter(type=>kinds[type].test(text)&&!(type==='lab'&&kinds.deadline.test(text)));
+   let evidence=span;
+   if(!types.length&&dates.length&&pending&&line===pending.line+1){
+    types.push(pending.type);
+    evidence={...span,start:pending.start,text:input.slice(pending.start,span.end)};
+   }
+   pending=null;
+   const events=types.filter(k=>['lab','exam','deadline'].includes(k));
+   if(events.length===1&&!dates.length&&!source.inline)pending={...span,type:events[0]};
+   for(const type of types){
+    if(type==='timetable')continue;
+    const value=type==='room'?text.match(/\b(?:room|venue|rm|classroom)\.?\s*[:=-]?\s*([A-Z]*\d+[A-Z-]*)/i)?.[1]:
+      type==='attendance'?text.match(/\b\d{1,3}(?:\.\d+)?\s*(?:%|per\s*cent)/i)?.[0]:dates.at(-1)?.[0];
     if(!value)continue;
-    const time=text.match(/\b\d{1,2}:\d\d\b/)?.[0],zone=text.match(/\b(?:IST|UTC|GMT|EST|PST)\b/)?.[0];
-    rows.push({subject,type,value,time,zone,issued,notice,correction,uncertain:uncertain||(!correction&&dates.length>1),text,
-      sourceId:source.id||String(i),location:[source.label,page,'line '+(line+1)].filter(Boolean).join(' · '),
-      provenance:source.inline?'message':'attachment',confidence:uncertain?'low':'quoted',confirmed:false,
-      supersedes:correction?text.match(/correction to (\w+)/i)?.[1]:undefined});
+    const times=text.match(/\b(?:[01]?\d|2[0-3]):[0-5]\d\b/g)||[];
+    const zone=text.match(/\b(?:IST|UTC|GMT|EST|PST)\b/)?.[0];
+    const unclear=uncertain||events.length>1||(!correction&&(dates.length>1||times.length>1));
+    rows.push({...meta,...evidence,subject,type,value,time:times.at(-1),zone,issued,notice,correction:correction||!!supersedes,
+     uncertain:unclear,location:[label,page,'line '+line].filter(Boolean).join(' · '),
+     confidence:unclear?'uncertain':'quoted',supersedes:supersedes||undefined});
    }
   }
  }
@@ -59,7 +84,7 @@ export function resolve(question,sources,confirmed=new Set()){
   const subjects=new Set(hits.map(r=>r.subject));
   const safe=hits.filter(r=>!r.uncertain);
   const approved=safe.filter(r=>r.confirmed);
-  const current=safe.filter(r=>!r.notice||!safe.some(c=>c.supersedes===r.notice));
+  const current=safe.filter(r=>!r.notice||!safe.some(c=>c.subject===r.subject&&c.type===r.type&&c.supersedes===r.notice));
   const candidates=approved.length?approved:current;
   const ambiguous=subjects.size>1||new Set(candidates.map(r=>[r.value,r.time,r.zone].join())).size!==1;
   const choice=ambiguous?null:candidates[0];
