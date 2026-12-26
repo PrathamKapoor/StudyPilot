@@ -1,3 +1,4 @@
+import {selectLearner,signOut,legacyExport} from './learner.js';
 import { endGuest, guestSession, startGuest } from './guest-session.js';
 
 const $ = id => document.getElementById(id);
@@ -112,6 +113,8 @@ async function call(action, body) {
 }
 
 function openWorkspace() {
+  if (!user?.id) return;
+  selectLearner(user.id);
   sessionStorage.setItem('studypilot-hosted-workspace', '1');
   endGuest(localStorage);
   location.replace('/study.html');
@@ -165,6 +168,7 @@ function showGuestOption() {
 async function check() {
   const session = await call('session');
   if (!session.user) {
+    if(sessionStorage.getItem('studypilot-hosted-workspace'))signOut();
     user = null; account.hidden = true; panel.hidden = false; tabs.hidden = false;
     $('auth-heading').textContent = register ? 'Create your account' : 'Sign in to StudyPilot';
     const guestStatus = showGuestOption();
@@ -173,6 +177,7 @@ async function check() {
     return false;
   }
   user = session.user;
+
   const profile = localStorage.getItem('studypilot-learner:' + user.id);
   if (profile && query.get('account') !== '1') { openWorkspace(); return true; }
   panel.hidden = true; tabs.hidden = true; account.hidden = false;
@@ -215,6 +220,7 @@ guest.onclick = () => run(async () => {
     message(errors.guest, true);
     return;
   }
+  selectLearner(null);
   sessionStorage.removeItem('studypilot-hosted-workspace');
   location.replace('/study.html');
 });
@@ -265,7 +271,9 @@ $('auth-onboarding').onsubmit = event => {
 $('auth-open-workspace').onclick = event => { event.preventDefault(); openWorkspace(); };
 $('auth-logout').onclick = () => run(async () => {
   await call('logout', {});
+  signOut();
   sessionStorage.removeItem('studypilot-hosted-workspace');
   location.replace('/auth.html');
 });
+try{legacyExport(panel)}catch{}
 restore();

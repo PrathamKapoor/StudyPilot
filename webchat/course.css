@@ -10,3 +10,4 @@
 #plan-change,#calendar-status{white-space:pre-line;overflow-wrap:anywhere;line-height:1.6}
 #plan-change:not(:empty){border-inline-start:3px solid #f77722;padding:1rem;margin-block:1rem}
 #plan-change button{margin:.25rem}
+.time-editor{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}.time-editor fieldset{display:flex;flex-wrap:wrap;gap:.65rem;min-width:0;border:1px solid currentColor;border-radius:12px;margin:.65rem 0}.time-editor label{flex:1 1 9rem;min-width:0}.time-editor input{box-sizing:border-box;max-width:100%;width:100%;min-width:0;color:inherit;background:transparent;border:1px solid currentColor;border-radius:6px;padding:.55rem}.time-editor button{min-height:44px}.time-editor input:focus-visible{outline:3px solid currentColor;outline-offset:2px}

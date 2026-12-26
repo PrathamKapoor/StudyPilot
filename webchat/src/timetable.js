@@ -48,7 +48,7 @@ export function timetable(text) {
   const entries = [], errors = [];
   for (const row of rows) {
     const get = key=>row.fields[headers.indexOf(key)]||'';
-    const day = weekdays.indexOf(get('day').toLowerCase());
+    const day = weekdays.findIndex(d=>[d,d.slice(0,3)].includes(get('day').toLowerCase()));
     const start = minutes(get('start')), end = minutes(get('end'));
     if (row.invalid || heading.invalid || new Set(headers).size !== headers.length ||
         row.fields.length !== headers.length || !get('subject') || day < 0 || !(end > start)) {

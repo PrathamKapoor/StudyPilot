@@ -34,7 +34,7 @@ const checks=[
 // Unrecognized wording abstains; a conflicting or negated statement blocks a check.
 function evidence(topic,sentence){
  const s=sentence.toLowerCase();
- const negative=/\b(?:false|falsehood|incorrect|untrue|myth|wrong|disproved|disputed|might|hypothetically|if|not|never|no|neither|nor|cannot|can't|doesn't|does not|do not|fails? to|unable to|without)\b/.test(s);
+ const negative=/\b(?:false|falsehood|incorrect|untrue|myth|wrong|unsupported|unlikely|denies|denied|mistaken|mistakenly|misconception|disproved|disputed|might|hypothetically|if|not|never|no|neither|nor|cannot|can't|doesn't|does not|do not|fails? to|unable to|without)\b/.test(s);
  let relevant=false,positive=false,opposite=false;
  if(topic==='dna repair'){
   relevant=/\bmismatch repair\b/.test(s)&&/\b(?:mispaired|mismatched)\s+(?:dna\s+)?(?:bases|base pairs?)\b/.test(s);
@@ -58,22 +58,23 @@ function evidence(topic,sentence){
   positive=/\bunit tests?\s+(?:check|checks|test|tests|verify|verifies)\s+individual\s+(?:components?|units?)\s+of\s+software\b/.test(s);
   opposite=/\b(?:only|entire|whole)\b/.test(s);
  }
- return relevant&&(negative||opposite||sentence.endsWith('?'))?-1:positive?1:0;
+ return (relevant||positive)&&(negative||opposite||sentence.endsWith('?'))?-1:positive?1:0;
 }
-function grounded(topic,sources){
+export function grounded(topic,sources){
  const check=checks.find(c=>c.topic===normalize(topic));
  if(!check)return;
  const hits=[];
  for(const source of sources){
-  for(const match of source.text.matchAll(/[^.!?\n]+[.!?]/g)){
+  for(const match of source.text.matchAll(/[^.!?\n]+(?:[.!?]|(?=\n|$))/g)){
    const sentence=match[0].trim().replace(/^\[Page \d+\]\s*/i,'');
    const result=evidence(check.topic,sentence);
    if(result<0)return;
-   if(!result)continue;
+   if(!result||!/[.!]$/.test(sentence))continue;
    const before=source.text.slice(0,match.index);
-   if(/(?:myth|incorrect|false|untrue|disputed|not true)\s*[:.]*\s*$/i.test(before)||
+   if(/(?:myth|incorrect|false|untrue|disputed|misconception|not true|false that|wrong that|incorrect that)\s*[:.]*\s*$/i.test(before)||
       /^\s*(?:this|that|the previous statement)\s+(?:claim\s+)?is\s+(?:false|incorrect|wrong)/i.test(source.text.slice(match.index+match[0].length)))return;
    const page=[...before.matchAll(/\[Page (\d+)\]/gi)].at(-1)?.[1];
+   if(sentence.length>9000)return;
    hits.push(source.label+(page?' · page '+page:' · line '+before.split('\n').length)+' · '+sentence);
   }
  }

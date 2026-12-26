@@ -98,10 +98,12 @@ export function allocate({windows,busy,cap,tasks,pinned=[]},now=new Date()){
 }
 export function propose(plan,attempt,now=new Date()){
  if(attempt.correct||plan.tasks.some(t=>t.id===attempt.id))return null;
- const minutes=plan.reviewPolicy?.minutes??15;
+ const capacity=allocate(plan,now).remaining;
+ const need=Math.min(30,15+5*Math.max(0,(attempt.misses||1)-1));
+ const minutes=plan.reviewPolicy?.minutes??Math.min(need,Math.max(5,capacity));
  if(!Number.isInteger(minutes)||minutes<1||minutes>60)throw Error('Review duration must be 1 to 60 whole minutes.');
  const tasks=[{id:attempt.id,label:'Review '+attempt.topic,review:true,minutes,deadline:attempt.deadline},...plan.tasks];
- return {...plan,tasks,result:allocate({...plan,tasks},now)};
+ return {...plan,tasks,reason:minutes+' min prerequisite review · '+(attempt.misses||1)+' missed · '+capacity+' min free before revision',result:allocate({...plan,tasks},now)};
 }
 export function describe(result){
  return [...result.blocks.map(b=>b.date+' '+clock(b.start)+'–'+clock(b.end)+' · '+b.label),

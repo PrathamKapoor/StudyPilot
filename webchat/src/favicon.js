@@ -1,3 +1,4 @@
+(()=>{
 // Pip fills nearly the entire favicon square for legibility at 16px.
 const link=document.querySelector('link[rel="icon"]')||document.head.appendChild(document.createElement('link'));link.rel='icon';link.type='image/png';link.sizes='64x64';
 const icon=document.createElement('canvas');icon.width=64;icon.height=64;const ctx=icon.getContext('2d');let phase=0;
@@ -10,4 +11,7 @@ function updateVisibility(){
   }
 }
 document.addEventListener('visibilitychange',updateVisibility);
-setInterval(()=>{if(document.hidden)draw()},1400);
+const timer=setInterval(()=>{if(document.hidden)draw()},1400);
+
+window.addEventListener('studypilot:leave',()=>clearInterval(timer));
+})();

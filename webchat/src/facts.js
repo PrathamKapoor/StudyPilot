@@ -35,14 +35,17 @@ export function records(sources){
    const {text,line}=span;
    if(/^\[Page \d+\]$/.test(text)){page=text;pending=null;continue}
    const own=subjectOf(text);
-   if(own&&own!==subject)pending=null;
+   if(own&&own!==subject){
+    pending=null;
+    if(subject&&supersedes&&rows.at(-1)?.supersedes===supersedes)supersedes='';
+   }
    subject=own||subject;
    const dates=[...text.matchAll(date)];
    if(/\b(issued|published|dated)\b/i.test(text)){
     notice=text.match(/\b[A-Z]\d+\b/)?.[0]||'';
     issued=dates.shift()?.[0]||'';
-    supersedes='';pending=null;
-    if(!own)continue;
+    supersedes='';pending=null;subject=own||'';
+    if(!own&&!dates.length)continue;
    }
    const ref=text.match(/correction to (\w+)/i)?.[1];
    if(ref)supersedes=ref;
@@ -62,7 +65,8 @@ export function records(sources){
     const value=type==='room'?text.match(/\b(?:room|venue|rm|classroom)\.?\s*[:=-]?\s*([A-Z]*\d+[A-Z-]*)/i)?.[1]:
       type==='attendance'?text.match(/\b\d{1,3}(?:\.\d+)?\s*(?:%|per\s*cent)/i)?.[0]:dates.at(-1)?.[0];
     if(!value)continue;
-    const times=text.match(/\b(?:[01]?\d|2[0-3]):[0-5]\d\b/g)||[];
+    const times=[...text.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)(?:\s*(am|pm))?\b/gi)].map(([,hour,min,period])=>
+      (period?String(Number(hour)%12+(period.toLowerCase()==='pm'?12:0)).padStart(2,'0'):hour)+':'+min);
     const zone=text.match(/\b(?:IST|UTC|GMT|EST|PST)\b/)?.[0];
     const unclear=uncertain||events.length>1||(!correction&&(dates.length>1||times.length>1));
     rows.push({...meta,...evidence,subject,type,value,time:times.at(-1),zone,issued,notice,correction:correction||!!supersedes,
@@ -73,6 +77,7 @@ export function records(sources){
  }
  return rows;
 }
+export const factKey=r=>JSON.stringify([r.subject,r.type,r.location,r.text,r.notice,r.supersedes]);
 export function resolve(question,sources,confirmed=new Set()){
  const rows=records([...sources,{inline:true,label:'Your message',text:question}]);
  const named=rows.filter(r=>r.name&&question.toLowerCase().includes(r.name.toLowerCase()));
@@ -80,7 +85,7 @@ export function resolve(question,sources,confirmed=new Set()){
  const types=Object.keys(kinds).filter(k=>kinds[k].test(question));
  return types.map(type=>{
   const hits=rows.filter(r=>r.type===type&&(!subject||r.subject===subject));
-  for(const r of hits){r.key=JSON.stringify([r.subject,r.type,r.location,r.text]);r.confirmed=confirmed.has(r.key)}
+  for(const r of hits){r.key=factKey(r);r.confirmed=confirmed.has(r.key)}
   const subjects=new Set(hits.map(r=>r.subject));
   const safe=hits.filter(r=>!r.uncertain);
   const approved=safe.filter(r=>r.confirmed);
@@ -88,6 +93,6 @@ export function resolve(question,sources,confirmed=new Set()){
   const candidates=approved.length?approved:current;
   const ambiguous=subjects.size>1||new Set(candidates.map(r=>[r.value,r.time,r.zone].join())).size!==1;
   const choice=ambiguous?null:candidates[0];
-  return {type,hits,choice,conflict:hits.some(r=>r.uncertain||r.value!==choice?.value)};
+  return {type,hits,choice,conflict:hits.some(r=>r.uncertain||r.value!==choice?.value||r.time!==choice?.time||r.zone!==choice?.zone)};
  });
 }

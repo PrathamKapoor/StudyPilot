@@ -1,9 +1,13 @@
+import {grounded} from './planning.js';
+import {courseWork} from './course-work.js';
+import {records,factKey} from './facts.js';
+import {scopedKey} from './learner.js';
 import {mountCalendar} from './calendar-view.js';
 import {mountCompanion} from './companion.js';
 import {catalog,flatten,makeSchedule,validateCourse,grade} from './curriculum.js';
 const consent=new Set();
 const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n},btn=(text,fn,cls)=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b};
-const KEY='studypilot-courses-v1',EXPIRY=7*86400000;let courses=[...catalog],active=catalog[0].id,progress={},budget=45,lessonId='0:0',view='learn',tab='lesson',saved=false,lastTouch=Date.now(),lastTick=Date.now(),lessonSeconds=0,teacherCounter=0,quizAnswered=false;
+const KEY=scopedKey('studypilot-courses-v1'),EXPIRY=7*86400000;let courses=[...catalog],active=catalog[0].id,progress={},budget=45,lessonId='0:0',view='learn',tab='lesson',saved=false,lastTouch=Date.now(),lastTick=Date.now(),lessonSeconds=0,teacherCounter=0,quizAnswered=false;
 try{const raw=localStorage.getItem(KEY);if(raw){const data=JSON.parse(raw);if(!Number.isFinite(data.last)||Date.now()-data.last>EXPIRY){localStorage.removeItem(KEY)}else if(Array.isArray(data.custom)&&data.custom.length<=15){courses.push(...data.custom.map(c=>validateCourse(c)));const restored=courses.find(c=>c.id===data.active);if(restored){active=restored.id;if(flatten(restored).some(lesson=>lesson.id===data.lessonId))lessonId=data.lessonId;}if(data.progress&&typeof data.progress==='object')progress=data.progress;if(Number.isInteger(data.budget)&&data.budget>=5&&data.budget<=120)budget=data.budget;for(const id of data.consent||[data.active,...data.custom.map(c=>c.id),...Object.keys(progress)])if(courses.some(c=>c.id===id))consent.add(id);
  saved=consent.has(active)}}}catch{$('retention').textContent='Unable to read saved courses.'}
 const course=()=>courses.find(c=>c.id===active)||courses[0],lessons=()=>flatten(course()),current=()=>lessons().find(l=>l.id===lessonId)||lessons()[0],stats=()=>progress[active]||={lessons:{},seconds:0,attempts:0,correct:0};
@@ -21,9 +25,26 @@ function retention(){
  $('save-progress').checked=saved;
  $('retention').textContent=saved?'Saved on this device · 7 days since last save':'Unsaved · save or export before leaving';
 }
+let revision;
+try{revision=localStorage.getItem(KEY)}catch{}
+function outdated(){
+ const latest=localStorage.getItem(KEY);
+ if(latest===revision)return false;
+ const old=JSON.parse(revision||'{}'),now=JSON.parse(latest||'{}');
+ const entry=data=>JSON.stringify([data.progress?.[active],data.custom?.find(c=>c.id===active),data.consent?.includes(active)]);
+ return entry(old)!==entry(now);
+}
+window.addEventListener('storage',e=>{
+ if(e.key!==KEY&&e.key!==null)return;
+ const data=JSON.parse(e.newValue||'{}');
+ if([...consent].some(id=>!data.consent?.includes(id))||outdated()){
+  document.body.hidden=true;location.reload();
+ }
+});
 function save(force=false){
  if(!saved&&!force)return false;
  try{
+  if(outdated()){location.reload();return false}
   // Merge only the active course, preserving changes from other open course tabs.
   const data=JSON.parse(localStorage.getItem(KEY)||'null')||{custom:[],progress:{}};
   const ids=new Set(data.consent||[data.active,...data.custom.map(c=>c.id),...Object.keys(data.progress||{})].filter(Boolean));
@@ -33,10 +54,15 @@ function save(force=false){
   if(saved){
    ids.add(active);kept[active]=stats();
    if(!catalog.some(c=>c.id===active))custom.push(course());
-  }else{ids.delete(active);delete kept[active]}
+  }else{ids.delete(active);delete kept[active];purgeThreads([active])}
+  const prev=data.custom.find(c=>c.id===active);
+  if(!saved||JSON.stringify([prev?.sources,data.progress?.[active]?.confirmed])!==JSON.stringify([course().sources,stats().confirmed])){
+   for(const [id,state] of Object.entries(kept))if(id!==active&&state.calendar?.dependencies?.includes(active))invalidate(state);
+  }
   if(custom.length>15)throw Error('Library full');
   if(!ids.size)localStorage.removeItem(KEY);
   else localStorage.setItem(KEY,JSON.stringify({last:Date.now(),consent:[...ids],custom,active:saved?active:[...ids][0],lessonId:saved?lessonId:'0:0',progress:kept,budget:saved?budget:data.budget}));
+  revision=localStorage.getItem(KEY);
   return true;
  }catch{
   if(force){if(saved)consent.delete(active);else consent.add(active)}
@@ -47,7 +73,51 @@ function save(force=false){
 window.addEventListener('beforeunload',e=>{
  if(!document.body.hidden&&courses.some(c=>!consent.has(c.id)&&!catalog.includes(c))){e.preventDefault();e.returnValue=true}
 });
-function loadSources(){document.dispatchEvent(new CustomEvent('studypilot:materials',{detail:course().sources||[]}))}
+function purgeThreads(ids){
+ const key=scopedKey('studypilot-chat-history-v1');
+ const rest=JSON.parse(localStorage.getItem(key)||'[]').filter(entry=>!ids.includes(entry.scope?.split('/')[0]));
+ if(rest.length)localStorage.setItem(key,JSON.stringify(rest));else localStorage.removeItem(key);
+ document.dispatchEvent(new Event('studypilot:archive'));
+}
+function loadSources(){
+ document.dispatchEvent(new CustomEvent('studypilot:materials',{detail:course().sources||[]}));
+ document.dispatchEvent(new CustomEvent('studypilot:restore-facts',{detail:stats().confirmed||[]}));
+}
+function invalidate(state){
+ if(state?.calendar){state.pendingWindows=state.calendar.input;delete state.calendar;delete state.change}
+}
+function reviseSources(sources,keys){
+ const state=stats();
+ const previous=course().sources||[];
+ const lost=previous.filter(old=>!sources.some(next=>next.label===old.label&&next.text===old.text));
+ for(const group of course().modules)for(const lesson of group.lessons){
+  if(!lesson.citation||!lost.some(old=>lesson.citation.startsWith(old.label+' · ')))continue;
+  const replacement=grounded(lesson.title,sources);
+  if(replacement)Object.assign(lesson,replacement);
+  else{
+   delete lesson.citation;
+   Object.assign(lesson,{ungraded:true,body:'Source removed. Attach evidence before assessment.',example:'Compare a new example with your notes.',
+    objective:'Review your notes.',quiz:{question:'Ungraded practice · How confident are you?',choices:['Ready','Need help','Need examples','Need a source'],correct:0,explanation:'No source available for grading.'}});
+  }
+ }
+ if(lost.length){
+  for(const attempt of state.attemptLog||[])if(lost.some(old=>attempt.evidence?.startsWith(old.label+' · ')))attempt.evidence='Source removed';
+  const lesson=current();
+  $('lesson-body').textContent=lesson.body;$('lesson-example').textContent=lesson.example;$('lesson-objective').textContent=lesson.objective;
+  $('quiz-view').hidden=true;$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;
+ }
+ course().sources=sources;
+ const allowed=new Set(records(sources).map(factKey));
+ state.confirmed=keys.filter(k=>allowed.has(k));
+ state.decisions=[...(state.decisions||[]).filter(d=>allowed.has(d.key)),...[...allowed].filter(key=>state.confirmed.includes(key)!==(state.previous||[]).includes(key)).map(key=>({key,at:Date.now(),approved:state.confirmed.includes(key)}))].slice(-100);
+ state.previous=state.confirmed;
+ invalidate(state);
+ const failed=saved&&!save();calendar.refresh();
+ if(failed){$('calendar-status').textContent='Device update failed. The saved copy may still contain previous evidence.';return}
+ $('calendar-status').textContent='Evidence changed. Check the available time and recommit to revise your plan.';
+}
+document.addEventListener('studypilot:decision',e=>reviseSources(e.detail.sources,e.detail.keys));
+document.addEventListener('studypilot:cleared',()=>reviseSources([],[]));
 function download(name,obj){const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),500)}
 function showView(next){view=next;for(const id of ['learn','catalog','teacher']){$(id+'-view').hidden=id!==next;$('nav-'+id).classList.toggle('nav-active',id===next)}companion.follow(next);if(next==='learn')render();else if(next==='catalog')renderCatalog()}
 function showTab(next){tab=next;for(const id of ['lesson','plan','review','syllabus']){$(id+'-view').hidden=id!==next;$('tab-'+id).setAttribute('aria-selected',String(id===next))}if(next==='plan')renderSchedule();if(next==='review')renderReview()}
@@ -56,7 +126,11 @@ function openLesson(id){if(!lessons().some(l=>l.id===id))return;lessonId=id;less
 function renderOutline(){for(const root of [$('outline'),$('syllabus-outline')]){root.replaceChildren();course().modules.forEach((m,mi)=>{const group=el('section',undefined,'outline-module');group.append(el('h3',m.title));m.lessons.forEach((l,li)=>{const id=mi+':'+li,p=stats().lessons[id],b=btn('',()=>openLesson(id),'outline-lesson'+(id===lessonId?' active':'')+(p?.passed?' done':''));b.append(el('span',p?.passed?'✓':'○','lesson-dot'));const label=el('span',l.title);label.append(el('small',l.minutes+' min'+(p?.passed?' · completed':'')));b.append(label);group.append(b)});root.append(group)})}}
 function metrics(){const s=stats(),ls=lessons(),done=ls.filter(l=>s.lessons[l.id]?.passed).length,pct=Math.round(done/ls.length*100);$('progress-text').textContent=pct+'%';$('course-progress').value=pct;$('time-studied').textContent=Math.floor(s.seconds/60)+' min';$('accuracy').textContent=s.attempts?Math.round(s.correct/s.attempts*100)+'%':'—';$('attempt-count').textContent=s.attempts?s.attempts+(s.attempts===1?' attempt':' attempts'):'No attempts yet';const next=ls.find(l=>!s.lessons[l.id]?.passed);$('today-title').textContent=next?.title||'Course complete';$('today-detail').textContent=next?next.minutes+' min · '+next.module:'Review your answers and keep practising.';$('today-go').disabled=!next;$('continue-study').textContent=next?'Continue learning →':'Review course →'}
 function render(){const c=course();$('course-title').textContent=c.title;$('course-description').textContent=c.description;$('course-category').textContent=c.category||'Teacher course';const list=$('course-list');list.replaceChildren(...courses.map(c=>btn(c.title,()=>selectCourse(c.id),'course-select'+(c.id===active?' selected':''))));metrics();renderOutline()}
-const calendar=mountCalendar($('calendar-fields'),stats,course,()=>budget,save);
+const calendar=mountCalendar($('calendar-fields'),stats,course,()=>budget,save,()=>{
+ let library={};
+ try{library=JSON.parse(localStorage.getItem(KEY)||'{}')}catch{}
+ return courseWork(course(),library.custom||[],{...library.progress,[active]:stats()});
+});
 function renderLesson(){scope();calendar.refresh();document.dispatchEvent(new Event('studypilot:scope'));const l=current();$('lesson-module').textContent=l.module;$('lesson-title').textContent=l.title;$('lesson-duration').textContent=l.minutes+' min';$('lesson-objective').textContent=l.objective;$('lesson-body').textContent=l.body;$('lesson-example').textContent=l.example;$('ask-lesson').href='/study.html?topic='+encodeURIComponent(l.title);$('quiz-view').hidden=true;$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;quizAnswered=false;renderOutline()}
 let attemptId;
 function showQuiz(){attemptId=crypto.randomUUID();const q=current().quiz;$('quiz-view').hidden=false;$('quiz-question').textContent=q.question;$('quiz-options').replaceChildren(...q.choices.map((choice,i)=>{const label=el('label'),input=el('input');input.type='radio';input.name='answer';input.value=i;input.required=true;label.append(input,el('span',choice));return label}));
@@ -103,7 +177,7 @@ function renderReview(){const root=$('review-list');root.replaceChildren();const
 function renderCatalog(){const root=$('catalog-grid');root.replaceChildren();for(const [i,c] of courses.entries()){const card=el('article',undefined,'catalog-card'),color=el('div',c.title.split(' ').filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase(),'catalog-color'),content=el('div');content.append(el('span',c.category||'Teacher course','course-kicker'),el('h2',c.title),el('p',c.description),el('p',c.modules.length+' modules · '+flatten(c).length+' lessons'),btn('Open course →',()=>selectCourse(c.id),'primary'));card.append(color,content);root.append(card)}}
 for(const page of ['learn','catalog','teacher']){for(const prefix of ['nav-','mobile-'])$(prefix+page).onclick=()=>showView(page)}$('side-catalog').onclick=()=>showView('catalog');for(const page of ['lesson','plan','review','syllabus'])$('tab-'+page).onclick=()=>showTab(page);syncBudget();$('daily-budget').onchange=()=>{budget=Number($('daily-budget').value);renderSchedule();save()};$('continue-study').onclick=$('today-go').onclick=()=>{const next=lessons().find(l=>!stats().lessons[l.id]?.passed);next?openLesson(next.id):showTab('review')};$('export-progress').onclick=()=>download('studypilot-progress.json',{course:course().title,seconds:stats().seconds,attempts:stats().attempts,correct:stats().correct,lessons:lessons().map(l=>({title:l.title,...stats().lessons[l.id]}))});
 function syncBudget(){const value=String(budget),select=$('daily-budget');if(!Array.from(select.options).some(option=>option.value===value))select.append(new Option(value,value));select.value=value;}
-$('preferences-go').onclick=()=>showTab('syllabus');$('save-progress').checked=saved;$('save-progress').onchange=()=>{if($('save-progress').checked)consent.add(active);else consent.delete(active);retention();save(true)};$('erase-progress').onclick=()=>{if(!confirm('Clear all '+consent.size+' saved courses and reset the library?'))return;try{localStorage.removeItem(KEY)}catch{return emotion('concerned','Storage blocked.')}consent.clear();saved=false;$('save-progress').checked=false;courses=[...catalog];progress={};selectCourse(catalog[0].id);emotion('idle','Local course data cleared.')};
+$('preferences-go').onclick=()=>showTab('syllabus');$('save-progress').checked=saved;$('save-progress').onchange=()=>{if($('save-progress').checked)consent.add(active);else consent.delete(active);retention();save(true)};$('erase-progress').onclick=()=>{if(!confirm('Clear all '+consent.size+' saved courses and reset the library?'))return;try{localStorage.removeItem(KEY);revision=null;purgeThreads([...consent])}catch{return emotion('concerned','Storage blocked.')}consent.clear();saved=false;$('save-progress').checked=false;courses=[...catalog];progress={};selectCourse(catalog[0].id);emotion('idle','Local course data cleared.')};
 for(const t of ['pointerdown','keydown','touchstart'])document.addEventListener(t,()=>lastTouch=Date.now(),{passive:true});
 setInterval(()=>{const now=Date.now(),delta=Math.min(5,Math.max(0,(now-lastTick)/1000));lastTick=now;if(document.hidden||view!=='learn'||tab!=='lesson'||now-lastTouch>60000)return;lessonSeconds+=delta;stats().seconds+=delta;metrics();if(Math.floor(lessonSeconds)%15<5)save()},5000);
 // Teacher authoring: validated, bounded, portable JSON. All fields are plain text.
@@ -149,7 +223,14 @@ document.addEventListener('studypilot:transfer',event=>{
    history.replaceState(null,'',location.pathname);
    window.opener=null;document.body.hidden=false;
   }
-  if(!plan.accepted)plan.error='Saving failed. Try opening without saving.';
+  if(!plan.accepted){
+  plan.error='Saving failed. Try opening without saving.';
+  if(plan.sameTab){
+   consent.delete(active);retention();
+   $('retention').textContent='Saving failed. Course open in memory only. Export before leaving.';
+   document.body.hidden=false;history.replaceState(null,'',location.pathname);
+  }
+ }
  }catch(error){plan.error=error.message}
 });
 window.addEventListener('load',()=>{
@@ -158,7 +239,7 @@ window.addEventListener('load',()=>{
  window.opener?.postMessage(location.hash.slice(10),location.origin);
  setTimeout(()=>{if(document.body.hidden){document.body.replaceChildren(el('p','Transfer interrupted. Return to your workspace and approve again.'));document.body.hidden=false}},16000);
 });
-document.addEventListener('studypilot:cleared',()=>{delete course().sources;delete stats().change;if(stats().calendar){delete stats().calendar;calendar.refresh()}save()});
+
 
 const grid=document.querySelector('.course-layout');
 function mobilePane(next){grid.dataset.mobilePane=next;$('mobile-pip').setAttribute('aria-pressed',String(next==='pip'));}

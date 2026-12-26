@@ -1,5 +1,7 @@
+import {guard,matches,signOut} from './learner.js';
 import { guestSession, guestStorageKey } from './guest-session.js';
 
+guard();
 const nav = document.querySelector('nav.top-actions, .course-header nav');
 const account = document.createElement('a');
 account.href = '/auth.html?account=1';
@@ -21,7 +23,11 @@ async function checkSession() {
   checking = true;
   try {
     const response = await fetch('/api/web-auth?action=session', { signal: AbortSignal.timeout(8500), cache: 'no-store' });
-    if (response.ok && !(await response.json()).user) location.replace('/auth.html?error=session');
+    const id=response.ok?(await response.json()).user?.id:null;
+    if(response.status===401||response.ok&&!matches(id)){
+      document.body.replaceChildren();
+      signOut();location.replace('/auth.html?error=session');
+    }else if(!response.ok)account.title='Session check unavailable. Open Account to retry.';
   } catch {
     account.title = 'Session check is temporarily unavailable. Open Account to retry.';
   } finally { checking = false; }
@@ -31,5 +37,6 @@ window.addEventListener('storage', event => {
 });
 window.addEventListener('pageshow', checkSession);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkSession(); });
-setInterval(checkSession, 60000);
+const idleTimer=setInterval(checkSession, 60000);
+window.addEventListener('studypilot:leave',()=>clearInterval(idleTimer));
 void checkSession();

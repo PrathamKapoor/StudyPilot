@@ -1,4 +1,5 @@
-import { useState, type ComponentType, type ReactNode } from 'react';
+import {scopedKey} from './learner.js';
+import { useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, BookOpen, GraduationCap, MessageSquare, Search, SlidersHorizontal } from 'lucide-react';
 import katex from 'katex';
@@ -70,7 +71,7 @@ export function mountHistory(node: HTMLElement, onOpen: (id: string) => void) {
   return (items: ListItem[], active: string, enabled: boolean) => root.render(<History items={items} active={active} enabled={enabled} />);
 }
 
-const draftKey = 'studypilot-web-planning-v1';
+const draftKey = scopedKey('studypilot-web-planning-v1');
 const defaults: Answers = { topic: '', level: 'Starting out', minutes: 25, deadline: '', syllabus: '' };
 function savedDraft() {
   try {
@@ -83,6 +84,15 @@ function savedDraft() {
 
 function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   const [stored] = useState(savedDraft);
+  const revision = useRef(stored?.updated);
+  function checkRevision(){
+    if(savedDraft()?.updated!==revision.current)throw Error('This draft changed in another tab. Reopen the planner.');
+  }
+  function removeSaved(){
+    checkRevision();
+    localStorage.removeItem(draftKey);
+    revision.current=undefined;
+  }
   const resume = stored && (!topic || stored.answers.topic.toLocaleLowerCase() === topic.toLocaleLowerCase());
   const [answers, setAnswers] = useState<Answers>(() => resume ? stored.answers : { ...defaults, topic });
   const [step, setStep] = useState(() => resume ? stored.step : topic ? 2 : 1);
@@ -91,7 +101,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   function deletePrior(){
     try{
       if(savedDraft()?.answers.topic!==priorTopic)throw Error();
-      localStorage.removeItem(draftKey);
+      removeSaved();
       setPriorTopic('');
     }catch{setError('Could not delete the earlier draft. Check storage or reload.')}
   }
@@ -109,8 +119,12 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   const questions = ['What would you like to learn?', 'How much experience do you have?', 'How much time can you study each day?', 'Is there a deadline?', 'Do you have a syllabus to follow?'];
   function save(next: Answers, at: number, enabled: boolean) {
     try {
-      if (enabled) localStorage.setItem(draftKey, JSON.stringify({ answers: next, step: at, updated: Date.now() }));
-      else if(remember) localStorage.removeItem(draftKey);
+      checkRevision();
+      if (enabled) {
+        const updated=Date.now();
+        localStorage.setItem(draftKey, JSON.stringify({ answers: next, step: at, updated }));
+        revision.current=updated;
+      } else if(remember) removeSaved();
     } catch { setError('The browser could not save this draft.'); }
   }
   function edit(patch: Partial<Answers>) {
@@ -126,12 +140,30 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
     try { setDraft(makeCourseDraft({...answers,sources:selected})); setError(''); }
     catch (reason) { setError((reason as Error).message); }
   }
-  function approve() {
+  async function approve() {
     if (!draft?.course.title.trim()) return;
     try {
+      if(remember)checkRevision();
       const id=crypto.randomUUID();
       const child=window.open('/course.html#transfer-'+id,'_blank');
-      if(!child)throw Error('Popup blocked.');
+      if(!child){
+        const response=await fetch('/course.html',{redirect:'error'});
+        if(!response.ok)throw Error('Course unavailable');
+        const html=await response.text();
+        if(!html.includes('/dist/course.js'))throw Error('Course unavailable');
+        const detail={...draft,remember,sources:selected,sameTab:true,accepted:false,error:''};
+        // Reuse the same in-memory transfer contract. No draft in storage or the URL.
+        history.replaceState(null,'','/course.html#transfer-'+id);
+        window.dispatchEvent(new Event('studypilot:leave'));
+        document.open();
+        document.write(html.replaceAll('.js">','.js?view='+id+'">'));
+        window.addEventListener('load',()=>setTimeout(()=>{
+          document.dispatchEvent(new CustomEvent('studypilot:transfer',{detail}));
+          if(detail.accepted&&remember&&savedDraft()?.updated===revision.current)removeSaved();
+        },0),{once:true});
+        document.close();
+        return;
+      }
       const timer=setTimeout(()=>{window.removeEventListener('message',receive);setError('Course did not open. Your draft remains here.')},15000);
       function receive(event:MessageEvent){
         if(!child||event.source!==child||event.origin!==location.origin||event.data!==id||child.location.hash!=='#transfer-'+id)return;
@@ -140,7 +172,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
         const detail={...draft,remember,sources:selected,accepted:false,error:''};
         child.document.dispatchEvent(new CustomEvent('studypilot:transfer',{detail}));
         if(!detail.accepted){child.close();setError(detail.error||'Course transfer failed. Review the draft.');return}
-        if(remember)try{localStorage.removeItem(draftKey)}catch{setError('Could not remove the saved draft.')}
+        if(remember)try{removeSaved()}catch{setError('Could not remove the saved draft.')}
         onClose();
       }
       window.addEventListener('message',receive);

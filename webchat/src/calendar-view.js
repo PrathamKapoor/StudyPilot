@@ -1,6 +1,6 @@
-import {allocate,availability,describe,localDate,meetings,propose} from './semester.js';
+import {allocate,availability,describe,localDate,clock,propose} from './semester.js';
 
-export function mountCalendar(root,getState,course,budget,save){
+export function mountCalendar(root,getState,course,budget,save,collect){
  const $=id=>document.getElementById(id);
  const field=(label,example)=>{
   const node=document.createElement('label'),input=document.createElement('textarea');
@@ -15,9 +15,48 @@ export function mountCalendar(root,getState,course,budget,save){
   b.onclick=()=>{try{fn()}catch(e){$('calendar-status').textContent=e.message}};
   target.append(b);
  };
+ const editor=document.createElement('section');
+ editor.className='time-editor';
+ root.prepend(editor);
+ let rows=[];
+ function input(parent,label,type,value){
+  const wrapper=document.createElement('label'),control=document.createElement('input');
+  control.type=type;control.value=value??'';wrapper.append(label,control);parent.append(wrapper);return control;
+ }
+ function taskRow(task){
+  const row=document.createElement('fieldset');
+  const title=document.createElement('legend');title.textContent=task.label||'New study block';row.append(title);
+  const label=input(row,'Task','text',task.label);
+  const duration=input(row,'Minutes','number',task.minutes);
+  duration.min='1';duration.max='1440';
+  const [date,time]=(task.deadline||'').split('T');
+  const day=input(row,'Due date','date',date);
+  const end=input(row,'Due time','time',time);
+  action('Remove task',()=>row.remove(),row);
+  editor.append(row);
+  rows.push(()=>row.isConnected?{id:task.id,label:label.value.trim(),minutes:Number(duration.value),
+   deadline:day.value+(end.value?'T'+end.value:'')}:null);
+ }
  function show(){
   const {calendar}=getState();
-  [windows.value,commitments.value,work.value]=calendar?.input||['','',''];
+  const data=collect();
+  editor.replaceChildren();rows=[];
+  for(const text of [...data.notes,...data.warnings,...data.busy.map(b=>'Busy · '+b.subject+' · '+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][b.day]+' '+clock(b.start)+'–'+clock(b.end))]){
+   const p=document.createElement('p');p.textContent=text;editor.append(p);
+  }
+  const slot=document.createElement('fieldset');
+  const title=document.createElement('legend');title.textContent='Add available time';slot.append(title);
+  const date=input(slot,'Study date','date',localDate()),start=input(slot,'Start','time','18:00'),end=input(slot,'End','time','19:00');
+  action('Add window',()=>{
+   const line=[date.value,start.value,end.value].join(' ');availability(line);
+   windows.value=[windows.value,line].filter(Boolean).join('\n');
+  },slot);
+  editor.append(slot);
+  action('Add task',()=>taskRow({id:crypto.randomUUID(),minutes:20}),editor);
+  const previous=calendar?.editable||[];
+  for(const t of data.tasks)taskRow(previous.find(e=>e.id===t.id)||t);
+  for(const t of previous.filter(t=>!t.id.startsWith('course-')))taskRow(t);
+  [windows.value,commitments.value,work.value]=calendar?.input||getState().pendingWindows||['','',''];
   $('calendar-status').textContent=calendar?describe(calendar.result):'Set your available time and daily limit to schedule a review.';
  }
  action('Commit timetable',()=>{
@@ -27,12 +66,22 @@ export function mountCalendar(root,getState,course,budget,save){
    if(!label||extra.length)throw Error('Check the movable work format.');
    return {label,id:'work-'+i,minutes:Number(n),deadline};
   });
-  const plan={input:[windows.value,commitments.value,work.value],windows:availability(windows.value),
-   busy:[...meetings(course().sources||[]),...availability(commitments.value)],cap:budget(),tasks};
+  const data=collect(),editable=rows.map(read=>read()).filter(Boolean);
+  if(editable.some(t=>!t.label))throw Error('Name each task.');
+  if(data.warnings.length)throw Error(data.warnings.join('. ')+'. Fix or remove the timetable before committing.');
+  tasks.push(...editable);
+  const plan={editable,dependencies:data.dependencies,target:data.target,input:[windows.value,commitments.value,work.value],windows:availability(windows.value),
+   busy:[...data.busy,...availability(commitments.value)],cap:budget(),tasks};
   if(!plan.windows.length||plan.windows.some(w=>w.date<localDate()))throw Error('Enter a current or future study window.');
   plan.result=allocate(plan);
-  if(state.calendar&&!confirm('Replace the committed timetable?\n'+describe(plan.result)))return;
+  if(state.calendar&&!confirm('Replace the committed timetable?\nPrevious\n'+describe(state.calendar.result)+'\nProposed\n'+describe(plan.result)))return;
   state.calendar=plan;delete state.change;save();show();renderChange();
+  const missed=state.attemptLog?.at(-1);
+  if(missed&&!missed.correct&&missed.evidence!=='Source removed'){
+   const attempt={...missed,deadline:data.target};
+   const after=propose(plan,attempt);
+   if(after){state.change={attempt,before:plan,after,applied:false};save();renderChange()}
+  }
  });
  function renderChange(){
   const state=getState(),change=state.change,box=$('plan-change');
@@ -40,7 +89,7 @@ export function mountCalendar(root,getState,course,budget,save){
   if(!change)return;
   const {before,after,attempt}=change;
   const detail=document.createElement('p');
-  detail.textContent=(change.applied?'Applied':'Proposed')+' · 15 min prerequisite review after a missed check\n'+attempt.evidence+
+  detail.textContent=(change.applied?'Applied':'Proposed')+ ' · '+(after.reason||'Prerequisite review')+'\n'+attempt.evidence+
    '\nPrevious\n'+describe(before.result)+'\nWith review\n'+describe(after.result);
   box.append(detail);
   function set(applied){
@@ -64,6 +113,9 @@ export function mountCalendar(root,getState,course,budget,save){
   }
   if(!state.calendar){$('plan-change').textContent='Open Study plan and commit your available windows before the next check.';return}
   if(state.calendar.cap!==budget()){$('plan-change').textContent='Daily limit changed. Recommit your timetable to update available time.';return}
+  attempt.deadline=state.calendar.target||attempt.deadline;
+  const previousPass=state.attemptLog.findLastIndex(a=>a.topic===attempt.topic&&a.correct);
+  attempt.misses=state.attemptLog.slice(previousPass+1).filter(a=>!a.correct&&a.topic===attempt.topic).length;
   let next;
   try{next=propose(state.calendar,attempt)}
   catch(error){

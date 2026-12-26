@@ -1,4 +1,6 @@
-import {resolve} from './facts.js';
+import {scopedKey} from './learner.js';
+import {records,factKey,resolve} from './facts.js';
+import {timetable} from './timetable.js';
 const confirmed=new Set();
 import './pip.js';
 import {mountBackdrop,mountWelcome,mountHistory,mountPlanner,renderReply} from './workspace.tsx';
@@ -36,12 +38,12 @@ function evidence(){const query=$('chat-question').value.trim()||$('chat-search'
     if(!r.uncertain)row.append(button(r.confirmed?'Unconfirm':'Confirm',()=>{
      if(r.confirmed)confirmed.delete(r.key);
      else{for(const old of hits)if(old.subject===r.subject)confirmed.delete(old.key);confirmed.add(r.key)}
-     evidence();
+     notifyDecision();evidence();
     },'quiet'));
     row.append(button('Link passage',()=>addLink(r.location,r.text),'quiet'));root.append(row);
    }
   }
-  status('Local evidence only. Confirmations last until materials are cleared.');return;
+  status(embedded?'Local evidence only. Saved courses retain confirmed evidence until removal.':'Local evidence only. These choices last for this session.');return;
  }
  const hits=rank(query,materials,rankModel,3);
  root.append(el('strong',hits.length?'Suggested passages · local ranking':'No strong passage found. Add a relevant source or ask a general question.'),button('Close',()=>{root.hidden=true},'quiet'));
@@ -53,8 +55,8 @@ function rateRecall(good){if(!recall)return;attempts++;if(good){known++;recallCo
 $('practice-again').onclick=()=>rateRecall(false);$('practice-known').onclick=()=>rateRecall(true);$('practice-close').onclick=()=>{if(recall)recallQueue.unshift(recall);recall=null;$('practice-dialog').close()};$('practice-dialog').addEventListener('cancel',()=>{if(recall)recallQueue.unshift(recall);recall=null});
 let emotionTimer;
 const emotion=(state,line)=>{clearTimeout(emotionTimer);document.body.dataset.pip=state;$('pip-state').textContent=line;if(['happy','concerned'].includes(state))emotionTimer=setTimeout(()=>{document.body.dataset.pip='idle'},2200)};
-function preference(key,fallback){try{return localStorage.getItem(key)||fallback}catch{return fallback}}
-function savePreference(key,value){try{localStorage.setItem(key,value)}catch{}}
+function preference(key,fallback){try{return localStorage.getItem(scopedKey(key))||fallback}catch{return fallback}}
+function savePreference(key,value){try{localStorage.setItem(scopedKey(key),value)}catch{}}
 function clearSession(reason){confirmed.clear();$('import-results').textContent='';resetThread();const cleared=clearArchived();closePlanner();resetPractice();materials=[];$('evidence-box').replaceChildren();$('evidence-box').hidden=true;selected=null;for(const id of ['chat-outbound','syllabus-url','paste-text','chat-search','chat-token','chat-upload'])$(id).value='';$('chat-file-title').textContent='Material preview';$('chat-file-text').textContent='No file selected.';$('chat-file-meta').textContent='Open a local file or import a public syllabus.';$('chat-link').disabled=true;renderMaterials();emotion('idle','Ready for a fresh start.');if(cleared)status(reason);lastActivity=Date.now()}
 function checkIdle(){if(Date.now()-lastActivity>=idleLimit*60000){clearSession('Session erased after '+idleLimit+' minutes of inactivity. Original files are untouched.');return true}return false}
 function touch(){checkIdle();lastActivity=Date.now()}
@@ -62,7 +64,8 @@ idleLimit=Number(preference('pip-idle-minutes','30'));if(![5,15,30,60].includes(
 function describeIdle(){$('idle-status').textContent='Clears chat and materials after '+idleLimit+' minutes idle.'}
 describeIdle();$('idle-limit').onchange=()=>{idleLimit=Number($('idle-limit').value);savePreference('pip-idle-minutes',String(idleLimit));describeIdle();touch()};
 for(const event of ['pointerdown','keydown','input','change'])document.addEventListener(event,touch,{capture:true,passive:true});
-window.addEventListener('focus',checkIdle);window.addEventListener('pageshow',checkIdle);document.addEventListener('visibilitychange',checkIdle);setInterval(checkIdle,1000);
+window.addEventListener('focus',checkIdle);window.addEventListener('pageshow',checkIdle);document.addEventListener('visibilitychange',checkIdle);const idleTimer=setInterval(checkIdle,1000);
+window.addEventListener('studypilot:leave',()=>clearInterval(idleTimer));
 for(const [id,key,def] of [['pip-hat','hat','none'],['pip-glasses','glasses','round']]){const select=$(id),value=preference('pip-'+key,def);if([...select.options].some(o=>o.value===value))select.value=value;$('pip-scene').dataset[key]=select.value;select.onchange=()=>{$('pip-scene').dataset[key]=select.value;savePreference('pip-'+key,select.value)}}
 const status=txt=>{$('chat-status').textContent=txt};
 const run=async fn=>{try{await fn()}catch(e){status(String(e.message||e))}finally{controls()}};
@@ -70,7 +73,22 @@ function button(txt,fn,cls='secondary'){const b=el('button',txt,cls);b.onclick=(
 function controls(){$('chat-review').disabled=working;$('chat-send').disabled=working;$('chat-save').disabled=!messages.length;$('chat-stop').hidden=!working;}
 function renderLinks(){if(retry)retry.text='';pending=null;const root=$('chat-links');root.replaceChildren();$('chat-count').textContent=links.length;for(const [i,x] of links.entries()){const card=el('div',undefined,'chat-link-card');card.append(el('strong',(x.label.startsWith('Lesson · ')?'Current lesson · ':'Pinned · ')+x.label),el('p',x.text.slice(0,120)+(x.text.length>120?'…':'')),button('Remove',()=>{links.splice(i,1);renderLinks()},'quiet'));root.append(card)}}
 function addLink(label,text){const original=text.trim().length;text=text.trim().slice(0,750).replace(/[\uD800-\uDBFF]$/,'');if(!text)throw Error('No readable text in this passage.');if(links.length>=3)throw Error('Maximum three linked passages. Remove one to continue.');if(links.some(x=>x.label===label&&x.text===text))return;links.push({original,label:label.slice(0,200),text});renderLinks();status('Passage linked locally. Review before sending.')}
-function renderMaterials(){const list=$('chat-files');list.replaceChildren();for(const [i,m] of materials.entries()){const b=button(m.label,()=>{preview(i);pane('preview')},'chat-file'+(selected===i?' active':''));b.append(el('small',m.kind.toUpperCase()+' · '+m.characters+' characters'));list.append(b)}$('chat-folder-label').textContent=materials.length+(materials.length===1?' material':' materials')+' · local browser';$('chat-forget').hidden=!materials.length;const original=materials.reduce((a,m)=>a+m.originalBytes,0),stored=materials.reduce((a,m)=>a+m.data.length,0);$('storage-budget').textContent=stored?Math.ceil(stored/1024)+' KB / '+MAX_COMPRESSED/1024+' KB local budget · '+Math.round(100*(1-stored/original))+'% saved':'0 KB / '+MAX_COMPRESSED/1024+' KB local budget'}
+function notifyDecision(){
+ const sources=materials.map(({label,kind,text})=>({label,kind,text}));
+ const available=new Set(records(sources).map(factKey));
+ for(const key of confirmed)if(!available.has(key))confirmed.delete(key);
+ document.dispatchEvent(new CustomEvent('studypilot:decision',{detail:{sources,keys:[...confirmed]}}));
+}
+document.addEventListener('studypilot:restore-facts',e=>{for(const key of e.detail)confirmed.add(key)});
+function removeSource(index){
+ if(working||!confirm('Remove this source and invalidate dependent plans?'))return;
+ epoch++;retry=null;materials.splice(index,1);links=[];selected=null;pending=null;
+ resetPractice();renderLinks();renderMaterials();
+ $('chat-outbound').value='';
+ for(const id of ['chat-file-title','chat-file-text','chat-file-meta','evidence-box','import-results','source-report'])$(id).replaceChildren();
+ $('chat-link').disabled=true;notifyDecision();
+}
+function renderMaterials(){const list=$('chat-files');list.replaceChildren();for(const [i,m] of materials.entries()){const b=button(m.label,()=>{preview(i);pane('preview')},'chat-file'+(selected===i?' active':''));b.append(el('small',m.kind.toUpperCase()+' · '+m.characters+' characters'));list.append(b,button("Remove "+m.label,()=>removeSource(i),"quiet"))}$('chat-folder-label').textContent=materials.length+(materials.length===1?' material':' materials')+' · local browser';$('chat-forget').hidden=!materials.length;const original=materials.reduce((a,m)=>a+m.originalBytes,0),stored=materials.reduce((a,m)=>a+m.data.length,0);$('storage-budget').textContent=stored?Math.ceil(stored/1024)+' KB / '+MAX_COMPRESSED/1024+' KB local budget · '+Math.round(100*(1-stored/original))+'% saved':'0 KB / '+MAX_COMPRESSED/1024+' KB local budget'}
 function preview(index){const m=materials[index];if(!m)return;selected=index;$('chat-file-title').textContent=m.label;$('chat-file-meta').textContent=m.kind.toUpperCase()+' · '+m.characters+' characters';$('chat-file-text').textContent=m.text;$('chat-link').disabled=!m.text;renderMaterials()}
 function addMaterial(label,kind,text){if(materials.length>=20)throw Error('Maximum 20 local materials. Clear or start with a smaller set.');if(!text.trim())throw Error('No extractable text. Scanned PDFs need OCR before import.');const packed=packText(text.slice(0,MAX_TEXT));if(!fitsMaterial(materials,packed))throw Error('Local material budget reached. Clear existing material or import a smaller passage.');materials.push(Object.assign(packed,{label:label.slice(0,300),kind}));recallQueue=[];preview(materials.length-1);emotion('reading','Let’s read this together.');status('Material loaded locally. Select a passage to link.')}
 async function upload(){
@@ -86,11 +104,11 @@ async function upload(){
    if(!['pdf','docx','txt','md','csv','json'].includes(kind))throw Error('Unsupported file type.');
    const text=await extract(kind,await f.arrayBuffer(),result);
    if(generation!==epoch)return;
-   addMaterial(f.name,kind,text);
+   addMaterial(f.name,kind,text);result.warnings=timetable(text)?.errors.join('. ');
   }catch(e){result.error=e.message}
   if(generation!==epoch)return;
   $('import-results').textContent=results.filter(r=>!r.error).length+' of '+files.length+' imported\n'+results.map(r=>
-   r.name+' · '+(r.error||((r.pages?'pages 1–'+r.pages+' of '+r.totalPages:'loaded')+(r.truncated?' · truncated, paste remaining text':'')))).join('\n');
+   r.name+' · '+(r.error||r.warnings||((r.pages?'pages 1–'+r.pages+' of '+r.totalPages:'loaded')+(r.truncated?' · truncated, paste remaining text':'')))).join('\n');
  }
  return results;
 }
@@ -159,7 +177,14 @@ $('chat-search-btn').onclick=()=>run(search);$('chat-link').onclick=()=>run(()=>
 $('chat-save').onclick=()=>{const blob=new Blob([messages.map(m=>m.role+':\n'+m.text).join('\n\n')],{type:'text/plain'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='StudyPilot-conversation.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),500)};
 $('chat-question').addEventListener('input',()=>{if(!working)emotion('listening','I’m listening.')});$('chat-review').onclick=()=>run(review);$('chat-stop').onclick=()=>activeRequest?.abort();$('chat-consent').onclose=()=>{if($('chat-consent').returnValue==='send')run(send);else pending=null};$('chat-outbound').oninput=updateCount;$('chat-question').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();run(review)}};
 $('chat-source').onchange=()=>{$('chat-disclosure').textContent=$('chat-source').value==='cloud'?'Only reviewed text is sent to the protected Fly worker. The service token is held in this tab.':'Only reviewed text is sent to the shared temporary model. Avoid personal data.';if($('chat-source').value==='cloud')$('access-settings').open=true};
-const archiveKey='studypilot-chat-history-v1';
+const archiveKey=scopedKey('studypilot-chat-history-v1');
+function latestArchive(){return JSON.parse(localStorage.getItem(archiveKey)||'[]').filter(e=>Date.now()-e.updated<idleLimit*60000)}
+function syncArchive(){
+ try{archive=latestArchive();remember=preference('studypilot-save-chats','off')==='on';$('remember-chats').checked=remember;drawHistory()}catch{}
+}
+window.addEventListener('storage',event=>{if(!event.key||[archiveKey,scopedKey('studypilot-save-chats')].includes(event.key))syncArchive()});
+document.addEventListener('studypilot:archive',syncArchive);
+const persisted=new Set();
 let remember=preference('studypilot-save-chats','off')==='on',threadId=crypto.randomUUID(),archive=[];
 const backdrop=mountBackdrop($('chat-backdrop'));
 const planner=mountPlanner($('plan-conversation'),()=>{closePlanner();$('chat-question').focus()});
@@ -179,9 +204,12 @@ function clearArchived(){
  try{localStorage.removeItem(archiveKey)}catch{status('Storage blocked. Saved chats may remain on this device.');return false}
  archive=[];drawHistory();return true;
 }
-function storeThread(){if(!remember||!messages.length)return;const updated=Date.now();if(embedded&&document.body.dataset.allowArchive!=='true')return status('Unsaved course. This chat stays in memory.');const saved={scope:document.body.dataset.chatScope,id:threadId,title:messages[0].text.slice(0,80),updated,messages:messages.map(({role,text})=>({role,text}))};const next=[saved,...archive.filter(entry=>entry.id!==threadId)].slice(0,12);
- try{localStorage.setItem(archiveKey,JSON.stringify(next));archive=next;drawHistory()}catch{status('Chat was not saved. Export it before leaving.')}}
-function openThread(id,fromShelf=true){const entry=scopedArchive().find(item=>item.id===id);if(!entry||working)return;resetThread();threadId=id;messages=entry.messages.map(turn=>({...turn}));closePlanner();for(const turn of messages){const node=append(turn.role,turn.text);if(turn.role==='Pip')renderReply(node,turn.text)}drawHistory();controls();if(fromShelf){pane('chat');$('chat-question').focus()}}
+function storeThread(){if(!remember||!messages.length)return;const updated=Date.now();if(embedded&&document.body.dataset.allowArchive!=='true')return status('Unsaved course. This chat stays in memory.');const saved={scope:document.body.dataset.chatScope,id:threadId,title:messages[0].text.slice(0,80),updated,messages:messages.map(({role,text})=>({role,text}))};try{
+ const latest=latestArchive();
+ if(preference('studypilot-save-chats','off')!=='on'||persisted.has(threadId)&&!latest.some(e=>e.id===threadId))return status('Chat deleted or saving disabled in another tab.');
+ const next=[saved,...latest.filter(entry=>entry.id!==threadId)].slice(0,12);
+ localStorage.setItem(archiveKey,JSON.stringify(next));persisted.add(threadId);archive=next;drawHistory()}catch{status('Chat was not saved. Export it before leaving.')}}
+function openThread(id,fromShelf=true){const entry=scopedArchive().find(item=>item.id===id);if(!entry||working)return;resetThread();threadId=id;persisted.add(id);messages=entry.messages.map(turn=>({...turn}));closePlanner();for(const turn of messages){const node=append(turn.role,turn.text);if(turn.role==='Pip')renderReply(node,turn.text)}drawHistory();controls();if(fromShelf){pane('chat');$('chat-question').focus()}}
 try{const entries=remember?JSON.parse(localStorage.getItem(archiveKey)||'[]'):[];archive=Array.isArray(entries)?entries.slice(0,12).filter(entry=>typeof entry.id==='string'&&typeof entry.title==='string'&&Date.now()-entry.updated<idleLimit*60000&&Array.isArray(entry.messages)&&entry.messages.length<=MAX_MESSAGES&&entry.messages.every(turn=>['You','Pip'].includes(turn.role)&&typeof turn.text==='string'&&turn.text.length<=4096)):[];if(remember&&!archive.length)localStorage.removeItem(archiveKey)}catch{archive=[]}
 mountWelcome($('chat-empty'),()=>openPlanner(),prompt=>{$('chat-question').value=prompt;$('chat-question').focus()},embedded);
 $('plan-new').onclick=()=>embedded?location.assign('/study.html?plan=1'):openPlanner();
@@ -197,8 +225,8 @@ $('remember-chats').checked=remember;
 $('remember-chats').onchange=()=>{remember=$('remember-chats').checked;savePreference('studypilot-save-chats',remember?'on':'off');if(remember)storeThread();else clearArchived();drawHistory()};
 $('delete-current').onclick=()=>{
  if(working||!confirm('Delete this chat ('+messages.length+' messages) and its saved copy? Other chats and materials remain.'))return;
- const next=archive.filter(e=>e.id!==threadId);
- try{localStorage.setItem(archiveKey,JSON.stringify(next))}catch{return status('Storage blocked. Chat retained.')}
+ let next;
+ try{next=latestArchive().filter(e=>e.id!==threadId);localStorage.setItem(archiveKey,JSON.stringify(next))}catch{return status('Storage blocked. Chat retained.')}
  archive=next;resetThread();threadId=crypto.randomUUID();drawHistory();
 };
 $('erase-chats').onclick=()=>{if(!confirm('Delete all '+archive.length+' saved chats? The open conversation stays in this tab.'))return;if(clearArchived())status('Saved conversations cleared.');};

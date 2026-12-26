@@ -1,3 +1,4 @@
+import {scopedKey} from './learner.js';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import SquishSwitch from './react-bits/SquishSwitch.jsx';
@@ -420,9 +421,9 @@ if (video && toggle) {
 if (document.body.dataset.platform === 'web') {
   function entryPath() {
     try {
-      if (localStorage.getItem('studypilot-save-chats') === 'on') {
-        const threads = JSON.parse(localStorage.getItem('studypilot-chat-history-v1') || '[]');
-        const savedLimit = Number(localStorage.getItem('pip-idle-minutes'));
+      if (localStorage.getItem(scopedKey('studypilot-save-chats')) === 'on') {
+        const threads = JSON.parse(localStorage.getItem(scopedKey('studypilot-chat-history-v1')) || '[]');
+        const savedLimit = Number(localStorage.getItem(scopedKey('pip-idle-minutes')));
         const idle = [5, 15, 30, 60].includes(savedLimit) ? savedLimit : 30;
         if (
           Array.isArray(threads) &&
@@ -433,7 +434,7 @@ if (document.body.dataset.platform === 'web') {
       }
     } catch {}
     try {
-      const course = JSON.parse(localStorage.getItem('studypilot-courses-v1') || 'null');
+      const course = JSON.parse(localStorage.getItem(scopedKey('studypilot-courses-v1')) || 'null');
       if (Number.isFinite(course?.last) && Date.now() - course.last < 7 * 86400000) {
         return '/course.html';
       }
