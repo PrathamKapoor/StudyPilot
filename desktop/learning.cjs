@@ -1,5 +1,6 @@
 'use strict';
 const { randomUUID } = require('node:crypto');
+const { matchLibrary } = require('../webchat/src/planning.js');
 const { recommendedMinutes } = require('./adaptive.cjs');
 const accessDate = '2026-12-25';
 const physics = 'https://openstax.org/books/university-physics-volume-2/pages/';
@@ -94,7 +95,11 @@ function cleanCourse(data) {
 }
 function buildDraft(input) {
   const topic = text(input?.topic, 100, true), syllabus = text(input.syllabus || '', 16000);
-  const selected = /\bavl\b/i.test(topic) ? avl : /\bthermodynamics\b/i.test(topic) ? thermo : null;
+  const library = matchLibrary(topic);
+  const selected = /\bavl\b/i.test(topic) ? avl : /\bthermodynamics\b/i.test(topic) ? thermo :
+    library?.modules.flatMap(module => module.lessons.map(item => ({
+      ...item, type: 'Reading', sources: [], locator: library.title + ' · ' + module.title,
+    })));
   const sections = syllabusSections(syllabus);
   if (input.deadline) {
     const now = new Date();
@@ -106,10 +111,22 @@ function buildDraft(input) {
     body: section.body || 'Add an explanation from your course notes or an authoritative reference before studying this lesson.',
     example: '', locator: section.locator || '', sources: [], quiz: null,
   }));
+  if (selected && sections.length) {
+    const unused = new Set(selected);
+    for (const [index, section] of sections.entries()) {
+      const matched = selected.find(item => section.title.toLowerCase() === item.title.toLowerCase());
+      if (!matched) continue;
+      rows[index] = { ...matched, locator: section.locator };
+      unused.delete(matched);
+    }
+    rows.push(...unused);
+  }
   const lessons = structuredClone(rows).map(row => ({ ...row, id: randomUUID(), requires: [] }));
   if (selected === avl && !sections.length) lessons[1].sources.push('nptel');
   lessons.forEach((row, i) => { if (i) row.requires.push(lessons[i - 1].id); });
-  const modules = selected && !sections.length ? [
+  const modules = lessons.length > 20 ? Array.from({ length: Math.ceil(lessons.length / 20) }, (_, i) => ({
+    id: randomUUID(), title: 'Study outline ' + (i + 1), lessons: lessons.slice(i * 20, (i + 1) * 20)
+  })) : selected && !sections.length ? [
     { id: randomUUID(), title: 'Foundations', lessons: lessons.slice(0, 1) },
     { id: randomUUID(), title: 'Apply the concept', lessons: lessons.slice(1) },
   ] : [{ id: randomUUID(), title: 'Study outline', lessons }];
@@ -118,22 +135,26 @@ function buildDraft(input) {
 }
 function syllabusSections(content) {
   const lines = content.split(/\r?\n/);
+  const numbered = lines.filter(line => /^\s*\d+[.)]\s+/.test(line));
+  if (numbered.length && lines.some(line => /^\[Page \d+\]/.test(line))) {
+    return numbered.map((line,index) => ({title:text(line.replace(/^\s*\d+[.)]\s+/, ''),100,true),body:'',locator:'Outline entry '+(index+1)}));
+  }
   const headingText = line => line.match(/^#{1,4}\s+(\S.*)/)?.[1]
     || line.match(/^\s*((?:module|unit|week|chapter|lecture)\s+\d+\b.{0,95})$/i)?.[1]
     || line.match(/^\s*\[((?:page|section|paragraph)\s+\d+)\]\s*$/i)?.[1];
   if (!lines.some(headingText)) {
     return lines.map(line => line.trim()).filter(Boolean)
-      .map((line, index) => ({ title: line.slice(0, 100), body: line, locator: 'Outline entry ' + (index + 1) }));
+      .map((line, index) => ({ title: text(line, 100, true), body: line, locator: 'Outline entry ' + (index + 1) }));
   }
   const result = [];
   for (const line of lines) {
     const heading = headingText(line);
     if (heading) {
       if (result.length === 20) throw Error('Split this outline into groups of up to 20 units.');
-      result.push({ title: heading.slice(0, 100), body: '', locator: heading.slice(0, 100) });
+      result.push({ title: text(heading,100,true), body: '', locator: heading.slice(0, 100) });
     } else if (result.length) result.at(-1).body += line + '\n';
   }
-  return result.map(section => ({ ...section, body: section.body.trim().slice(0, 14000) }));
+  return result.map(section => ({ ...section, body: text(section.body.trim(),14000) }));
 }
 function studyPlan(course, progress, now = Date.now()) {
   const days = [];

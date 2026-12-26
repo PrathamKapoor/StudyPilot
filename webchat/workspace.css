@@ -200,3 +200,19 @@ body .status,body.course-app #teacher-view label{color:var(--text)}
  .course-header nav a{font-size:12px;padding:4px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+
+@media(max-width:390px){
+ .topbar .top-actions{display:grid;grid-template-columns:auto auto;gap:1px 8px;flex:1;justify-content:space-evenly}
+ .topbar .top-actions :is(a,button){padding:2px 4px;white-space:nowrap;min-height:22px;line-height:18px}
+ .topbar{height:60px}
+}
+
+#return-lesson{display:none}
+.course-heading .save-local{display:inline-flex;align-items:center;gap:.5rem;color:var(--text);font-size:.875rem}
+#evidence-box>.chat-link-card{border-block-start:1px solid var(--line);padding:.65rem;overflow-wrap:anywhere}
+#evidence-box>strong{display:block;padding:.5rem}
+@media(max-width:850px){
+ #return-lesson{display:block;flex:none;margin:.4rem}
+ #evidence-box{max-height:46dvh}
+ .course-right .embedded-chat{min-height:0;flex:1}
+}

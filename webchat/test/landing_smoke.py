@@ -68,7 +68,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
         if width == 390:
             page.locator('#menu-toggle').click()
         page.get_by_role('link', name='Sign in', exact=True).click()
-        expect(page.get_by_role('heading', name='Desktop profile')).to_be_visible()
+        expect(page.get_by_role('heading', name='Sign in to StudyPilot')).to_be_visible()
         page.go_back()
         expect(page.get_by_role('heading', name='Make progress, not just notes.')).to_be_visible()
         page.locator('header [data-try]').click()

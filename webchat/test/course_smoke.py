@@ -67,7 +67,7 @@ try:
             nav('catalog');page.locator('#import-course').set_input_files(path);expect(page.locator('#course-title')).to_have_text('Operating Systems')
             page.click('#tab-syllabus');expect(page.locator('#syllabus-outline')).to_contain_text('Scheduling');page.locator('#syllabus-view details').evaluate('(e)=>e.open=true');page.check('#save-progress')
             page.reload();expect(page.locator('#course-title')).to_have_text('Operating Systems')
-            page.click('#tab-syllabus');page.locator('#syllabus-view details').evaluate('(e)=>e.open=true');page.click('#erase-progress');expect(page.locator('#course-title')).to_have_text('Data structures & algorithms')
+            page.click('#tab-syllabus');page.locator('#syllabus-view details').evaluate('(e)=>e.open=true');page.once('dialog',lambda dialog:dialog.accept());page.click('#erase-progress');expect(page.locator('#course-title')).to_have_text('Data structures & algorithms')
             assert page.evaluate("!localStorage.getItem('studypilot-courses-v1')")
             page.goto(f'http://127.0.0.1:{server.server_port}/course.html?subject=quantum');expect(page.locator('#course-title')).to_have_text('Quantum computing foundations')
             page.goto(f'http://127.0.0.1:{server.server_port}/course.html?view=teacher');expect(page.locator('#teacher-view')).to_be_visible()

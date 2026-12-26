@@ -41,6 +41,7 @@ export function availability(text){
 }
 export function allocate({windows,busy,cap,tasks},now=new Date()){
  if(!Number.isInteger(cap)||cap<1||cap>1440)throw Error('Invalid daily limit.');
+ if(windows.length>366||busy.length>2000||tasks.length>500)throw Error('Split large calendars before planning.');
  const today=localDate(now),slots=new Map();
  for(const {date,start,end} of windows){
   const day=validDay(date).getDay();
@@ -53,19 +54,20 @@ export function allocate({windows,busy,cap,tasks},now=new Date()){
  }
  const free=[...slots.keys()].sort().flatMap(date=>[...slots.get(date)].sort((a,b)=>a-b).slice(0,cap).map(m=>({date,m})));
  const blocks=[],missing=[];
+ let cursor=0;
  for(const task of [...tasks].sort((a,b)=>Number(!!b.review)-Number(!!a.review)||(a.deadline||'9999').localeCompare(b.deadline||'9999'))){
   if(task.deadline&&localDate(validDay(task.deadline))<today)throw Error('Target is in the past.');
   if(!Number.isInteger(task.minutes)||task.minutes<=0)throw Error('Enter positive whole minutes.');
   let left=task.minutes;
-  while(left&&free.length&&(!task.deadline||free[0].date<=task.deadline)){
-   const {date,m}=free.shift(),last=blocks.at(-1);
+  while(left&&cursor<free.length&&(!task.deadline||free[cursor].date<=task.deadline)){
+   const {date,m}=free[cursor++],last=blocks.at(-1);
    if(last?.id===task.id&&last.date===date&&last.end===m)last.end++;
    else blocks.push({id:task.id,label:task.label,date,start:m,end:m+1});
    left--;
   }
   if(left)missing.push({id:task.id,label:task.label,minutes:left});
  }
- return {blocks,missing,remaining:free.length};
+ return {blocks,missing,remaining:free.length-cursor};
 }
 export function propose(plan,attempt,now=new Date()){
  if(attempt.correct||plan.tasks.some(t=>t.id===attempt.id))return null;

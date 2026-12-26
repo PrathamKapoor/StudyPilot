@@ -65,3 +65,21 @@ test('exact approval and shared cutoff',async t=>{
   mock.mock.restore();
  }
 });
+
+test('CSV headers stay attached to a subject row and local timetable',()=>{
+ const text='Subject,Code,Day,Start,End,Room,Type\nGenetics,GE555,Monday,12:15,14:30,H9,Lab\nOptics,OP300,Tuesday,12:30,13:30,H1,Lecture';
+ const [schedule,room]=resolve('Genetics timetable and room?', [{label:'Classes',text}]);
+ assert.equal(schedule.choice.value,'Monday 12:15–14:30');
+ assert.equal(room.choice.value,'H9');
+ assert.match(room.choice.text,/subject, code, day/);
+});
+test('two distinct concepts require supporting text; titles do not confer mastery',()=>{
+ const answers={topic:'Molecular biology',level:'Starting out',minutes:15,syllabus:'DNA repair\nGene regulation'};
+ const titles=makeCourseDraft(answers).course.modules;
+ assert.ok(titles.every(m=>m.lessons[0].ungraded));
+ const notes='[Page 7]\nMismatch repair corrects mispaired bases left after copying.\nA repressor bound to an operator can reduce transcription.';
+ const [a,b]=makeCourseDraft({...answers,sources:[{text:notes,label:'Lecture'}]}).course.modules.map(m=>m.lessons[0]);
+ assert.notEqual(a.quiz.question,b.quiz.question);
+ assert.match(a.citation,/page 7/);
+ assert.equal(b.quiz.choices[b.quiz.correct],'Transcription decreases');
+});

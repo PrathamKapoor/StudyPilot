@@ -29,11 +29,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
     browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'), args=['--enable-unsafe-swiftshader'])
     origin = f'http://127.0.0.1:{server.server_port}'
     for width, height in ((390, 844), (1366, 768), (1440, 900), (1920, 1080)):
-        page = browser.new_page(viewport={'width': width, 'height': height}, reduced_motion='reduce')
+        page = browser.new_page(viewport={'width': width, 'height': height}, reduced_motion='reduce',color_scheme='dark')
         errors, outbound = [], []
         page.on('pageerror', lambda error: errors.append(str(error)))
 
         def reply(route):
+            if route.request.method=='GET':return route.fulfill(json={'demo':True})
             outbound.append(route.request.post_data_json)
             route.fulfill(status=200, content_type='text/event-stream', body=(
                 'data: {"event":"text","text":"**Compare** the heights. $h=1$."}\n\n'
@@ -51,7 +52,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
         page.get_by_label('Experience', exact=True).select_option('Some experience')
         page.get_by_label('Minutes per day').fill('35')
         page.get_by_label('Syllabus outline').fill('Surface currents\nDeep circulation')
-        page.get_by_label('Keep this draft and course on this device').check()
+        page.get_by_label('Save this draft, approved course').check()
         page.reload()
         page.get_by_role('button', name='Plan a course', exact=True).last.click()
         page.get_by_role('button', name='Advanced settings').click()
@@ -60,7 +61,13 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
         page.get_by_role('button', name='Review course draft').click()
         page.get_by_label('Course title').fill('Ocean circulation')
         capture(page, 'curriculum', width, height)
-        page.get_by_role('button', name='Approve course').click()
+        opener=page
+        with opener.expect_popup() as opened:
+            opener.get_by_role('button', name='Approve course').click()
+        page=opened.value
+        page.on('pageerror',lambda error:errors.append(str(error)))
+        page.route('**/api/chat',reply)
+        page.set_viewport_size({'width':width,'height':height})
         expect(page.locator('#course-title')).to_have_text('Ocean circulation')
         expect(page.locator('#lesson-title')).to_have_text('Surface currents')
         assert page.locator('#learn-view').evaluate('(node) => getComputedStyle(node).backgroundColor') == 'rgb(18, 18, 20)'
@@ -78,7 +85,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
         page.click('#start-quiz')
         page.locator('#quiz-options input').first.check()
         page.click('#submit-answer')
-        expect(page.locator('#quiz-feedback')).to_contain_text('Correct')
+        expect(page.locator('#quiz-feedback')).to_contain_text('Self-review does not earn mastery.')
         capture(page, 'quiz', width, height)
         page.click('#ask-lesson')
         expect(page.locator('#chat-question')).to_be_focused()
@@ -101,6 +108,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
         assert not errors, errors
         capture(page, 'restored', width, height)
         page.close()
+        opener.close()
         print(f'PASS browser workspace {width}×{height}', flush=True)
     browser.close()
     server.shutdown()

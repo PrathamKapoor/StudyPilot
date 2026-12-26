@@ -1,4 +1,5 @@
 """Check the two-hour guest journey in Chromium with a simulated session API."""
+import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,7 +18,7 @@ class Handler(SimpleHTTPRequestHandler):
 with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=PUBLIC)) as server, sync_playwright() as playwright:
     Thread(target=server.serve_forever, daemon=True).start()
     origin = f'http://127.0.0.1:{server.server_port}'
-    browser = playwright.chromium.launch(args=['--enable-unsafe-swiftshader'])
+    browser = playwright.chromium.launch(executable_path=os.getenv("CHROMIUM"),args=['--enable-unsafe-swiftshader'])
     context = browser.new_context()
     account = {'user': None}
 

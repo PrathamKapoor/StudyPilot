@@ -102,12 +102,13 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   function save(next: Answers, at: number, enabled: boolean) {
     try {
       if (enabled) localStorage.setItem(draftKey, JSON.stringify({ answers: next, step: at, updated: Date.now() }));
-      else if(resume && remember) localStorage.removeItem(draftKey);
+      else if(remember) localStorage.removeItem(draftKey);
     } catch { setError('The browser could not save this draft.'); }
   }
   function edit(patch: Partial<Answers>) {
     const next = { ...answers, ...patch };
     setAnswers(next);
+    if(resume && patch.topic!==undefined && next.topic!==stored?.answers.topic){setRemember(false);return}
     save(next, step, remember);
   }
   const valid = Boolean(answers.topic.trim() && Number.isInteger(answers.minutes) && answers.minutes >= 5 && answers.minutes <= 120);

@@ -1,13 +1,27 @@
 const code=/\b[A-Z]{2,8}-?\d{2,4}\b/i;
 const date=/\b(?:[0-3]?\d\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+[0-3]?\d(?:,?\s+\d{4})?|\d{4}-\d\d-\d\d)\b/gi;
-const kinds={deadline:/\b(?:due|deadlines?|submissions?|submit|report|last date)\b/i,exam:/\b(?:exams?|examinations?|paper|midterm|pariksha|test)\b/i,lab:/\b(?:labs?|laboratory|practical)\b/i,attendance:/\b(?:attendance|attn|hazri|presence)\b/i,room:/\b(?:room|venue|rm|classroom)\b/i};
+const kinds={timetable:/\b(?:timetable|schedule|class|lecture)\b/i,deadline:/\b(?:due|deadlines?|submissions?|submit|report|last date)\b/i,exam:/\b(?:exams?|examinations?|paper|midterm|pariksha|test)\b/i,lab:/\b(?:labs?|laboratory|practical)\b/i,attendance:/\b(?:attendance|attn|hazri|presence)\b/i,room:/\b(?:room|venue|rm|classroom)\b/i};
 const subjectOf=text=>text.match(code)?.[0].toUpperCase().replace(/[- ]/g,'');
 export function records(sources){
  const rows=[];
  for(const [i,source] of sources.entries()){
   let subject='',page='',notice='',issued='';
+  const header=source.text.split('\n',1)[0].split(',').map(x=>x.trim().toLowerCase());
+  const table=['day','start','end'].every(k=>header.includes(k))&&header.includes('subject');
   for(const [line,raw] of source.text.split(/\r?\n/).entries()){
    const text=raw.trim();
+   if(table&&text){
+    if(!line)continue;
+    const cells=text.split(',').map(x=>x.trim());
+    const get=key=>cells[header.indexOf(key)];
+    const row={subject:subjectOf(get('code')||'')||get('subject'),name:get('subject'),
+     text:header.join(', ')+'\n'+text,sourceId:source.id||String(i),location:source.label+' · row '+(line+1),
+     provenance:'attachment',confidence:'quoted',confirmed:false,uncertain:false};
+    const period=get('day')+' '+get('start')+'–'+get('end');
+    rows.push({...row,type:'timetable',value:period});
+    if(get('room'))rows.push({...row,type:'room',value:get('room')});
+    continue;
+   }
    if(/^\[Page \d+\]$/.test(text)){page=text;continue}
    if(/\b(issued|published|dated)\b/i.test(text)){
     notice=text.match(/\b[A-Z]\d+\b/)?.[0]||'';
@@ -36,7 +50,8 @@ export function records(sources){
 }
 export function resolve(question,sources,confirmed=new Set()){
  const rows=records([...sources,{inline:true,label:'Your message',text:question}]);
- const subject=subjectOf(question);
+ const named=rows.filter(r=>r.name&&question.toLowerCase().includes(r.name.toLowerCase()));
+ const subject=subjectOf(question)||(new Set(named.map(r=>r.subject)).size===1?named[0].subject:'');
  const types=Object.keys(kinds).filter(k=>kinds[k].test(question));
  return types.map(type=>{
   const hits=rows.filter(r=>r.type===type&&(!subject||r.subject===subject));

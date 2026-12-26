@@ -94,3 +94,15 @@ test('quota exhaustion, network loss and cancellation never reroute to another p
   await assert.rejects(hostedReply('Public topic question', { signal: controller.signal, now: Date.parse('2027-01-01'), onText() {},
     request: async () => { throw Error('Network should not be used'); } }), /ended/);
 });
+
+test('native planning preserves the authored library and all thirteen outline units', () => {
+  for (const topic of ['Python', 'Python programming', 'DBMS']) {
+    const rows = buildDraft({topic, syllabus:'Unmatched unit'}).modules.flatMap(m=>m.lessons);
+    assert.equal(rows[0].quiz,null);
+    assert.ok(rows.slice(1).every(l=>l.quiz));
+    assert.ok(rows.length>2);
+  }
+  const syllabus=Array.from({length:13},(_,i)=>'Topic '+i).join('\n');
+  assert.equal(buildDraft({topic:'C',syllabus}).modules[0].lessons.length,13);
+  assert.throws(()=>buildDraft({topic:'C',deadline:'2001-01-01'}));
+});
