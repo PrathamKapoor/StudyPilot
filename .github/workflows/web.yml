@@ -1,7 +1,7 @@
 name: Web learning workspace verification
 on:
   push:
-    branches: [main, desktop/student-course-player]
+    branches: [main, desktop/student-course-player, repair/astra-semester]
     paths: ['webchat/**', '.github/workflows/web.yml']
   pull_request:
     paths: ['webchat/**', '.github/workflows/web.yml']
@@ -33,6 +33,15 @@ jobs:
       - run: npm run build
       - run: npm run check:workspace
       - run: npm test
-      - run: python -m pip install playwright==1.62.0
+      - run: python -m pip install playwright==1.62.0 reportlab
       - run: python -m playwright install --with-deps chromium
       - run: python test/smoke.py
+        if: github.ref != 'refs/heads/repair/astra-semester'
+      - name: Course and session regressions
+        run: |
+          python test/semester_smoke.py
+          python test/guest_smoke.py
+          python test/workspace_smoke.py
+          python test/course_smoke.py
+          python test/course_revision_smoke.py
+          python test/account_isolation_smoke.py
