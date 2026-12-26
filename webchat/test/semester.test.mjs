@@ -83,3 +83,31 @@ test('two distinct concepts require supporting text; titles do not confer master
  assert.match(a.citation,/page 7/);
  assert.equal(b.quiz.choices[b.quiz.correct],'Transcription decreases');
 });
+
+test('demo upstream failures remain bounded and never change provider',async t=>{
+ const clock=t.mock.method(Date,'now',()=>Date.parse('2026-12-30T12:00:00Z'));
+ const body={message:'Synthetic question',tier:'1.7b',source:'demo',confirm:true};
+ for(const scenario of [429,503,'timeout','interrupted']){
+  const calls=[];
+  const request=t.mock.method(globalThis,'fetch',async (url,options)=>{
+   calls.push(url);
+   assert.equal(options.redirect,'error');
+   if(scenario==='timeout')throw new DOMException('Timeout','TimeoutError');
+   if(scenario==='interrupted'){
+    let n=0;
+    return new Response(new ReadableStream({pull(c){
+     if(n++)c.error(Error('stream closed'));
+     else c.enqueue(new TextEncoder().encode('data: {"event":"text","text":"partial"}\n\n'));
+    }}),{headers:{'Content-Type':'text/event-stream'}});
+   }
+   return new Response('',{status:scenario});
+  });
+  const response={setHeader(){},on(){},status(code){this.code=code;return this},json(){},write(){this.headersSent=true},end(){this.ended=true}};
+  await handler({method:'POST',headers:{},body},response);
+  assert.deepEqual(calls,['https://pocketai-v3-caiwg.sprites.app/api/chat']);
+  if(scenario==='interrupted')assert.ok(response.ended&&response.headersSent);
+  else assert.equal(response.code,scenario===429?429:503);
+  request.mock.restore();
+ }
+ clock.mock.restore();
+});

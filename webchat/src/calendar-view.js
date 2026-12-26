@@ -58,8 +58,18 @@ export function mountCalendar(root,getState,course,budget,save){
   state.attemptLog??=[];
   if(state.attemptLog.some(a=>a.id===attempt.id))return;
   state.attemptLog.push(attempt);
-  if(!state.calendar||attempt.correct)return;
-  const next=propose(state.calendar,attempt);
+  if(attempt.correct){
+   if(state.change&&!state.change.applied&&state.change.attempt.topic===attempt.topic){delete state.change;renderChange()}
+   return;
+  }
+  if(!state.calendar){$('plan-change').textContent='Open Study plan and commit your available windows before the next check.';return}
+  if(state.calendar.cap!==budget()){$('plan-change').textContent='Daily limit changed. Recommit your timetable to update available time.';return}
+  let next;
+  try{next=propose(state.calendar,attempt)}
+  catch(error){
+   $('plan-change').textContent='Attempt recorded. Check your timetable before rescheduling. '+error.message;
+   return;
+  }
   if(next)state.change={attempt,before:state.calendar,after:next,applied:false};
   renderChange();
  }

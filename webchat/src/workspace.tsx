@@ -87,6 +87,14 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   const [answers, setAnswers] = useState<Answers>(() => resume ? stored.answers : { ...defaults, topic });
   const [step, setStep] = useState(() => resume ? stored.step : topic ? 2 : 1);
   const [remember, setRemember] = useState(Boolean(resume));
+  const [priorTopic, setPriorTopic] = useState<string>(resume?'':stored?.answers.topic||'');
+  function deletePrior(){
+    try{
+      if(savedDraft()?.answers.topic!==priorTopic)throw Error();
+      localStorage.removeItem(draftKey);
+      setPriorTopic('');
+    }catch{setError('Could not delete the earlier draft. Check storage or reload.')}
+  }
   const [sources] = useState(() => {
     const detail: { label:string; text:string; kind:string }[] = [];
     document.dispatchEvent(new CustomEvent('studypilot:sources',{detail}));
@@ -108,7 +116,9 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   function edit(patch: Partial<Answers>) {
     const next = { ...answers, ...patch };
     setAnswers(next);
-    if(resume && patch.topic!==undefined && next.topic!==stored?.answers.topic){setRemember(false);return}
+    if(remember && resume && patch.topic!==undefined && next.topic!==stored?.answers.topic){
+      setPriorTopic(stored.answers.topic); setRemember(false);return;
+    }
     save(next, step, remember);
   }
   const valid = Boolean(answers.topic.trim() && Number.isInteger(answers.minutes) && answers.minutes >= 5 && answers.minutes <= 120);
@@ -167,7 +177,12 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
           {sources.map((source,i)=><label key={i}><input type="checkbox" checked={chosen.includes(i)} onChange={e=>choose(e.target.checked?[...chosen,i]:chosen.filter(x=>x!==i))}/>{source.label}</label>)}
         </fieldset>}
         <button className="quiet planner-advanced"  onClick={() => setAdvanced(!advanced)}><SlidersHorizontal size={15} /> {advanced ? 'Use guided planning' : 'Advanced settings'}</button>
-        <label className="checkbox-row"><input type="checkbox" checked={remember} onChange={e => { setRemember(e.target.checked); save(answers, step, e.target.checked); }} /> Save this draft, approved course and selected extracts for 7 days since last save. Otherwise kept in memory until exit.</label>
+        {priorTopic && <p role="status">Previous draft saved separately · {priorTopic}. Saving here replaces it. <button className="quiet" onClick={deletePrior}>Delete previous draft</button></p>}
+        <label className="checkbox-row"><input type="checkbox" checked={remember} onChange={e => {
+          const enabled=e.target.checked;
+          if(enabled && priorTopic && !confirm('Replace the previous saved draft?'))return;
+          save(answers, step, enabled);setRemember(enabled);if(enabled)setPriorTopic('');
+        }} /> Save this draft, approved course and selected extracts for 7 days since last save. Otherwise kept in memory until exit.</label>
       </>}
       {error && <p role="alert">{error}</p>}
     </div>

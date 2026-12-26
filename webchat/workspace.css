@@ -216,3 +216,6 @@ body .status,body.course-app #teacher-view label{color:var(--text)}
  #evidence-box{max-height:46dvh}
  .course-right .embedded-chat{min-height:0;flex:1}
 }
+
+#evidence-box blockquote{margin:.5rem 0;padding-inline-start:.65rem;border-inline-start:2px solid var(--accent)}
+#evidence-box .chat-link-card strong{display:block;color:var(--text)}
