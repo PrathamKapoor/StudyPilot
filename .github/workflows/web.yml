@@ -37,13 +37,11 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python test/smoke.py
         if: github.ref != 'refs/heads/repair/astra-semester'
-      - name: Course and session regressions
-        run: |
-          python test/semester_smoke.py
-          python test/guest_smoke.py
-          python test/workspace_smoke.py
-          python test/course_smoke.py
-          python test/course_revision_smoke.py
-          python test/account_isolation_smoke.py
-          python test/catalog_sources_smoke.py
-          python test/guest_transfer_smoke.py
+      - run: python test/semester_smoke.py
+      - run: python test/guest_smoke.py
+      - run: python test/workspace_smoke.py
+      - run: python test/course_smoke.py
+      - run: python test/course_revision_smoke.py
+      - run: python test/account_isolation_smoke.py
+      - run: python test/catalog_sources_smoke.py
+      - run: python test/guest_transfer_smoke.py

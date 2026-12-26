@@ -229,16 +229,18 @@ document.addEventListener('studypilot:transfer',event=>{
    window.opener=null;document.body.hidden=false;
   }
   if(!plan.accepted){
-  plan.error='Saving failed. Try opening without saving.';
-  if(plan.sameTab){
-   consent.delete(active);retention();
-   $('retention').textContent='Saving failed. Course open in memory only. Export before leaving.';
-   document.body.hidden=false;history.replaceState(null,'',location.pathname);
+   plan.error='Saving failed. Try opening without saving.';
+   if(plan.sameTab){
+    consent.delete(active);retention();
+    $('retention').textContent='Saving failed. Course open in memory only. Export before leaving.';
+    document.body.hidden=false;history.replaceState(null,'',location.pathname);
+   }
   }
- }
  }catch(error){plan.error=error.message}
 });
-window.addEventListener('load',()=>{
+// Transfer once the document and deferred course and chat modules are ready.
+ // Fonts, imagery and other independent resources must not delay approval.
+document.addEventListener('DOMContentLoaded',()=>{
  if(!location.hash.startsWith('#transfer-'))return loadSources();
  document.body.hidden=true;
  window.opener?.postMessage(location.hash.slice(10),location.origin);
