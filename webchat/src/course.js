@@ -239,12 +239,16 @@ document.addEventListener('studypilot:transfer',event=>{
  }catch(error){plan.error=error.message}
 });
 // Transfer once the document and deferred course and chat modules are ready.
- // Fonts, imagery and other independent resources must not delay approval.
+// Fonts, imagery and other independent resources must not delay approval.
 document.addEventListener('DOMContentLoaded',()=>{
  if(!location.hash.startsWith('#transfer-'))return loadSources();
  document.body.hidden=true;
- window.opener?.postMessage(location.hash.slice(10),location.origin);
- setTimeout(()=>{if(document.body.hidden){document.body.replaceChildren(el('p','Transfer interrupted. Return to your workspace and approve again.'));document.body.hidden=false}},16000);
+ try{
+  if(window.opener?.location.origin===location.origin){
+   window.opener.dispatchEvent(new CustomEvent('studypilot:ready-'+location.hash.slice(10),{detail:window}));
+  }
+ }catch{/* Cross-origin openers cannot exchange drafts. */}
+ setTimeout(()=>{if(document.body.hidden){document.body.replaceChildren(el('p','Transfer interrupted. Return to your workspace and approve again.'));document.body.hidden=false}},31000);
 });
 
 

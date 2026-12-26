@@ -24,7 +24,11 @@ def capture(page, name, width, height):
         page.screenshot(path=str(Path(SHOTS) / f'{name}-{width}x{height}.png'))
 
 
-with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright() as pw:
+class WorkspaceServer(ThreadingHTTPServer):
+    request_queue_size = 64
+
+
+with WorkspaceServer(('127.0.0.1', 0), Handler) as server, sync_playwright() as pw:
     Thread(target=server.serve_forever, daemon=True).start()
     browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'), args=['--enable-unsafe-swiftshader'])
     origin = f'http://127.0.0.1:{server.server_port}'
@@ -67,9 +71,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
         page=opened.value
         page.on('pageerror',lambda error:errors.append(str(error)))
         page.route('**/api/chat',reply)
+        try:
+            page.wait_for_function("!location.hash.startsWith('#transfer-') && document.querySelector('#course-title')?.textContent === 'Ocean circulation'", timeout=31000)
+        except Exception:
+            print('Handoff state',width,page.evaluate('() => [document.readyState, !!window.opener, document.body.hidden]'),errors)
+            raise
         page.set_viewport_size({'width':width,'height':height})
-        # Wait for the approved transfer, not the temporary default lesson.
-        page.wait_for_url('**/course.html', timeout=16000)
         expect(page.locator('#course-title')).to_have_text('Ocean circulation')
         expect(page.locator('#lesson-title')).to_have_text('Surface currents')
         assert page.locator('#learn-view').evaluate('(node) => getComputedStyle(node).backgroundColor') == 'rgb(18, 18, 20)'
@@ -102,8 +109,6 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
         expect(page.locator('.chat-message.pip math')).to_have_count(1)
         capture(page, 'conversation', width, height)
         page.reload()
-        # Wait for the approved transfer, not the temporary default lesson.
-        page.wait_for_url('**/course.html', timeout=16000)
         expect(page.locator('#course-title')).to_have_text('Ocean circulation')
         if width == 390:
             page.click('#mobile-pip')

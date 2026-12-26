@@ -164,18 +164,26 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
         document.close();
         return;
       }
-      const timer=setTimeout(()=>{window.removeEventListener('message',receive);setError('Course did not open. Your draft remains here.')},15000);
-      function receive(event:MessageEvent){
-        if(!child||event.source!==child||event.origin!==location.origin||event.data!==id||child.location.hash!=='#transfer-'+id)return;
+      // Keep the draft in this tab. The same-origin player signals readiness
+      // synchronously so background-tab message throttling cannot lose the request.
+      const ready='studypilot:ready-'+id;
+      const timer=setTimeout(()=>{
+        window.removeEventListener(ready,receive);
+        setError('Course did not open. Your draft remains here.');
+      },30000);
+      function receive(event:Event){
+        if(!child||child.closed||(event as CustomEvent).detail!==child||
+           child.location.origin!==location.origin||child.location.pathname!=='/course.html'||
+           child.location.hash!=='#transfer-'+id)return;
         clearTimeout(timer);
-        window.removeEventListener('message',receive);
+        window.removeEventListener(ready,receive);
         const detail={...draft,remember,sources:selected,accepted:false,error:''};
         child.document.dispatchEvent(new CustomEvent('studypilot:transfer',{detail}));
         if(!detail.accepted){child.close();setError(detail.error||'Course transfer failed. Review the draft.');return}
         if(remember)try{removeSaved()}catch{setError('Could not remove the saved draft.')}
         onClose();
       }
-      window.addEventListener('message',receive);
+      window.addEventListener(ready,receive);
     } catch { setError('This browser blocked the course handoff.'); }
   }
   const fields = [
