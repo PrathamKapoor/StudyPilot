@@ -104,7 +104,7 @@ def main():
             names=set(z.namelist())
             assert "StudyPilot/StudyPilot.exe" in names and "StudyPilot/resources/python/python.exe" in names and "StudyPilot/resources/app/desktop/mascot.bundle.js" in names
             assert not any(x.endswith((".sqlite",".db",".env")) for x in names)
-        assert json.loads(z.read("StudyPilot/resources/app/desktop/build-info.json")) == metadata
+            assert json.loads(z.read("StudyPilot/resources/app/desktop/build-info.json")) == metadata
     checksum = hashlib.sha256(args.output.read_bytes()).hexdigest()
     args.output.with_name(args.output.name + ".sha256").write_text(f"{checksum}  {args.output.name}\n", encoding="ascii")
     print(args.output, args.output.stat().st_size, checksum)
