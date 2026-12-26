@@ -8,6 +8,7 @@
   <title>StudyPilot — Make progress, not just notes</title>
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/pip-icon.png">
   <link rel="stylesheet" href="/public-landing.css">
+  <link rel="stylesheet" href="/dist/landing.css">
   <script type="module" src="/dist/landing.js"></script>
   <script defer src="/assets/favicon-animation.js"></script>
 </head>
@@ -30,6 +31,7 @@
         <a href="/start.html#desktop-profile">Sign in</a>
       </nav>
       <div class="header-actions">
+        <div id="theme-switch-mount" class="theme-switch-slot"></div>
         <a class="header-cta" href="/start.html" data-try>Try Now <span aria-hidden="true">→</span></a>
         <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Open navigation" aria-controls="site-nav" aria-expanded="false">
           <span></span><span></span>
@@ -39,10 +41,29 @@
   </header>
 
   <main id="main" tabindex="-1">
-    <section class="hero" aria-labelledby="hero-title">
+    <section class="hero" data-pip-track aria-labelledby="hero-title">
       <div class="hero-grid-bg" aria-hidden="true"></div>
       <div class="hero-inner">
         <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span> Local-first study workspace · Web &amp; Windows</p>
+        <div class="hero-pip-anchor">
+          <div id="hero-pip-scene" class="hero-pip-mini" data-hat="none" data-glasses="round">
+            <canvas id="hero-pip-canvas" aria-label="Animated 3D Pip, the StudyPilot companion"></canvas>
+            <div id="hero-pip-fallback" class="pip-svg-fallback" aria-hidden="true">
+              <svg viewBox="0 0 96 120" width="96" height="120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M18 14c0-5.5 4.5-10 10-10h40c5.5 0 10 4.5 10 10v82L48 80 18 96V14z" fill="#fc8019" stroke="#c85309" stroke-width="3"/>
+                <circle cx="37" cy="40" r="10.5" fill="#fff5de" stroke="#25221c" stroke-width="3"/>
+                <circle cx="59" cy="40" r="10.5" fill="#fff5de" stroke="#25221c" stroke-width="3"/>
+                <path d="M47.5 40h1" stroke="#25221c" stroke-width="3" stroke-linecap="round"/>
+                <circle cx="38" cy="40.5" r="3.6" fill="#25221c"/>
+                <circle cx="60" cy="40.5" r="3.6" fill="#25221c"/>
+                <path d="M39 58c4 5 14 5 18 0" stroke="#25221c" stroke-width="3" stroke-linecap="round"/>
+                <path d="M36 92v18M60 92v18" stroke="#25221c" stroke-width="4" stroke-linecap="round"/>
+                <ellipse cx="38" cy="112" rx="7" ry="4" fill="#fc8019" stroke="#25221c" stroke-width="2"/>
+                <ellipse cx="62" cy="112" rx="7" ry="4" fill="#fc8019" stroke="#25221c" stroke-width="2"/>
+              </svg>
+            </div>
+          </div>
+        </div>
         <h1 id="hero-title">Make progress,<br>not just <span>notes.</span></h1>
         <p class="hero-lead">Turn a syllabus or question into a structured course, a realistic daily plan, and checkpoint quizzes — with Pip beside every lesson.</p>
         <div class="hero-actions">

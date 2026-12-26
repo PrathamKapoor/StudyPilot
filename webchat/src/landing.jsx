@@ -1,5 +1,100 @@
-import './pip.js';
+import { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import SquishSwitch from './react-bits/SquishSwitch.jsx';
+import { mountPip } from './pip.js';
 import { catalog, flatten, makeSchedule } from './curriculum.js';
+
+/* ---------- Mount Hero 3D Pip (tracks pointer across hero) ---------- */
+const heroPipCanvas = document.querySelector('#hero-pip-canvas');
+const heroPipScene = document.querySelector('#hero-pip-scene');
+const heroPipFallback = document.querySelector('#hero-pip-fallback');
+if (heroPipCanvas && heroPipScene) {
+  mountPip({ canvas: heroPipCanvas, container: heroPipScene, fallback: heroPipFallback, trackSelector: '.hero' });
+}
+
+/* ---------- Light / Dark Mode Switch (default = browser setting) ---------- */
+const THEME_KEY = 'studypilot-theme';
+const lightQuery = matchMedia('(prefers-color-scheme: light)');
+
+function getStoredTheme() {
+  try {
+    const val = localStorage.getItem(THEME_KEY);
+    return val === 'light' || val === 'dark' ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#f7f6f2' : '#050506');
+}
+
+const initialTheme = getStoredTheme() ?? (lightQuery.matches ? 'light' : 'dark');
+applyTheme(initialTheme);
+
+function ThemeToggle() {
+  const [isLight, setIsLight] = useState(initialTheme === 'light');
+
+  useEffect(() => {
+    const onSystemChange = event => {
+      if (getStoredTheme()) return;
+      const next = event.matches ? 'light' : 'dark';
+      applyTheme(next);
+      setIsLight(event.matches);
+    };
+    lightQuery.addEventListener('change', onSystemChange);
+    return () => lightQuery.removeEventListener('change', onSystemChange);
+  }, []);
+
+  const handleToggle = nextLight => {
+    const next = nextLight ? 'light' : 'dark';
+    setIsLight(nextLight);
+    applyTheme(next);
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {}
+  };
+
+  return (
+    <div className="theme-toggle-wrap" title={isLight ? 'Switch to dark mode' : 'Switch to light mode'}>
+      <span className={`theme-glyph${!isLight ? ' is-active' : ''}`} aria-hidden="true">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M13.5 9.8A5.8 5.8 0 0 1 6.2 2.5a5.8 5.8 0 1 0 7.3 7.3Z" />
+        </svg>
+      </span>
+      <SquishSwitch
+        id="theme-toggle"
+        checked={isLight}
+        onChange={handleToggle}
+        ariaLabel={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
+        trackColor="#252528"
+        trackOnColor="#e7e4dc"
+        thumbColor="#ff6b00"
+        thumbOnColor="#141311"
+        width={48}
+        height={26}
+        radius={13}
+        speed={55}
+        stretch={34}
+        hoverScale={1.04}
+        colorDuration={260}
+      />
+      <span className={`theme-glyph${isLight ? ' is-active' : ''}`} aria-hidden="true">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+          <circle cx="8" cy="8" r="3" />
+          <path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1" />
+        </svg>
+      </span>
+    </div>
+  );
+}
+
+const themeMount = document.querySelector('#theme-switch-mount');
+if (themeMount) {
+  createRoot(themeMount).render(<ThemeToggle />);
+}
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const desktopOrbit = matchMedia('(min-width: 1121px)');
@@ -89,6 +184,7 @@ hatBtn?.addEventListener('click', () => {
   const idx = HATS.indexOf(pipScene.dataset.hat || 'none');
   const next = HATS[(idx + 1) % HATS.length];
   pipScene.dataset.hat = next;
+  if (heroPipScene) heroPipScene.dataset.hat = next;
   hatBtn.textContent = `Hat: ${HAT_LABELS[next]}`;
 });
 
@@ -97,6 +193,7 @@ glassesBtn?.addEventListener('click', () => {
   const idx = GLASSES.indexOf(pipScene.dataset.glasses || 'round');
   const next = GLASSES[(idx + 1) % GLASSES.length];
   pipScene.dataset.glasses = next;
+  if (heroPipScene) heroPipScene.dataset.glasses = next;
   glassesBtn.textContent = `Glasses: ${GLASSES_LABELS[next]}`;
 });
 
