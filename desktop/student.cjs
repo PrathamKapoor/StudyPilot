@@ -495,8 +495,17 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     gatewayPending = controller;
     if (method === 'google') googlePending = controller;
     try {
-      const token = method === 'google' ? await hostedAuth.signInGoogle(target => shell.openExternal(target), controller.signal) :
-        await hostedAuth.signIn(input.email, input.password, controller.signal);
+      let token, verificationRequired = false;
+      if (method === 'google') {
+        token = await hostedAuth.signInGoogle(target => shell.openExternal(target), controller.signal);
+      } else if (method === 'signup') {
+        const result = await hostedAuth.signUp(input.name, input.email, input.password, controller.signal);
+        token = result.token;
+        verificationRequired = Boolean(result.verificationRequired);
+        if (verificationRequired) return { authenticated: false, verificationRequired: true };
+      } else {
+        token = await hostedAuth.signIn(input.email, input.password, controller.signal);
+      }
       if (typeof token !== 'string' || !/^[A-Za-z0-9_.-]{20,4800}$/.test(token)) throw Error('Neon did not provide a valid hosted session.');
       const accountId = await hostedAuth.accountId(controller.signal);
       await serial(async () => {
@@ -569,8 +578,10 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     }
     if (name === 'gateway-session') return gatewaySession(data);
     if (name === 'gateway-email') return signInManaged(data, 'email');
+    if (name === 'gateway-signup') return signInManaged(data, 'signup');
     if (name === 'gateway-google') return signInManaged(data, 'google');
     if (name === 'entry-email') return signInManaged(data, 'email', true);
+    if (name === 'entry-signup') return signInManaged(data, 'signup', true);
     if (name === 'entry-google') return signInManaged(data, 'google', true);
     if (name === 'gateway-google-cancel') { googlePending?.abort(); return true; }
     if (name === 'entry-go-offline') {

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Sign in or create your StudyPilot account to plan structured courses, daily budgets, and checkpoint quizzes with Pip.">
-  <meta name="theme-color" content="#050506">
+  <meta name="theme-color" content="#08090a">
   <title>Sign in to StudyPilot</title>
   <link rel="icon" type="image/png" sizes="64x64" href="/assets/pip-icon.png">
   <link rel="stylesheet" href="/auth.css">
@@ -13,45 +13,44 @@
 </head>
 <body class="auth-body">
   <a class="skip-link" href="#auth-main">Skip to sign in</a>
-  <div class="grain-overlay" aria-hidden="true"></div>
 
   <div class="auth-shell">
     <aside class="auth-brand" aria-label="About StudyPilot">
-      <div class="brand-grid" aria-hidden="true"></div>
-      <div class="brand-glow" aria-hidden="true"></div>
+      <div class="brand-ambient" aria-hidden="true"></div>
 
       <div class="brand-top">
         <a class="wordmark" href="/" aria-label="StudyPilot home">
-          <img src="/assets/studypilot.svg" width="28" height="28" alt="">
+          <img src="/assets/studypilot.svg" width="26" height="26" alt="">
           <span>StudyPilot</span>
         </a>
-        <span class="brand-pill"><span class="pill-dot" aria-hidden="true"></span>Local-first workspace</span>
+        <span class="brand-badge">Local-first workspace</span>
       </div>
 
       <div class="brand-center">
-        <p class="brand-kicker">Structured learning · Guided by Pip</p>
-        <h2 class="brand-headline">Make progress,<br>not just <span>notes.</span></h2>
+        <h2 class="brand-headline">Make progress, not just notes.</h2>
         <p class="brand-sub">Keep your syllabus, daily study budget, checkpoint quizzes, and Pip inside one calm, private workspace.</p>
 
         <div class="brand-preview" aria-hidden="true">
           <div class="preview-head">
-            <span class="preview-tag">TODAY'S PLAN</span>
+            <span class="preview-title-head">Today’s plan</span>
             <span class="preview-meta">45 min budget</span>
           </div>
-          <div class="preview-row is-done">
-            <span class="preview-mark">✓</span>
-            <span class="preview-title">Binary search trees</span>
-            <span class="preview-time">20m</span>
-          </div>
-          <div class="preview-row is-active">
-            <span class="preview-dot"></span>
-            <span class="preview-title">AVL rotations</span>
-            <span class="preview-time">25m</span>
+          <div class="preview-list">
+            <div class="preview-row is-done">
+              <svg class="preview-check" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg>
+              <span class="preview-item">Binary search trees</span>
+              <span class="preview-time">20m</span>
+            </div>
+            <div class="preview-row is-active">
+              <span class="preview-dot"></span>
+              <span class="preview-item">AVL rotations</span>
+              <span class="preview-time">25m</span>
+            </div>
           </div>
           <div class="preview-progress"><span class="preview-fill"></span></div>
           <div class="preview-foot">
             <span>Checkpoint ready · 1 question</span>
-            <span class="preview-accent">Ask Pip →</span>
+            <span class="preview-accent">Ask Pip</span>
           </div>
         </div>
 
@@ -63,7 +62,7 @@
                 <path d="m7.5 10 1.8 1.8 3.4-3.6"/>
               </svg>
             </span>
-            <div><strong>Private by default</strong><span>Your files stay in the browser unless you explicitly review an excerpt.</span></div>
+            <div><strong>Private by default</strong><span>Your files stay on this device unless you choose to review an excerpt.</span></div>
           </li>
           <li>
             <span class="point-icon" aria-hidden="true">
@@ -72,7 +71,7 @@
                 <path d="M3 8h14M8 8v8"/>
               </svg>
             </span>
-            <div><strong>Realistic daily pacing</strong><span>Long lessons split cleanly to match your available study minutes.</span></div>
+            <div><strong>Realistic daily pacing</strong><span>Long lessons split cleanly to fit the minutes you have today.</span></div>
           </li>
           <li>
             <span class="point-icon" aria-hidden="true">
@@ -81,13 +80,13 @@
                 <path d="M10 6v4l2.8 1.6"/>
               </svg>
             </span>
-            <div><strong>Two-hour guest preview</strong><span>Explore the workspace right away, then sign in to keep going.</span></div>
+            <div><strong>Two-hour guest preview</strong><span>Try the workspace immediately, then sign in to keep going.</span></div>
           </li>
         </ul>
       </div>
 
       <div class="brand-foot">
-        <span>Free local planning &amp; review tools</span>
+        <span>Free local planning and review tools</span>
         <span>Web &amp; Windows</span>
       </div>
     </aside>
@@ -118,14 +117,16 @@
       <div class="auth-card-wrap">
         <div class="auth-card">
           <div class="auth-head">
-            <div class="auth-mark" aria-hidden="true">
-              <img src="/assets/studypilot.svg" width="26" height="26" alt="">
-            </div>
             <h1 id="auth-heading">Sign in to StudyPilot</h1>
             <p id="auth-subtitle" class="auth-subtitle">Continue your courses, daily plans, and Pip sessions.</p>
           </div>
 
-          <div class="auth-status-wrap">
+          <div class="auth-mode-tabs" id="auth-mode-tabs" role="tablist" aria-label="Account mode" hidden>
+            <button id="auth-tab-signin" class="mode-tab" type="button" role="tab" aria-selected="true" aria-controls="auth-form-panel">Sign in</button>
+            <button id="auth-tab-signup" class="mode-tab" type="button" role="tab" aria-selected="false" aria-controls="auth-form-panel">Create account</button>
+          </div>
+
+          <div class="auth-status-wrap" id="auth-status-wrap">
             <p id="auth-message" class="auth-message" role="status" aria-live="polite">Checking for an existing session…</p>
             <button id="auth-retry" class="auth-retry-btn" type="button" hidden>Retry session check</button>
           </div>
@@ -141,17 +142,19 @@
               <span>Continue with Google</span>
             </button>
 
-            <div class="auth-divider" aria-hidden="true"><span>or continue with email</span></div>
+            <div class="auth-divider" aria-hidden="true"><span>or</span></div>
 
-            <form id="auth-email-form" class="auth-form">
+            <form id="auth-email-form" class="auth-form" novalidate>
               <div id="auth-name-label" class="field" hidden>
-                <label class="field-label" for="auth-name">Your name</label>
-                <input id="auth-name" class="field-input" autocomplete="name" maxlength="100" placeholder="Alex Rivera">
+                <label class="field-label" for="auth-name">Full name</label>
+                <input id="auth-name" class="field-input" autocomplete="name" maxlength="100" placeholder="Alex Rivera" aria-describedby="auth-name-error">
+                <p id="auth-name-error" class="field-error" role="alert" hidden></p>
               </div>
 
               <div class="field">
                 <label class="field-label" for="auth-email">Email</label>
-                <input id="auth-email" class="field-input" type="email" autocomplete="username" required maxlength="254" placeholder="you@university.edu">
+                <input id="auth-email" class="field-input" type="email" autocomplete="username" required maxlength="254" placeholder="you@university.edu" aria-describedby="auth-email-error">
+                <p id="auth-email-error" class="field-error" role="alert" hidden></p>
               </div>
 
               <div class="field">
@@ -160,7 +163,7 @@
                   <span id="auth-password-hint" class="field-hint" hidden>8+ characters</span>
                 </div>
                 <div class="password-wrap">
-                  <input id="auth-password" class="field-input" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="Enter your password">
+                  <input id="auth-password" class="field-input" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="Enter your password" aria-describedby="auth-password-error auth-pw-strength-text">
                   <button id="auth-pw-toggle" class="pw-toggle" type="button" aria-label="Reveal input" title="Show password" aria-pressed="false">
                     <svg class="pw-show" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M2.2 10S5.3 4.8 10 4.8 17.8 10 17.8 10 14.7 15.2 10 15.2 2.2 10 2.2 10Z"/>
@@ -172,6 +175,11 @@
                     </svg>
                   </button>
                 </div>
+                <div id="auth-pw-strength" class="pw-strength" hidden aria-live="polite">
+                  <div class="pw-bars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                  <span id="auth-pw-strength-text" class="pw-strength-label">Use 8 or more characters</span>
+                </div>
+                <p id="auth-password-error" class="field-error" role="alert" hidden></p>
               </div>
 
               <button id="auth-submit" class="submit-btn" type="submit">Sign in with email</button>
@@ -183,8 +191,8 @@
             </div>
 
             <div class="guest-box" id="auth-guest-box">
-              <p id="auth-guest-detail" class="guest-detail" hidden>Try the web workspace for two hours. Sign in or create an account to keep going.</p>
               <button id="auth-guest" class="guest-btn" type="button" hidden>Continue as guest</button>
+              <p id="auth-guest-detail" class="guest-detail" hidden>Two-hour preview · local data kept in this browser.</p>
             </div>
           </section>
 
@@ -192,14 +200,14 @@
             <div class="account-chip">
               <span class="account-avatar" id="auth-account-avatar" aria-hidden="true">S</span>
               <div class="account-meta">
-                <span class="account-label">Signed in as</span>
+                <span class="account-label">Signed in</span>
                 <p id="auth-account-name" class="account-name"></p>
               </div>
             </div>
 
             <form id="auth-onboarding" class="auth-form">
               <div class="field">
-                <label class="field-label" for="auth-display-name">What would you like us to call you?</label>
+                <label class="field-label" for="auth-display-name">What should we call you?</label>
                 <input id="auth-display-name" class="field-input" maxlength="100" autocomplete="given-name" required placeholder="Your display name">
               </div>
               <button class="submit-btn" type="submit">Save and open workspace</button>
@@ -217,7 +225,7 @@
         </div>
 
         <p class="auth-legal">
-          Your courses and progress stay on this device unless you choose to save them.
+          Local courses stay on this device unless you save them.
           <a href="/#privacy">Privacy</a> · <a href="/start.html">Desktop app</a>
         </p>
       </div>

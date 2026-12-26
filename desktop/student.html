@@ -30,28 +30,68 @@
     <div class="gateway-story">
       <div id="auth-backdrop" class="ambient" aria-hidden="true"></div>
       <div class="gateway-message">
-        <img src="/desktop/studypilot.svg" alt="" width="44" height="44">
-        <h1>Follow your curiosity.</h1>
-        <p>Plan a course, study alongside Pip, and find your place again tomorrow.</p>
+        <h1>Make progress, not just notes.</h1>
+        <p>Keep your syllabus, daily study budget, checkpoint quizzes, and Pip inside one calm, private workspace.</p>
+        <div class="gateway-preview" aria-hidden="true">
+          <div class="gw-preview-head">
+            <span class="gw-preview-title">Today’s plan</span>
+            <span class="gw-preview-meta">45 min budget</span>
+          </div>
+          <div class="gw-preview-row is-done">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg>
+            <span>Binary search trees</span>
+            <span class="gw-preview-time">20m</span>
+          </div>
+          <div class="gw-preview-row is-active">
+            <span class="gw-preview-dot"></span>
+            <span>AVL rotations</span>
+            <span class="gw-preview-time">25m</span>
+          </div>
+          <div class="gw-preview-progress"><span></span></div>
+          <div class="gw-preview-foot">
+            <span>Checkpoint ready · 1 question</span>
+            <span class="gw-preview-accent">Ask Pip</span>
+          </div>
+        </div>
+        <ul class="gateway-points">
+          <li><strong>Encrypted local profiles</strong><span>Your courses, chats, and notes stay on this device.</span></li>
+          <li><strong>Optional hosted sign-in</strong><span>Sign in or create an account when you want online help.</span></li>
+        </ul>
       </div>
     </div>
     <section class="gateway-form" aria-labelledby="profile-title">
-      <h2 id="profile-title">Open your local profile</h2>
-      <p class="muted">Your courses, chats, and notes stay on this device. You choose what to share with online help.</p>
-      <div class="row" aria-label="Hosted sign-in choices">
-        <button id="entry-google" type="button">Continue with Google</button>
-        <button id="entry-email" type="button">Continue with email</button>
+      <div class="gateway-card">
+        <div class="gateway-card-head">
+          <h2 id="profile-title">Open your local profile</h2>
+          <p class="muted">Your courses, chats, and notes stay on this device. You choose what to share with online help.</p>
+        </div>
+        <div class="hosted-auth-stack" aria-label="Hosted sign-in choices">
+          <button id="entry-google" class="oauth-btn" type="button">
+            <svg class="google-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+            </svg>
+            <span>Continue with Google</span>
+          </button>
+          <div class="hosted-email-row">
+            <button id="entry-email" class="secondary-auth-btn" type="button">Continue with email</button>
+            <button id="entry-signup" class="secondary-auth-btn" type="button">Create account</button>
+          </div>
+        </div>
+        <p id="entry-auth-status" class="entry-status" role="status" hidden></p>
+        <div class="gateway-divider" aria-hidden="true"><span>or continue offline</span></div>
+        <form id="profile-form">
+          <label id="existing-label">Profile<select id="profiles-list"></select></label>
+          <label id="name-label" hidden>Your name<input id="profile-name" maxlength="45" autocomplete="off" placeholder="Alex Rivera"></label>
+          <label>Passphrase<input id="passphrase" type="password" maxlength="200" required placeholder="Enter your local passphrase"></label>
+          <label id="entry-link-label" class="link-check" hidden><input id="entry-link" type="checkbox"> Link the signed-in account to this local profile</label>
+          <button id="profile-submit" class="primary" type="submit">Unlock profile</button>
+        </form>
+        <button id="toggle-profile" class="quiet switch-profile-btn" type="button">Create an offline profile</button>
+        <p id="profile-error" class="error" role="alert"></p>
       </div>
-      <p id="entry-auth-status" role="status" hidden></p>
-      <form id="profile-form">
-        <label id="existing-label">Profile<select id="profiles-list"></select></label>
-        <label id="name-label" hidden>Your name<input id="profile-name" maxlength="45" autocomplete="off"></label>
-        <label>Passphrase<input id="passphrase" type="password" maxlength="200" required></label>
-        <label id="entry-link-label" hidden><input id="entry-link" type="checkbox"> Link the signed-in account to this local profile</label>
-        <button id="profile-submit" class="primary" type="submit">Unlock profile</button>
-      </form>
-      <button id="toggle-profile" class="quiet" type="button">Create an offline profile</button>
-      <p id="profile-error" class="error" role="alert"></p>
     </section>
   </div>
 </main>

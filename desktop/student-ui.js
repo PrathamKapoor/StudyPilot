@@ -100,7 +100,74 @@ function renderGatewayStatus() {
   $('chat-mode').textContent = offlineHelp ? 'Offline lesson help' : gatewayLabels[gatewayStatus] || gatewayLabels.incomplete;
   $('ai-settings').textContent = connected ? 'Connection' : 'Connect AI';
 }
-function connectionDialog() {
+function scorePassword(value) {
+  if (!value) return { level: 0, label: 'Use 8 or more characters' };
+  let score = 0;
+  if (value.length >= 8) score++;
+  if (value.length >= 12) score++;
+  if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score++;
+  if (/\d/.test(value) && /[^A-Za-z0-9]/.test(value)) score++;
+  else if (/\d/.test(value) || /[^A-Za-z0-9]/.test(value)) score = Math.max(score, value.length >= 8 ? 2 : 1);
+  const clamped = Math.min(4, Math.max(1, value.length < 8 ? 1 : score));
+  const labels = ['', 'Too short', 'Fair', 'Good', 'Strong'];
+  return { level: clamped, label: value.length < 8 ? 'Need 8+ characters' : labels[clamped] };
+}
+function passwordField(labelText, pwInput) {
+  const label = make('label', labelText);
+  pwInput.setAttribute('aria-label', labelText);
+  const wrap = make('div', undefined, 'auth-pw-wrap');
+  const toggle = make('button', 'Show', 'auth-pw-eye');
+  toggle.type = 'button';
+  toggle.setAttribute('aria-label', 'Reveal input');
+  toggle.setAttribute('aria-pressed', 'false');
+  toggle.style.width = 'auto';
+  toggle.style.paddingInline = '8px';
+  toggle.style.fontSize = '12px';
+  toggle.onclick = () => {
+    const show = pwInput.type === 'password';
+    pwInput.type = show ? 'text' : 'password';
+    toggle.textContent = show ? 'Hide' : 'Show';
+    toggle.setAttribute('aria-pressed', String(show));
+    toggle.setAttribute('aria-label', show ? 'Hide input' : 'Reveal input');
+  };
+  wrap.append(pwInput, toggle);
+  label.append(wrap);
+  return label;
+}
+function authMeter() {
+  const wrap = make('div', undefined, 'auth-pw-meter');
+  wrap.dataset.level = '0';
+  const bars = make('div', undefined, 'auth-pw-bars');
+  for (let i = 0; i < 4; i++) bars.append(make('span'));
+  const text = make('small', 'Use 8 or more characters');
+  wrap.append(bars, text);
+  return { wrap, update(value) {
+    const result = scorePassword(value);
+    wrap.dataset.level = String(result.level);
+    text.textContent = result.label;
+  } };
+}
+function createHostedTabs(initialMode, onChange) {
+  const tabs = make('div', undefined, 'auth-modal-tabs');
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Account mode');
+  const signInTab = make('button', 'Sign in');
+  const signUpTab = make('button', 'Create account');
+  signInTab.type = signUpTab.type = 'button';
+  signInTab.setAttribute('role', 'tab');
+  signUpTab.setAttribute('role', 'tab');
+  const selectMode = mode => {
+    signInTab.setAttribute('aria-selected', String(mode === 'signin'));
+    signUpTab.setAttribute('aria-selected', String(mode === 'signup'));
+    onChange(mode);
+  };
+  signInTab.onclick = () => selectMode('signin');
+  signUpTab.onclick = () => selectMode('signup');
+  tabs.append(signInTab, signUpTab);
+  selectMode(initialMode);
+  return { tabs, selectMode };
+}
+function connectionDialog(initialMode = 'signin') {
   const children = [make('p', gatewayLabels[gatewayStatus] || gatewayLabels.incomplete),
     make('p', 'Hosted AI accepts reviewed public study text. Your profile, local files and progress stay on this device.', 'muted')];
   if (connected) {
@@ -110,49 +177,82 @@ function connectionDialog() {
       renderGatewayStatus(); $('dialog').close();
     }));
   } else if (emailAvailable && gatewayStatus !== 'offline') {
-    const form = make('form'), email = input('', 'email', 254), password = input('', 'password', 128);
+    let mode = initialMode;
+    const notice = make('p', '', 'auth-modal-info'); notice.hidden = true;
+    const form = make('form', undefined, 'auth-modal-form');
+    const nameInput = input('', 'text', 100); nameInput.autocomplete = 'name'; nameInput.placeholder = 'Alex Rivera';
+    const nameField = field('Full name', nameInput);
+    const email = input('', 'email', 254), password = input('', 'password', 128);
     email.required = password.required = true;
     email.autocomplete = 'username'; password.autocomplete = 'current-password';
+    const meter = authMeter();
+    password.oninput = () => { if (mode === 'signup') meter.update(password.value); };
     const link = make('input'); link.type = 'checkbox'; link.required = true;
+    const linkLabel = make('label', '', 'link-check');
+    linkLabel.style.display = 'flex'; linkLabel.style.alignItems = 'center'; linkLabel.style.gap = '8px'; linkLabel.style.fontWeight = '450';
+    link.style.width = 'auto';
+    linkLabel.append(link, ' Link this hosted account to the unlocked local profile');
     const submit = button('Sign in to hosted AI', () => {}, 'primary');
     submit.type = 'submit'; submit.onclick = null;
-    form.append(field('Hosted email', email), field('Hosted password', password),
-      field('Link this hosted account to the unlocked local profile', link), submit,
-      button('Continue with Google', async () => {
-        if (!link.checked) { link.reportValidity(); return; }
-        const owner = profile, dialog = $('dialog');
-        const cancel = () => action('gateway-google-cancel').catch(() => {});
-        modal('Continue with Google', make('p', 'Finish signing in in your system browser. StudyPilot will verify the session and link this profile.'),
-          button('Cancel Google sign-in', cancel));
-        dialog.addEventListener('close', cancel, { once: true });
-        try {
-          await action('gateway-google', { link: true });
-          if (profile !== owner) return;
-          connected = true; offlineHelp = false; gatewayStatus = 'connected';
-          renderGatewayStatus();
-          dialog.removeEventListener('close', cancel);
-          dialog.close();
-        } catch (error) {
-          if (profile !== owner) return;
-          if (dialog.open) connectionDialog();
-          throw error;
-        } finally { dialog.removeEventListener('close', cancel); password.value = ''; }
-      }));
+    const googleBtn = button('Continue with Google', async () => {
+      if (!link.checked) { link.reportValidity(); return; }
+      const owner = profile, dialog = $('dialog');
+      const cancel = () => action('gateway-google-cancel').catch(() => {});
+      modal('Continue with Google', make('p', 'Finish signing in in your system browser. StudyPilot will verify the session and link this profile.'),
+        button('Cancel Google sign-in', cancel));
+      dialog.addEventListener('close', cancel, { once: true });
+      try {
+        await action('gateway-google', { link: true });
+        if (profile !== owner) return;
+        connected = true; offlineHelp = false; gatewayStatus = 'connected';
+        renderGatewayStatus();
+        dialog.removeEventListener('close', cancel);
+        dialog.close();
+      } catch (error) {
+        if (profile !== owner) return;
+        if (dialog.open) connectionDialog(mode);
+        throw error;
+      } finally { dialog.removeEventListener('close', cancel); password.value = ''; }
+    }, 'oauth-btn');
+    const { tabs } = createHostedTabs(initialMode, next => {
+      mode = next;
+      const isSignup = next === 'signup';
+      nameField.hidden = !isSignup;
+      nameInput.required = isSignup;
+      meter.wrap.hidden = !isSignup;
+      password.minLength = isSignup ? 8 : 0;
+      password.autocomplete = isSignup ? 'new-password' : 'current-password';
+      submit.textContent = isSignup ? 'Create account & link' : 'Sign in to hosted AI';
+      notice.hidden = true;
+      if (isSignup) meter.update(password.value);
+    });
+    const divider = make('div', undefined, 'auth-modal-divider'); divider.append(make('span', 'or'));
+    form.append(nameField, field('Hosted email', email), passwordField('Hosted password', password), meter.wrap, linkLabel, submit);
     form.onsubmit = event => {
       event.preventDefault();
       if (submit.disabled) return;
       run(async () => {
         const owner = profile;
         submit.disabled = true;
+        notice.hidden = true;
+        $('dialog-error').hidden = true;
         try {
-          await action('gateway-email', { email: email.value.trim(), password: password.value, link: link.checked });
+          const payload = mode === 'signup'
+            ? { name: nameInput.value.trim(), email: email.value.trim(), password: password.value, link: link.checked }
+            : { email: email.value.trim(), password: password.value, link: link.checked };
+          const result = await action(mode === 'signup' ? 'gateway-signup' : 'gateway-email', payload);
           if (profile !== owner) return;
+          if (result?.verificationRequired) {
+            notice.textContent = 'Account created. Check your inbox for verification, then sign in.';
+            notice.hidden = false;
+            return;
+          }
           connected = true; offlineHelp = false; gatewayStatus = 'connected';
           renderGatewayStatus(); $('dialog').close();
-        } finally { submit.disabled = false; password.value = ''; }
+        } finally { submit.disabled = false; password.value = ''; meter.update(''); }
       });
     };
-    children.push(form);
+    children.push(tabs, notice, googleBtn, divider, form);
   }
   children.push(button(offlineHelp ? 'Use hosted AI for the next request' : 'Use offline lesson help', () => {
     offlineHelp = !offlineHelp; renderGatewayStatus(); $('dialog').close(); $('question').focus();
@@ -200,32 +300,71 @@ async function entrySignIn(method, fields) {
   const dialog = $('dialog');
   dialog.addEventListener('close', close, { once: true });
   try {
-    await action('entry-' + method, fields);
+    const authResult = await action('entry-' + method, fields);
+    if (authResult?.verificationRequired) {
+      dialog.removeEventListener('close', close);
+      return authResult;
+    }
     entrySignedIn = true;
     entryStatus('Signed in. Unlock an existing profile or create one, then select the link option to connect it.');
     dialog.removeEventListener('close', close);
     dialog.close();
+    return authResult;
   } finally { dialog.removeEventListener('close', close); }
 }
-$('entry-google').onclick = () => run(() => entrySignIn('google'));
-$('entry-email').onclick = () => {
-  const form = make('form'), email = input('', 'email', 254), password = input('', 'password', 128);
+function openEntryAuthModal(initialMode = 'signin') {
+  let mode = initialMode;
+  const notice = make('p', '', 'auth-modal-info'); notice.hidden = true;
+  const form = make('form', undefined, 'auth-modal-form');
+  const nameInput = input('', 'text', 100); nameInput.autocomplete = 'name'; nameInput.placeholder = 'Alex Rivera';
+  const nameField = field('Full name', nameInput);
+  const email = input('', 'email', 254), password = input('', 'password', 128);
   email.required = password.required = true;
-  email.autocomplete = 'username'; password.autocomplete = 'current-password';
+  email.autocomplete = 'username'; email.placeholder = 'you@university.edu';
+  const meter = authMeter();
+  password.oninput = () => { if (mode === 'signup') meter.update(password.value); };
   const submit = make('button', 'Sign in with email', 'primary');
   submit.type = 'submit';
-  form.append(field('Email', email), field('Password', password), submit);
+  const { tabs } = createHostedTabs(initialMode, next => {
+    mode = next;
+    const isSignup = next === 'signup';
+    $('dialog-title').textContent = isSignup ? 'Create your account' : 'Continue with email';
+    nameField.hidden = !isSignup;
+    nameInput.required = isSignup;
+    meter.wrap.hidden = !isSignup;
+    password.minLength = isSignup ? 8 : 0;
+    password.autocomplete = isSignup ? 'new-password' : 'current-password';
+    password.placeholder = isSignup ? 'Minimum 8 characters' : 'Enter your password';
+    submit.textContent = isSignup ? 'Create account' : 'Sign in with email';
+    notice.hidden = true;
+    $('dialog-error').hidden = true;
+    if (isSignup) meter.update(password.value);
+  });
+  form.append(nameField, field('Email', email), passwordField('Password', password), meter.wrap, submit);
   form.onsubmit = event => {
     event.preventDefault();
     if (submit.disabled) return;
     submit.disabled = true;
+    notice.hidden = true;
+    $('dialog-error').hidden = true;
     run(async () => {
-      try { await entrySignIn('email', { email: email.value.trim(), password: password.value }); }
-      finally { submit.disabled = false; password.value = ''; }
+      try {
+        const payload = mode === 'signup'
+          ? { name: nameInput.value.trim(), email: email.value.trim(), password: password.value }
+          : { email: email.value.trim(), password: password.value };
+        const result = await entrySignIn(mode === 'signup' ? 'signup' : 'email', payload);
+        if (result?.verificationRequired) {
+          notice.textContent = 'Account created. Check your inbox for verification, then sign in.';
+          notice.hidden = false;
+        }
+      } finally { submit.disabled = false; password.value = ''; meter.update(''); }
     });
   };
-  modal('Continue with email', form);
-};
+  modal(initialMode === 'signup' ? 'Create your account' : 'Continue with email', tabs, notice, form);
+}
+$('entry-google').onclick = () => run(() => entrySignIn('google'));
+$('entry-email').onclick = () => openEntryAuthModal('signin');
+if ($('entry-signup')) $('entry-signup').onclick = () => openEntryAuthModal('signup');
 function profileMode(create) {
   creating = create;
   $('profile-title').textContent = create ? 'Create a local profile' : 'Open your local profile';

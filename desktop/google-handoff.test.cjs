@@ -109,3 +109,37 @@ test('Google rejects unsafe launch targets and keeps email sign-in working', asy
   assert.equal(await hosted.signIn('learner@example.test', 'example-password', signal), sessionToken);
   assert.deepEqual(calls, ['social', 'email', 'get-session', 'token']);
 });
+
+test('hosted email sign-up supports immediate sessions, verification pending, and input checks', async () => {
+  const signal = new AbortController().signal;
+  const calls = [];
+  const immediate = createHostedAuth(auth, 'http://localhost:3000', async (target, opts) => {
+    const path = new URL(target).pathname.split('/').at(-1);
+    calls.push(path);
+    if (path === 'email') {
+      const body = JSON.parse(opts.body);
+      assert.equal(body.name, 'Alex Rivera');
+      assert.equal(body.email, 'alex@example.test');
+      assert.equal(body.password, 'strong-password-1');
+      return Response.json({ session: { id: 's1' }, user: { id: 'u1' } }, {
+        headers: { 'Set-Cookie': 'session=signup-cookie; HttpOnly' },
+      });
+    }
+    assert.equal(opts.headers.Cookie, 'session=signup-cookie');
+    return Response.json(path === 'get-session' ? { session: { id: 's1' } } : { token: sessionToken });
+  });
+  await assert.rejects(immediate.signUp(' ', 'alex@example.test', 'strong-password-1', signal), /Enter your name/);
+  await assert.rejects(immediate.signUp('Alex', 'not-an-email', 'strong-password-1', signal), /valid email/);
+  await assert.rejects(immediate.signUp('Alex', 'alex@example.test', 'short', signal), /at least 8/);
+  assert.deepEqual(await immediate.signUp(' Alex Rivera ', ' alex@example.test ', 'strong-password-1', signal), {
+    token: sessionToken, verificationRequired: false,
+  });
+  assert.deepEqual(calls, ['email', 'get-session', 'token']);
+
+  const verifyPending = createHostedAuth(auth, 'http://localhost:3000', async () => {
+    return Response.json({ user: { id: 'u2' } });
+  });
+  assert.deepEqual(await verifyPending.signUp('Sam', 'sam@example.test', 'strong-password-2', signal), {
+    token: null, verificationRequired: true,
+  });
+});

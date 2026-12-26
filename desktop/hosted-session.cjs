@@ -50,6 +50,29 @@ function createHostedAuth(value, trustedOrigin = 'http://localhost:3000', fetche
       await request('/sign-in/email', signal, { email, password, rememberMe: false });
       return token(signal);
     },
+    async signUp(name, email, password, signal) {
+      cookies.clear();
+      const trimmedName = typeof name === 'string' ? name.trim() : '';
+      const trimmedEmail = typeof email === 'string' ? email.trim() : '';
+      if (!trimmedName || trimmedName.length > 100) throw Error('Enter your name to create an account.');
+      if (trimmedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) throw Error('Enter a valid email address.');
+      if (typeof password !== 'string' || password.length < 8 || password.length > 128) throw Error('Use a password of at least 8 characters.');
+      const response = await request('/sign-up/email', signal, {
+        name: trimmedName, email: trimmedEmail, password,
+      }).catch(error => {
+        if (/Too many/.test(error.message)) throw error;
+        throw Error('Could not create account. If you already have an account, sign in.');
+      });
+      if (!response?.session && !cookies.size) {
+        return { token: null, verificationRequired: true };
+      }
+      try {
+        const issued = await token(signal);
+        return { token: issued, verificationRequired: false };
+      } catch {
+        return { token: null, verificationRequired: true };
+      }
+    },
     async signInGoogle(openBrowser, signal) {
       cookies.clear();
       return googleHandoff({
