@@ -111,6 +111,10 @@ function buildDraft(input) {
     body: section.body || 'Add an explanation from your course notes or an authoritative reference before studying this lesson.',
     example: '', locator: section.locator || '', sources: [], quiz: null,
   }));
+  for (const [index, section] of sections.entries()) {
+    const lesson = require('../webchat/src/planning.js').grounded(section.title,[{label:input.syllabusName || 'Syllabus',text:syllabus}]);
+    if (lesson) rows[index] = {...rows[index], ...lesson, locator:lesson.citation.slice(0,100)};
+  }
   if (selected && sections.length) {
     const unused = new Set(selected);
     for (const [index, section] of sections.entries()) {
@@ -136,8 +140,14 @@ function buildDraft(input) {
 function syllabusSections(content) {
   const lines = content.split(/\r?\n/);
   const numbered = lines.filter(line => /^\s*\d+[.)]\s+/.test(line));
-  if (numbered.length && lines.some(line => /^\[Page \d+\]/.test(line))) {
-    return numbered.map((line,index) => ({title:text(line.replace(/^\s*\d+[.)]\s+/, ''),100,true),body:'',locator:'Outline entry '+(index+1)}));
+  if (numbered.length && (lines.find(line=>line.trim())===numbered[0] || lines.some(line => /^\[Page \d+\]/.test(line)))) {
+    const sections = [];
+    for (const line of lines) {
+      if (/^\s*\d+[.)]\s+/.test(line)) {
+        sections.push({title:text(line.replace(/^\s*\d+[.)]\s+/, ''),100,true),body:'',locator:'Outline entry '+(sections.length+1)});
+      } else if (sections.length && !/^\[Page \d+\]/.test(line)) sections.at(-1).body += line+'\n';
+    }
+    return sections.map(section=>({...section,body:text(section.body.trim(),14000)}));
   }
   const headingText = line => line.match(/^#{1,4}\s+(\S.*)/)?.[1]
     || line.match(/^\s*((?:module|unit|week|chapter|lecture)\s+\d+\b.{0,95})$/i)?.[1]

@@ -32,28 +32,16 @@ function saveSemester(data, fields) {
   else records.push({ ...patch, id: randomUUID(), archived: false, subjects: [], timetable: [], versions: [], deadlines: [] });
 }
 function parseCsv(value) {
-  const records = [];
-  let row = [], cell = '', quoted = false;
-  function separator() { row.push(cell.trim()); cell = ''; }
-  function next() { separator(); if (row.some(Boolean)) records.push(row); row = []; }
-  for (let i = 0; i < value.length; i++) {
-    const ch = value[i];
-    if (ch === '"') {
-      if (quoted && value[i + 1] === '"') { cell += ch; i++; }
-      else if (quoted || !cell.trim()) quoted = !quoted;
-      else throw Error('A CSV quote must start a cell.');
-    } else if (!quoted && ch === ',') separator();
-    else if (!quoted && ch === '\n') next();
-    else cell += ch;
-  }
-  if (quoted) throw Error('The timetable has an unclosed CSV quotation.');
-  next();
+  const rows = require('../webchat/src/timetable.js').csvRows(value);
+  const invalid = rows.find(row => row.invalid);
+  if (invalid) throw Error('Invalid or unclosed CSV quotation at row ' + invalid.line + '.');
+  const records = rows.map(row => row.fields);
   const headers = records.shift()?.map(header => normalized(header.replace(/^\uFEFF/, '')));
   if (!headers || !['subject', 'day', 'start', 'end'].every(key => headers.includes(key)) || new Set(headers).size !== headers.length) {
     throw Error('Use CSV headings Subject, Day, Start and End. Optional headings are Code, Faculty, Room, Type, Batch and Elective.');
   }
   return records.map((values, index) => {
-    if (values.length !== headers.length) throw Error('CSV row ' + (index + 2) + ' has the wrong number of fields.');
+    if (values.length !== headers.length) throw Error('CSV row ' + rows[index+1].line + ' has the wrong number of fields.');
     return Object.fromEntries(headers.map((key, i) => [key, values[i]]));
   });
 }

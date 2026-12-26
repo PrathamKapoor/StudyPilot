@@ -208,9 +208,22 @@ if __name__ == "__main__":
             expect(page.locator("#transcript .turn")).to_have_count(4)
             screenshot(page, "04-chat")
             screenshot_matrix(page, "active-conversation")
+            from datetime import date, timedelta
+            page.get_by_text('Checkpoint timetable', exact=True).click()
+            tomorrow = str(date.today() + timedelta(days=1))
+            page.get_by_label('Available windows', exact=False).fill(tomorrow+' 17:00 19:00')
+            page.get_by_role('button', name='Commit timetable').click()
             page.get_by_role("radio").first.check()
             page.get_by_role("button", name="Check answer").click()
             expect(page.locator("#quiz-feedback")).to_contain_text("Try again")
+            revision = page.locator('details').filter(has_text='Checkpoint timetable').last
+            expect(revision).to_contain_text('Review AVL rotations')
+            revision.get_by_role('button', name='Decline', exact=True).click()
+            page.get_by_text('Checkpoint timetable', exact=True).click()
+            revision.get_by_role('button', name='Reconsider', exact=True).click()
+            for choice in ('Apply','Undo','Apply'):
+                revision.get_by_role('button', name=choice, exact=True).click()
+            expect(revision.locator('pre').first).to_contain_text('Review AVL rotations')
             screenshot(page, "05-checkpoint")
             screenshot_matrix(page, "quiz")
             page.get_by_role("button", name="Retry checkpoint").click()

@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { Profiles } = require('./profiles.cjs');
+const calendar = require('./calendar.cjs');
 const { buildDraft, cleanCourse, studyPlan, sources, text, integer } = require('./learning.cjs');
 const { hostedAvailable, hostedReply, reviewedText, lessonReply } = require('./conversation.cjs');
 const { assertShareable } = require('./privacy.cjs');
@@ -130,10 +131,11 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       requireActive();
       return academicStore.timetablePreview(input.text, input.name);
     },
-    'timetable-approve': input => update(data => academicStore.approveTimetable(academicStore.semester(data, input.id), input)),
+    'timetable-approve': input => update(data => { calendar.invalidate(data); academicStore.approveTimetable(academicStore.semester(data, input.id), input); }),
     'timetable-restore': input => update(data => {
       const term = academicStore.semester(data, input.id), version = term.versions.find(row => row.id === input.versionId);
       if (!version) throw Error('Timetable revision unavailable.');
+      calendar.invalidate(data);
       academicStore.approveTimetable(term, { approve: true, rows: version.entries, acceptConflicts: input.acceptConflicts === true });
     }),
     'semester-deadline': input => update(data => {
@@ -143,10 +145,12 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       const date = new Date(input.date + 'T00:00:00Z');
       if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== input.date) throw Error('Enter a valid calendar date.');
       const associated = input.subjectId ? academicStore.subject(term, input.subjectId).id : null;
+      calendar.invalidate(data);
       list.push({ id: randomUUID(), title: text(input.title, 150, true), date: input.date, kind: input.kind, subjectId: associated });
     }),
     'semester-deadline-delete': input => update(data => {
       const term = academicStore.semester(data, input.id);
+      calendar.invalidate(data);
       term.deadlines = term.deadlines.filter(row => row.id !== input.deadlineId);
     }, true),
     'policy-preview': async input => {
@@ -267,6 +271,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       return studyPlan({ ...selected, minutes: input.minutes === undefined ? selected.minutes : integer(input.minutes, 5, 120) }, selected.progress);
     },
     'course-save': input => update(data => {
+      calendar.invalidate(data);
       const clean = cleanCourse(input);
       const existing = data.courses.findIndex(item => item.id === clean.id);
       if (existing < 0 && data.courses.length >= 24) throw Error('Export or remove a course before adding another.');
@@ -314,6 +319,10 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       if (!found) throw Error('That source is unavailable in this lesson.');
       return shell.openExternal(found.url).then(() => true);
     },
+    'calendar-commit': input => update(data => {
+      calendar.commit(data, course(input.courseId, data), {windows:text(input.windows, 12000, true)});
+    }),
+    'calendar-choice': input => update(data => calendar.decide(course(input.courseId, data), input.choice)),
     'plan-accept': input => update(data => {
       const selected = course(input.courseId, data), available = integer(input.minutes, 5, 120);
       selected.minutes = available;
@@ -322,6 +331,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     'course-delete': input => update(data => {
       course(input.courseId, data);
       if (pending) throw Error('Stop the reply before deleting a course.');
+      calendar.invalidate(data);
       data.courses = data.courses.filter(row => row.id !== input.courseId);
       data.threads = data.threads.filter(row => row.courseId !== input.courseId);
       if (data.activeCourse === input.courseId) data.activeCourse = data.courses[0]?.id || null;
@@ -366,6 +376,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
         if (!current.quiz) throw Error('This lesson has no graded quiz.');
         const choice = integer(input.value, 0, current.quiz.choices.length - 1);
         record.attempts = [...record.attempts.slice(-39), { choice, correct: choice === current.quiz.correct, at: Date.now() }];
+        calendar.checkpoint(selected, current, record);
         if (record.complete) record.reviewAt = reviewDue(record, Date.now());
       } else if (input.field === 'note') record.note = text(input.value, 12000);
       else if (input.field === 'scroll') record.scroll = integer(input.value, 0, 100000);
@@ -382,6 +393,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     },
     'material-remove': input => update(data => {
       const selected = course(input.courseId, data);
+      calendar.invalidate(data);
       selected.materials = selected.materials.filter(item => item.id !== input.id);
     }, true),
     source: input => {

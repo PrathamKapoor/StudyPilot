@@ -1,0 +1,37 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {commit,checkpoint,decide,invalidate}=require('./calendar.cjs');
+const academic=require('./academic.cjs');
+const {buildDraft}=require('./learning.cjs');
+
+test('quoted class and earlier work survive decline, apply, undo and serialized restore',()=>{
+ const now=new Date(2031,3,6,12);
+ const term={timetable:[],subjects:[],versions:[],deadlines:[]};
+ const {rows}=academic.timetablePreview('Subject,Code,Day,Start,End\r\n"Planning, studio",PS311,Monday,16:00,17:00','week.csv');
+ academic.approveTimetable(term,{rows,approve:true});
+ const a={id:'one',title:'Testing',deadline:'2031-04-08',minutes:30};
+ const b={id:'two',title:'Design',deadline:'2031-04-07',modules:[{lessons:[{title:'Draft',minutes:25,id:'draft'}]}],progress:{}};
+ const data={academic:{semesters:[term]},courses:[a,b]};
+ commit(data,a,{windows:'2031-04-07 16:00 17:25\n2031-04-08 14:00 14:20'},now);
+ const original=structuredClone(a.calendar);
+ assert.match(original.summary,/17:00–17:25 · Design/);
+ checkpoint(a,{title:'Unit tests',id:'quiz',locator:'Notes',quiz:{explanation:'Check one component.'}},{attempts:[{correct:false}]},now);
+ decide(a,'Decline');assert.deepEqual(a.calendar,original);
+ decide(a,'Reconsider');decide(a,'Apply');
+ assert.match(a.calendar.summary,/14:00–14:15 · Review Unit tests/);
+ assert.match(a.calendar.summary,/17:00–17:25 · Design/);
+ const restored=JSON.parse(JSON.stringify(a));
+ decide(restored,'Undo');
+ assert.equal(restored.calendar.summary,original.summary);
+ decide(restored,'Apply');assert.equal(restored.calendar.summary,a.calendar.summary);
+ invalidate(data);assert.equal(a.revision,undefined);assert.equal(a.calendar,undefined);
+});
+
+test('native local reading uses complete source evidence and abstains on a denial',()=>{
+ const draft=claim=>buildDraft({topic:'Materials',goal:'Prep',level:'Beginner',minutes:25,syllabusName:'unit.txt',
+  syllabus:'1. Thermodynamics\n'+claim}).modules[0].lessons[0];
+ const yes=draft('Heat flows from a hotter object to a colder object.');
+ assert.equal(yes.quiz.choices[yes.quiz.correct],'From hotter to colder');
+ assert.match(yes.body,/unit.txt/);
+ assert.equal(draft('It is wrong that heat flows from a hotter object to a colder object.').quiz,null);
+});

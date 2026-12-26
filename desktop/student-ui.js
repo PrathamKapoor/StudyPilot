@@ -899,7 +899,7 @@ function renderLesson(restore = true) {
     diagram.setAttribute('aria-label', 'Rotate right at 30. The new root is 20, with left child 10 and right child 30.');
     article.append(diagram);
   }
-  if (lesson.quiz) article.append(quizUI(course, lesson, record));
+  if (lesson.quiz) article.append(quizUI(course, lesson, record), studyCalendar(course));
   const hostedSources = course.gatewayEvidence?.[lesson.id] || [];
   if (hostedSources.length) {
     article.append(make('h2', 'Verified sources'));
@@ -959,6 +959,32 @@ function startReading(course, lesson) {
 }
 function progressChange(course, lesson, fieldName, value) {
   return update('progress', { courseId: course.id, lessonId: lesson.id, field: fieldName, value });
+}
+function studyCalendar(course) {
+  const panel = make('details'), edit = course.revision;
+  panel.open = Boolean(edit && !edit.declined);
+  const windows = area(course.calendar?.input || '', 12000);
+  windows.placeholder = 'YYYY-MM-DD 18:00 19:00';
+  const report = make('pre', course.calendar?.summary || 'Include the next lesson from other courses and exclude semester meetings.');
+  report.style.whiteSpace = 'pre-wrap';
+  panel.append(make('summary', 'Checkpoint timetable'), report, field('Available windows · one date, start and end per line', windows),
+    button('Commit timetable', async () => {
+      if (course.calendar && !confirm('Replace your existing timetable and its revision?')) return;
+      await update('calendar-commit', {courseId:course.id, windows:windows.value});
+      renderLesson(false);
+    }));
+  if (edit) {
+    const comparison = make('pre', edit.evidence+'\n'+edit.after.reason+'\nPrevious\n'+edit.before.summary+'\nProposed\n'+edit.after.summary);
+    comparison.style.whiteSpace = 'pre-wrap';
+    panel.append(comparison);
+    for (const choice of edit.declined ? ['Reconsider'] : edit.applied ? ['Undo'] : ['Apply','Decline']) {
+      panel.append(button(choice, async () => {
+        await update('calendar-choice', {courseId:course.id, choice});
+        renderLesson(false);
+      }));
+    }
+  }
+  return panel;
 }
 function quizUI(course, lesson, record) {
   const quiz = lesson.quiz, form = make('form'), group = make('fieldset', undefined, 'quiz');
