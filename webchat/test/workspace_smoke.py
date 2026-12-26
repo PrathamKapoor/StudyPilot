@@ -44,7 +44,8 @@ with WorkspaceServer(('127.0.0.1', 0), Handler) as server, sync_playwright() as 
                 'data: {"event":"text","text":"**Compare** the heights. $h=1$."}\n\n'
                 'data: {"event":"done","finish":"stop"}\n\n'))
 
-        page.route('**/api/chat', reply)
+        # Route before opening either page. Enabling interception mid-load can strand popup module requests.
+        page.context.route('**/api/chat', reply)
         page.goto(origin+'/study.html')
         expect(page.get_by_role('heading', name='What do you want to learn?')).to_be_visible()
         assert page.evaluate('document.documentElement.scrollWidth === innerWidth')
@@ -70,7 +71,6 @@ with WorkspaceServer(('127.0.0.1', 0), Handler) as server, sync_playwright() as 
             opener.get_by_role('button', name='Approve course').click()
         page=opened.value
         page.on('pageerror',lambda error:errors.append(str(error)))
-        page.route('**/api/chat',reply)
         try:
             page.wait_for_function("!location.hash.startsWith('#transfer-') && document.querySelector('#course-title')?.textContent === 'Ocean circulation'", timeout=31000)
         except Exception:
