@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {availability,allocate,meetings,propose} from '../src/semester.js';
+import {resolve} from '../src/facts.js';
+import {makeCourseDraft,matchLibrary} from '../src/planning.js';
+import handler,{validateChat} from '../api/chat.js';
+
+test('unseen notices preserve subject and correction regardless of order',()=>{
+ const sources=['Office R7, issued 3 May 2031\nCHE402 exam: 9 May 2031\nPHY111 exam: 7 May 2031',
+ 'Office R8, issued 4 May 2031\nCorrection to R7. CHE402 exam moved from 9 May to 15 May 2031.',
+ 'Unverified CHE402 exam might be 16 May 2031'].map((text,i)=>({label:String(i),text}));
+ for(const order of [sources,[...sources].reverse()]){
+  const [fact]=resolve('CHE402 ka paper kab?',order);
+  assert.equal(fact.choice.value,'15 May 2031');
+  assert.equal(fact.hits.length,3);
+  assert.ok(fact.conflict);
+  assert.equal(resolve('PHY111 exam?',order)[0].choice.value,'7 May 2031');
+ }
+});
+test('short records and inline facts have correct provenance',()=>{
+ const text='ENV404\nExam: 18 Sep\nLab: 22 Sep\nRoom: A3\nAttendance: 80%';
+ for(const inline of [true,false]){
+  const result=resolve((inline?text+'\n':'')+'ENV404 exam lab room attendance?',inline?[]:[{text,label:'notes'}]);
+  assert.deepEqual(result.map(r=>r.choice.value),['18 Sep','22 Sep','80%','A3']);
+  assert.equal(result[0].choice.provenance,inline?'message':'attachment');
+ }
+});
+test('study slots deduplicate meetings and preserve work on review',()=>{
+ const now=new Date(2030,0,1,12),m={text:'Subject,Code,Day,Start,End\nArt,AR200,Wednesday,09:00,11:00'};
+ const busy=meetings([m,m]);
+ assert.equal(busy.length,1);
+ const plan={busy,cap:30,windows:availability('2030-01-02 09:00 11:00\n2030-01-02 16:00 16:30\n2030-01-03 16:00 16:30'),tasks:[{id:'a',label:'Art',minutes:30}]};
+ plan.result=allocate(plan,now);
+ const before=structuredClone(plan),attempt={id:'x',topic:'Lighting'};
+ const next=propose(plan,attempt,now);
+ assert.deepEqual(next.result.blocks.map(b=>[b.start,b.end]),[[960,975],[975,990],[960,975]]);
+ assert.equal(propose(next,attempt,now),null);
+ assert.equal(propose(plan,{...attempt,correct:true},now),null);
+ assert.deepEqual(plan,before);
+ assert.equal(allocate({...plan,tasks:[{id:'b',minutes:90,deadline:'2030-01-02'}]},now).missing[0].minutes,60);
+ assert.throws(()=>availability('2030-02-30 11:00 12:00'));
+ assert.throws(()=>allocate({...plan,tasks:[{id:'a',minutes:10,deadline:'2029-01-01'}]},now));
+});
+test('aliases and syllabus coverage',()=>{
+ for(const name of ['Python','Python programming','DBMS'])assert.ok(matchLibrary(name));
+ assert.equal(matchLibrary('C'),undefined);
+ assert.throws(()=>matchLibrary('DBMS and Python'));
+ const answers={topic:'Science',level:'Starting out',minutes:10,syllabus:Array.from({length:13},(_,i)=>'Topic '+i).join('\n')};
+ const draft=makeCourseDraft(answers);
+ assert.equal(draft.course.modules.length,13);
+ assert.ok(draft.course.modules.every(m=>m.lessons[0].ungraded));
+ assert.throws(()=>makeCourseDraft({...answers,deadline:'2001-01-01'}));
+});
+test('exact approval and shared cutoff',async t=>{
+ const message='  Check this Δ  ',body={message,confirm:true,tier:'1.7b',source:'demo'};
+ assert.ok(validateChat(body).payload.prompt.endsWith(message));
+ const cutoff=Date.parse('2026-12-31T05:00:00Z');
+ let status,payload;
+ const res={setHeader(){},on(){},status(n){status=n;return this},json(x){payload=x}};
+ for(const delta of [-1,0,1]){
+  const mock=t.mock.method(Date,'now',()=>cutoff+delta);
+  await handler({method:'GET'},res);
+  assert.equal(payload.demo,delta<0);
+  if(delta>=0){await handler({method:'POST',body,headers:{}},res);assert.equal(status,503)}
+  mock.mock.restore();
+ }
+});

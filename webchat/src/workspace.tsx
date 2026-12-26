@@ -12,9 +12,9 @@ import { makeCourseDraft } from './planning';
 type ListItem = { id: string; title: string; updated: number };
 type Answers = { topic: string; level: string; minutes: number; deadline: string; syllabus: string };
 type Draft = {
-  course: { id: string; title: string; description: string; category: string; modules: { title: string; lessons: { title: string }[] }[] };
+  course: { id: string; title: string; description: string; category: string; modules: { title: string; lessons: { title: string; ungraded?:boolean; citation?:string }[] }[] };
   budget: number;
-  hasAuthoredLessons: boolean;
+  hasAuthoredLessons: boolean; duplicates?:number;
 };
 const palette = ['#0A0A0B', '#120d0a', '#27150c', '#4e240c', '#874312'];
 const today = () => new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0, 10);
@@ -118,26 +118,21 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   function approve() {
     if (!draft?.course.title.trim()) return;
     try {
-      const dialog=document.createElement('dialog'), frame=document.createElement('iframe');
-      dialog.style.cssText='width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0';
-      frame.style.cssText='width:100%;height:calc(100% - 48px);border:0';
-      frame.title=draft.course.title;
-      const back=document.createElement('button');
-      back.textContent='Back to workspace';
-      back.onclick=()=>dialog.close();
-      const timer=setTimeout(()=>{dialog.remove();setError('Course did not load. Your draft remains here.')},15000);
-      frame.onload=()=>{
+      const id=crypto.randomUUID();
+      const child=window.open('/course.html#transfer-'+id,'_blank');
+      if(!child)throw Error('Popup blocked.');
+      const timer=setTimeout(()=>{window.removeEventListener('message',receive);setError('Course did not open. Your draft remains here.')},15000);
+      function receive(event:MessageEvent){
+        if(!child||event.source!==child||event.origin!==location.origin||event.data!==id||child.location.hash!=='#transfer-'+id)return;
         clearTimeout(timer);
+        window.removeEventListener('message',receive);
         const detail={...draft,remember,sources:selected,accepted:false,error:''};
-        frame.contentDocument?.dispatchEvent(new CustomEvent('studypilot:transfer',{detail}));
-        if(!detail.accepted){dialog.remove();setError(detail.error||'Course transfer failed. Review the draft.');return}
-        dialog.showModal();
+        child.document.dispatchEvent(new CustomEvent('studypilot:transfer',{detail}));
+        if(!detail.accepted){child.close();setError(detail.error||'Course transfer failed. Review the draft.');return}
         if(remember)try{localStorage.removeItem(draftKey)}catch{setError('Could not remove the saved draft.')}
-      };
-      frame.src='/course.html#transfer';
-      dialog.append(back,frame);
-      document.body.append(dialog);
-      dialog.onclose=()=>{dialog.remove();setDraft(undefined)};
+        onClose();
+      }
+      window.addEventListener('message',receive);
     } catch { setError('This browser blocked the course handoff.'); }
   }
   const fields = [
@@ -151,15 +146,15 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
     <button className="quiet" onClick={onClose}>Back to chat</button>
     {answers.topic && <p className="planning-response"><small>You</small>{answers.topic}</p>}
     <div className="web-plan-turn"><span className="planning-pip">Pip</span>
-      {draft ? <><h2>Review your curriculum</h2><p className="hint">{draft.hasAuthoredLessons ? 'Based on the StudyPilot course library.' : 'A self-study outline based on your topic and syllabus. Add source material as you work through it.'}</p>
+      {draft ? <><h2>Review your curriculum</h2><p>{draft.course.modules.length} modules · {draft.duplicates} duplicate lines combined. Edit answers to revise.</p><p className="hint">{draft.hasAuthoredLessons ? 'Based on the StudyPilot course library.' : 'A self-study outline based on your topic and syllabus. Add source material as you work through it.'}</p>
         <label>Course title<input value={draft.course.title} maxLength={100} onChange={e => setDraft({ ...draft, course: { ...draft.course, title: e.target.value } })} /></label>
         {draft.course.modules.map((module, i) => <details key={i} open={i === 0}><summary>{module.title}</summary>
           <label>Module title<input value={module.title} maxLength={100} onChange={e => {
             const copy = structuredClone(draft); copy.course.modules[i].title = e.target.value; setDraft(copy);
-          }} /></label>{module.lessons.map((lesson, j) => <label key={j}>Lesson {j + 1}<input value={lesson.title} maxLength={100} onChange={e => {
+          }} /></label>{module.lessons.map((lesson, j) => <label key={j}>Lesson {j + 1} · {lesson.ungraded?"Needs a source":lesson.citation||"Library"}<input value={lesson.title} maxLength={100} onChange={e => {
             const copy = structuredClone(draft); copy.course.modules[i].lessons[j].title = e.target.value; setDraft(copy);
           }} /></label>)}</details>)}
-        <footer><button className="secondary" onClick={() => setDraft(undefined)}>Edit answers</button><button className="primary" disabled={!draft.course.title.trim() || draft.course.modules.some(module => !module.title.trim() || module.lessons.some(lesson => !lesson.title.trim()))} onClick={approve}>Approve course <ArrowRight size={15} /></button></footer>
+        <footer><button className="secondary" onClick={() => setDraft(undefined)}>Edit answers</button><button className="primary" disabled={!draft.course.title.trim() || draft.course.modules.some(module => !module.title.trim() || module.lessons.some(lesson => !lesson.title.trim()))} onClick={approve}>Approve course in new tab <ArrowRight size={15} /></button></footer>
       </> : <>
         <h2>{advanced ? 'Planning preferences' : questions[step - 1]}</h2>
         {advanced ? <><div className="advanced-fields">{fields}</div><button className="primary" disabled={!valid} onClick={build}>Review course draft</button></>

@@ -1,3 +1,4 @@
+import {mountCalendar} from './calendar-view.js';
 import {mountCompanion} from './companion.js';
 import {catalog,flatten,makeSchedule,validateCourse,grade} from './curriculum.js';
 const consent=new Set();
@@ -28,7 +29,7 @@ function save(force=false){
  }
 }
 window.addEventListener('beforeunload',e=>{
- if(courses.some(c=>!consent.has(c.id)&&!catalog.includes(c))){e.preventDefault();e.returnValue=true}
+ if(!document.body.hidden&&courses.some(c=>!consent.has(c.id)&&!catalog.includes(c))){e.preventDefault();e.returnValue=true}
 });
 function loadSources(){document.dispatchEvent(new CustomEvent('studypilot:materials',{detail:course().sources||[]}))}
 function download(name,obj){const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),500)}
@@ -39,13 +40,22 @@ function openLesson(id){if(!lessons().some(l=>l.id===id))return;lessonId=id;less
 function renderOutline(){for(const root of [$('outline'),$('syllabus-outline')]){root.replaceChildren();course().modules.forEach((m,mi)=>{const group=el('section',undefined,'outline-module');group.append(el('h3',m.title));m.lessons.forEach((l,li)=>{const id=mi+':'+li,p=stats().lessons[id],b=btn('',()=>openLesson(id),'outline-lesson'+(id===lessonId?' active':'')+(p?.passed?' done':''));b.append(el('span',p?.passed?'✓':'○','lesson-dot'));const label=el('span',l.title);label.append(el('small',l.minutes+' min'+(p?.passed?' · completed':'')));b.append(label);group.append(b)});root.append(group)})}}
 function metrics(){const s=stats(),ls=lessons(),done=ls.filter(l=>s.lessons[l.id]?.passed).length,pct=Math.round(done/ls.length*100);$('progress-text').textContent=pct+'%';$('course-progress').value=pct;$('time-studied').textContent=Math.floor(s.seconds/60)+' min';$('accuracy').textContent=s.attempts?Math.round(s.correct/s.attempts*100)+'%':'—';$('attempt-count').textContent=s.attempts?s.attempts+(s.attempts===1?' attempt':' attempts'):'No attempts yet';const next=ls.find(l=>!s.lessons[l.id]?.passed);$('today-title').textContent=next?.title||'Course complete';$('today-detail').textContent=next?next.minutes+' min · '+next.module:'Review your answers and keep practising.';$('today-go').disabled=!next;$('continue-study').textContent=next?'Continue learning →':'Review course →'}
 function render(){const c=course();$('course-title').textContent=c.title;$('course-description').textContent=c.description;$('course-category').textContent=c.category||'Teacher course';const list=$('course-list');list.replaceChildren(...courses.map(c=>btn(c.title,()=>selectCourse(c.id),'course-select'+(c.id===active?' selected':''))));metrics();renderOutline()}
-function renderLesson(){document.dispatchEvent(new Event('studypilot:scope'));const l=current();$('lesson-module').textContent=l.module;$('lesson-title').textContent=l.title;$('lesson-duration').textContent=l.minutes+' min';$('lesson-objective').textContent=l.objective;$('lesson-body').textContent=l.body;$('lesson-example').textContent=l.example;$('ask-lesson').href='/study.html?topic='+encodeURIComponent(l.title);$('quiz-view').hidden=true;$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;quizAnswered=false;renderOutline()}
-function showQuiz(){const q=current().quiz;$('quiz-view').hidden=false;$('quiz-question').textContent=q.question;$('quiz-options').replaceChildren(...q.choices.map((choice,i)=>{const label=el('label'),input=el('input');input.type='radio';input.name='answer';input.value=i;input.required=true;label.append(input,el('span',choice));return label}));$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;$('submit-answer').disabled=false;quizAnswered=false;emotion('listening','You’ve got this.');$('quiz-view').scrollIntoView({block:'nearest',behavior:'smooth'})}
-$('quiz-view').onsubmit=e=>{e.preventDefault();if(quizAnswered)return;const value=new FormData(e.currentTarget).get('answer');if(value===null)return;const l=current(),q=l.quiz,result=grade(l,Number(value)),s=stats(),p=s.lessons[l.id]||={attempts:0,passed:false,wrong:0};p.attempts++;s.attempts++;if(result.passed){p.passed=true;s.correct++}else{p.wrong++;p.passed=false}p.last=Date.now();quizAnswered=true;$('submit-answer').disabled=true;for(const input of $('quiz-options').querySelectorAll('input'))input.disabled=true;const feedback=$('quiz-feedback');feedback.hidden=false;feedback.dataset.result=result.passed?'correct':'wrong';feedback.textContent=(result.passed?'Correct. ':'Not quite. ')+q.explanation;$('quiz-next-actions').hidden=false;$('next-lesson').hidden=!result.passed;$('retry-quiz').hidden=result.passed;emotion(result.passed?'happy':'concerned',result.passed?'Nicely done!':'Let’s revisit this.');metrics();renderOutline();save()};
+const calendar=mountCalendar($('calendar-fields'),stats,course,()=>budget,save);
+function renderLesson(){calendar.refresh();document.dispatchEvent(new Event('studypilot:scope'));const l=current();$('lesson-module').textContent=l.module;$('lesson-title').textContent=l.title;$('lesson-duration').textContent=l.minutes+' min';$('lesson-objective').textContent=l.objective;$('lesson-body').textContent=l.body;$('lesson-example').textContent=l.example;$('ask-lesson').href='/study.html?topic='+encodeURIComponent(l.title);$('quiz-view').hidden=true;$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;quizAnswered=false;renderOutline()}
+let attemptId;
+function showQuiz(){attemptId=crypto.randomUUID();const q=current().quiz;$('quiz-view').hidden=false;$('quiz-question').textContent=q.question;$('quiz-options').replaceChildren(...q.choices.map((choice,i)=>{const label=el('label'),input=el('input');input.type='radio';input.name='answer';input.value=i;input.required=true;label.append(input,el('span',choice));return label}));$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;$('submit-answer').disabled=false;quizAnswered=false;emotion('listening','You’ve got this.');$('quiz-view').scrollIntoView({block:'nearest',behavior:'smooth'})}
+$('quiz-view').onsubmit=e=>{e.preventDefault();if(quizAnswered)return;const value=new FormData(e.currentTarget).get('answer');if(value===null)return;const l=current(),q=l.quiz,result=grade(l,Number(value)),s=stats(),p=s.lessons[l.id]||={attempts:0,passed:false,wrong:0};if(l.ungraded){
+ p.selfReviews=(p.selfReviews||0)+1;
+ $('quiz-feedback').hidden=false;$('quiz-feedback').textContent=q.explanation;
+ quizAnswered=true;$('submit-answer').disabled=true;save();return;
+}
+p.attempts++;s.attempts++;
+if(result.passed){p.passed=true;p.wrong=0;s.correct++}else{p.wrong++;p.passed=false}
+calendar.record({id:attemptId,correct:result.passed,topic:l.title,selected:q.choices[Number(value)],evidence:l.citation||l.title+' · '+q.explanation});p.last=Date.now();quizAnswered=true;$('submit-answer').disabled=true;for(const input of $('quiz-options').querySelectorAll('input'))input.disabled=true;const feedback=$('quiz-feedback');feedback.hidden=false;feedback.dataset.result=result.passed?'correct':'wrong';feedback.textContent=(result.passed?'Correct. ':'Not quite. ')+q.explanation;$('quiz-next-actions').hidden=false;$('next-lesson').hidden=!result.passed;$('retry-quiz').hidden=result.passed;emotion(result.passed?'happy':'concerned',result.passed?'Nicely done!':'Let’s revisit this.');metrics();renderOutline();save()};
 $('start-quiz').onclick=showQuiz;$('retry-quiz').onclick=showQuiz;$('next-lesson').onclick=()=>{const ls=lessons(),idx=ls.findIndex(l=>l.id===lessonId),next=ls[idx+1];if(next)openLesson(next.id);else{showTab('review');emotion('happy','You reached the end!')}};
 function renderSchedule() {
   const { lessons: progress } = stats();
-  const pending = lessons().sort((a, b) => Number(!!progress[b.id]?.wrong) - Number(!!progress[a.id]?.wrong));
+  const pending = lessons();
   const days = makeSchedule(pending, budget, progress);
   const root = $('schedule');
   root.replaceChildren();
@@ -116,11 +126,20 @@ document.addEventListener('studypilot:transfer',event=>{
   if(plan.remember)consent.add(planned.id);
   selectCourse(planned.id);
   plan.accepted=!plan.remember||saved;
+  if(plan.accepted){
+   history.replaceState(null,'',location.pathname);
+   window.opener=null;document.body.hidden=false;
+  }
   if(!plan.accepted)plan.error='Saving failed. Try opening without saving.';
  }catch(error){plan.error=error.message}
 });
-window.addEventListener('load',()=>{if(location.hash!=='#transfer')loadSources()});
-document.addEventListener('studypilot:cleared',()=>{delete course().sources;save()});
+window.addEventListener('load',()=>{
+ if(!location.hash.startsWith('#transfer-'))return loadSources();
+ document.body.hidden=true;
+ window.opener?.postMessage(location.hash.slice(10),location.origin);
+ setTimeout(()=>{if(document.body.hidden){document.body.replaceChildren(el('p','Transfer interrupted. Return to your workspace and approve again.'));document.body.hidden=false}},16000);
+});
+document.addEventListener('studypilot:cleared',()=>{delete course().sources;delete stats().change;if(stats().calendar){delete stats().calendar;calendar.refresh()}save()});
 
 const grid=document.querySelector('.course-layout');
 function mobilePane(next){grid.dataset.mobilePane=next;$('mobile-pip').setAttribute('aria-pressed',String(next==='pip'));}

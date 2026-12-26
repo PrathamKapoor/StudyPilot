@@ -1,3 +1,5 @@
+import {resolve} from './facts.js';
+const confirmed=new Set();
 import './pip.js';
 import {mountBackdrop,mountWelcome,mountHistory,mountPlanner,renderReply} from './workspace.tsx';
 import {rank,passages} from './retrieval.js';
@@ -20,7 +22,27 @@ function practice(){if(!materials.length){status('Import study notes before star
  if(!recallQueue.length){status('Add a longer note to make a recall exercise.');return}
  recall=recallQueue.shift();const words=recall.text.split(/\s+/),clue=words.slice(0,Math.min(5,Math.max(1,words.length-2))).join(' ');$('practice-source').textContent=recall.label;$('practice-prompt').textContent='Recall the main idea from this clue: “'+clue+'…”';$('practice-reference').textContent=recall.text;$('practice-reference').hidden=true;$('practice-grade').hidden=true;$('practice-answer').value='';$('practice-reveal').hidden=false;if(!$('practice-dialog').open)$('practice-dialog').showModal();emotion('reading','Try to recall it first.')}
 function evidence(){const query=$('chat-question').value.trim()||$('chat-search').value.trim();if(!query){status('Type a question or search term first.');return}
- const hits=rank(query,materials,rankModel,3),root=$('evidence-box');root.replaceChildren();root.hidden=false;
+ const facts=resolve(query,materials,confirmed),root=$('evidence-box');root.replaceChildren();root.hidden=false;
+ if(facts.some(f=>f.hits.length)){
+  root.append(button('Close',()=>{root.hidden=true},'quiet'));
+  for(const {type,hits,choice,conflict} of facts){
+   const heading=choice?[choice.subject,type,choice.value,choice.time,choice.zone,choice.confirmed?'· confirmed':'· quoted'].filter(Boolean).join(' '):type+' · '+(hits.length?'Confirm the subject and notice':'Missing evidence');
+   root.append(el('strong',heading));
+   if(conflict)root.append(el('p','Conflicting or unverified information. Check your timetable before making changes.'));
+   for(const r of hits){
+    const row=el('div',undefined,'chat-link-card');
+    row.append(el('strong',r.location+(r.issued?' · issued '+r.issued:'')),el('p',r.text));
+    if(!r.uncertain)row.append(button(r.confirmed?'Unconfirm':'Confirm',()=>{
+     if(r.confirmed)confirmed.delete(r.key);
+     else{for(const old of hits)if(old.subject===r.subject)confirmed.delete(old.key);confirmed.add(r.key)}
+     evidence();
+    },'quiet'));
+    row.append(button('Link passage',()=>addLink(r.location,r.text),'quiet'));root.append(row);
+   }
+  }
+  status('Local evidence only. Confirmations last until materials are cleared.');return;
+ }
+ const hits=rank(query,materials,rankModel,3);
  root.append(el('strong',hits.length?'Suggested passages · local ranking':'No strong passage found. Add a relevant source or ask a general question.'),button('Close',()=>{root.hidden=true},'quiet'));
  for(const hit of hits){const row=el('div',undefined,'chat-link-card');row.append(el('strong',hit.label),el('p',hit.text.slice(0,220)),button('Link passage',()=>addLink(hit.label,hit.text),'quiet'));root.append(row)}
  status('Suggestions are not sent until you link and review them.');}
@@ -32,7 +54,7 @@ let emotionTimer;
 const emotion=(state,line)=>{clearTimeout(emotionTimer);document.body.dataset.pip=state;$('pip-state').textContent=line;if(['happy','concerned'].includes(state))emotionTimer=setTimeout(()=>{document.body.dataset.pip='idle'},2200)};
 function preference(key,fallback){try{return localStorage.getItem(key)||fallback}catch{return fallback}}
 function savePreference(key,value){try{localStorage.setItem(key,value)}catch{}}
-function clearSession(reason){$('import-results').textContent='';resetThread();clearArchived();closePlanner();resetPractice();materials=[];$('evidence-box').replaceChildren();$('evidence-box').hidden=true;selected=null;for(const id of ['chat-outbound','syllabus-url','paste-text','chat-search','chat-token','chat-upload'])$(id).value='';$('chat-file-title').textContent='Material preview';$('chat-file-text').textContent='No file selected.';$('chat-file-meta').textContent='Open a local file or import a public syllabus.';$('chat-link').disabled=true;renderMaterials();emotion('idle','Ready for a fresh start.');status(reason);lastActivity=Date.now()}
+function clearSession(reason){confirmed.clear();$('import-results').textContent='';resetThread();clearArchived();closePlanner();resetPractice();materials=[];$('evidence-box').replaceChildren();$('evidence-box').hidden=true;selected=null;for(const id of ['chat-outbound','syllabus-url','paste-text','chat-search','chat-token','chat-upload'])$(id).value='';$('chat-file-title').textContent='Material preview';$('chat-file-text').textContent='No file selected.';$('chat-file-meta').textContent='Open a local file or import a public syllabus.';$('chat-link').disabled=true;renderMaterials();emotion('idle','Ready for a fresh start.');status(reason);lastActivity=Date.now()}
 function checkIdle(){if(Date.now()-lastActivity>=idleLimit*60000){clearSession('Session erased after '+idleLimit+' minutes of inactivity. Original files are untouched.');return true}return false}
 function touch(){checkIdle();lastActivity=Date.now()}
 idleLimit=Number(preference('pip-idle-minutes','30'));if(![5,15,30,60].includes(idleLimit))idleLimit=30;$('idle-limit').value=String(idleLimit);
@@ -78,7 +100,7 @@ function append(role,text,labels=[]){const article=el('article',undefined,'chat-
 function resetThread(){$('evidence-box').replaceChildren();$('evidence-box').hidden=true;epoch++;activeRequest?.abort();activeRequest=null;working=false;pending=null;messages=[];links=[];$('chat-question').value='';$('chat-outbound').value='';if($('chat-consent').open)$('chat-consent').close('cancel');$('chat-thread').querySelectorAll('.chat-message').forEach(n=>n.remove());$('chat-empty').hidden=false;renderLinks();controls()}
 function clearMaterials(){
  if(working||!confirm('Remove '+materials.length+' materials and '+links.length+' links? Approved dialogue and saved courses remain.'))return;
- epoch++;selected=null;materials=[];links=[];resetPractice();renderLinks();renderMaterials();
+ confirmed.clear();epoch++;selected=null;materials=[];links=[];resetPractice();renderLinks();renderMaterials();
  for(const id of ['chat-file-title','chat-file-text','chat-file-meta','evidence-box','import-results','source-report'])$(id).replaceChildren();
  for(const id of ['paste-text','chat-search','chat-outbound','syllabus-url'])$(id).value='';
  $('chat-link').disabled=true;
@@ -183,7 +205,7 @@ document.addEventListener('studypilot:sources',e=>{
  for(const {label,kind,text} of materials)e.detail.push({label,kind,text});
 });
 document.addEventListener('studypilot:materials',e=>{
- materials=[];selected=null;resetPractice();renderMaterials();
+ confirmed.clear();materials=[];selected=null;resetPractice();renderMaterials();
  $('chat-file-text').textContent='';$('chat-file-title').textContent='';$('chat-file-meta').textContent='';
  $('import-results').textContent='';
  for(const {label,kind,text} of e.detail)addMaterial(label,kind,text);

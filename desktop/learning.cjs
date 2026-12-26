@@ -96,6 +96,11 @@ function buildDraft(input) {
   const topic = text(input?.topic, 100, true), syllabus = text(input.syllabus || '', 16000);
   const selected = /\bavl\b/i.test(topic) ? avl : /\bthermodynamics\b/i.test(topic) ? thermo : null;
   const sections = syllabusSections(syllabus);
+  if (input.deadline) {
+    const now = new Date();
+    const today = new Date(+now - now.getTimezoneOffset() * 60000).toISOString().slice(0,10);
+    if (input.deadline < today) throw Error('Choose today or a future target.');
+  }
   const rows = selected && !sections.length ? selected : (sections.length ? sections : [{ title: topic, body: '' }]).map(section => ({
     title: section.title, type: 'Reading', minutes: 25, objective: 'Explain ' + section.title + ' in your own words.',
     body: section.body || 'Add an explanation from your course notes or an authoritative reference before studying this lesson.',
@@ -117,14 +122,14 @@ function syllabusSections(content) {
     || line.match(/^\s*((?:module|unit|week|chapter|lecture)\s+\d+\b.{0,95})$/i)?.[1]
     || line.match(/^\s*\[((?:page|section|paragraph)\s+\d+)\]\s*$/i)?.[1];
   if (!lines.some(headingText)) {
-    return lines.map(line => line.trim()).filter(Boolean).slice(0, 12)
+    return lines.map(line => line.trim()).filter(Boolean)
       .map((line, index) => ({ title: line.slice(0, 100), body: line, locator: 'Outline entry ' + (index + 1) }));
   }
   const result = [];
   for (const line of lines) {
     const heading = headingText(line);
     if (heading) {
-      if (result.length === 12) break;
+      if (result.length === 20) throw Error('Split this outline into groups of up to 20 units.');
       result.push({ title: heading.slice(0, 100), body: '', locator: heading.slice(0, 100) });
     } else if (result.length) result.at(-1).body += line + '\n';
   }

@@ -16,7 +16,7 @@ export function mountCompanion(customPanes=null){
  const evidence=document.querySelector('#evidence-box');
  if(active==='chat'&&evidence&&!evidence.hidden&&evidence.offsetHeight)y=evidence.getBoundingClientRect().bottom+8;
  // Score possible anchors against interactive elements, including controls appearing after a search.
- const targets=[...region.querySelectorAll('button,input,textarea,select,summary,a,.upload-label')].filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect());
+ const targets=[...region.querySelectorAll('button,input,textarea,select,summary,a,.upload-label,h1,h2,h3,.course-metrics,#plan-change,.schedule-day')].filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect());
  const candidates=[y,y+85,y-55,y+170,r.bottom-h-14,r.top+10].map(yy=>clamp(x,yy));
  const score=p=>targets.reduce((sum,t)=>sum+Math.max(0,Math.min(p.x+w,t.right)-Math.max(p.x,t.left))*Math.max(0,Math.min(p.y+h,t.bottom)-Math.max(p.y,t.top)),0);
  candidates.sort((a,b)=>score(a)-score(b));place(candidates[0].x,candidates[0].y)}
@@ -32,7 +32,22 @@ export function mountCompanion(customPanes=null){
  addEventListener('resize',()=>{if(modal)return;if(pinned)place(position.x,position.y);else anchor()});
  // Keep the same animated character visible within the native modal top layer.
  const dialogs=[...document.querySelectorAll('dialog')];
- const observer=new MutationObserver(()=>{const next=dialogs.find(d=>d.open);if(next===modal)return;modal=next||null;if(modal){modal.append(panel);panel.dataset.modal='true';panel.style.removeProperty('left');panel.style.removeProperty('top')}else{document.body.append(panel);delete panel.dataset.modal;if(pinned)place(position.x,position.y);else anchor()}});
+ const bar=document.querySelector('.topbar,.course-header');
+ const dock=document.createElement('button'),viewer=document.createElement('dialog'),close=document.createElement('button');
+ dock.className='pip-dock';dock.type='button';dock.setAttribute('aria-label','Expand Pip');
+ close.textContent='Close Pip';viewer.append(close);document.body.append(viewer);
+ bar.append(dock);
+ const narrow=matchMedia('(max-width:1100px)');
+ function arrange(){
+  if(viewer.open)return;
+  dock.hidden=!narrow.matches;
+  if(narrow.matches){
+   dock.append(panel);panel.inert=true;
+  }else{document.body.append(panel);panel.inert=false;anchor()}
+ }
+ dock.onclick=()=>{viewer.append(panel);viewer.showModal();close.focus()};
+ close.onclick=()=>viewer.close();viewer.onclose=arrange;narrow.addEventListener('change',arrange);arrange();
+ const observer=new MutationObserver(()=>{const next=dialogs.find(d=>d.open);if(next===modal)return;modal=next||null;if(narrow.matches)return;if(modal){modal.append(panel);panel.dataset.modal='true';panel.style.removeProperty('left');panel.style.removeProperty('top')}else{document.body.append(panel);delete panel.dataset.modal;if(pinned)place(position.x,position.y);else anchor()}});
  for(const d of dialogs)observer.observe(d,{attributes:true,attributeFilter:['open']});
  new ResizeObserver(()=>{if(modal)return;if(pinned)place(position.x,position.y);else anchor()}).observe(panel);
  const evidenceBox=document.querySelector('#evidence-box');if(evidenceBox)new MutationObserver(()=>anchor()).observe(evidenceBox,{attributes:true,attributeFilter:['hidden'],childList:true,subtree:true});

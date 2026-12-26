@@ -179,3 +179,24 @@ dialog,.chat-dialog{background:var(--side);color:var(--text);border-color:var(--
   .course-heading button{white-space:normal}.course-app .pip-panel{width:60px}.course-app .chat-pip-scene{width:58px;height:63px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+
+#import-results,#source-report{white-space:pre-line;overflow-wrap:anywhere;max-height:9rem;overflow:auto}
+:root[data-theme=light],:root[data-theme=light] body.course-app{color-scheme:light;--base:#faf9f6;--side:#fff;--panel:#eeeae5;--line:#ccc7bf;--text:#1e1f21;--muted:#50535a;--focus:#953b00}
+[data-theme=light] :is(.topbar,.course-header,.chat-main,.chat-thread,.chat-composer,.course-main,.conversation-shelf,.chat-sidebar,.chat-inspector,.course-sidebar,.course-right,dialog,.chat-welcome,.web-plan-turn){background:var(--base);color:var(--text)}
+[data-theme=light] :is(.chat-backdrop,#chat-backdrop){display:none}
+[data-theme=light] :is(.brand,.chat-welcome h1,.course-heading h1,.lesson-header h2,.chat-question,.chat-main textarea,.course-header nav button:hover,.web-planner input,.web-planner textarea){color:var(--text)}
+body .status,body.course-app #teacher-view label{color:var(--text)}
+.pip-dock{flex:0 0 42px;width:42px;height:44px;overflow:hidden;padding:0;background:transparent;border:none}
+.pip-dock #pip-companion,dialog #pip-companion{position:static;display:flex;filter:none;margin:auto}
+.pip-dock #pip-companion,.pip-dock #pip-scene{width:40px;height:40px}
+.pip-dock .pip-controls,.pip-dock .pip-caption,dialog #pip-companion .pip-controls{display:none}
+.pip-dock #pip-canvas{width:40px!important;height:40px!important}
+@media(max-width:600px){
+ .topbar .brand,.course-header .brand{font-size:0;gap:0}
+ .topbar .top-actions{font-size:12px;overflow:auto}
+ .course-heading p{padding-right:0}
+ .course-header nav{display:flex;overflow:auto;white-space:nowrap}
+ .course-header nav button{display:none}
+ .course-header nav a{font-size:12px;padding:4px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
