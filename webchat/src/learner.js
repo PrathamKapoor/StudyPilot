@@ -10,19 +10,38 @@ function device(slot){
  if(!id){id=crypto.randomUUID();localStorage.setItem(slot,id)}
  return id;
 }
-export function selectLearner(id){
+export async function selectLearner(id){
  const scope=id?'account-'+encodeURIComponent(id):'guest-'+device(guest);
- if(id&&sessionStorage.getItem(active)==='guest-'+localStorage.getItem(guest)&&localStorage.getItem(guest)&&guestSession(localStorage).status==='active'){
-  const from='guest-'+device(guest);
-  const available=personal.filter(name=>localStorage.getItem(key(from,name))!==null);
-  if(available.length&&!personal.some(name=>localStorage.getItem(key(scope,name))!==null)
-     &&confirm('Move this guest’s saved courses, drafts and chats into your empty account on this device?')){
-   for(const name of available)localStorage.setItem(key(scope,name),localStorage.getItem(key(from,name)));
-   for(const name of available)localStorage.removeItem(key(from,name));
+ const initial=sessionStorage.getItem(active);
+ function switchScope(canMove){
+  const shared=localStorage.getItem(active);
+  if(initial?.startsWith('guest-')&&shared!==initial&&shared!==scope){
+   throw Error('Another tab changed the active learner. Reload before signing in.');
   }
+  if(canMove&&id&&initial===shared&&initial==='guest-'+localStorage.getItem(guest)&&guestSession(localStorage).status==='active'){
+   const source=personal.map(name=>[name,localStorage.getItem(key(initial,name))]);
+   const available=source.filter(([,value])=>value!==null);
+   const occupied=()=>personal.some(name=>localStorage.getItem(key(scope,name))!==null);
+   if(available.length&&!occupied()&&confirm('Move this guest’s saved courses, drafts and chats into your empty account on this device?')){
+    if(localStorage.getItem(active)!==initial||occupied()||guestSession(localStorage).status!=='active'||
+       source.some(([name,value])=>localStorage.getItem(key(initial,name))!==value)){
+     throw Error('Guest data changed in another tab. Reload to review it.');
+    }
+    const copied=[];
+    try{
+     for(const [name,value] of available){localStorage.setItem(key(scope,name),value);copied.push(name)}
+    }catch(e){
+     for(const name of copied)localStorage.removeItem(key(scope,name));
+     throw e;
+    }
+    for(const [name] of available)localStorage.removeItem(key(initial,name));
+   }
+  }
+  sessionStorage.setItem(active,scope);
+  localStorage.setItem(active,scope);
  }
- sessionStorage.setItem(active,scope);
- localStorage.setItem(active,scope);
+ if(navigator.locks)return navigator.locks.request('studypilot-learner-transfer',()=>switchScope(true));
+ switchScope(false);
 }
 export function signOut(){
  sessionStorage.removeItem(active);

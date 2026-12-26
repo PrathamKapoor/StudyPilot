@@ -45,3 +45,5 @@ jobs:
           python test/course_smoke.py
           python test/course_revision_smoke.py
           python test/account_isolation_smoke.py
+          python test/catalog_sources_smoke.py
+          python test/guest_transfer_smoke.py

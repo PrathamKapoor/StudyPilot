@@ -112,9 +112,9 @@ async function call(action, body) {
   return result;
 }
 
-function openWorkspace() {
+async function openWorkspace() {
   if (!user?.id) return;
-  selectLearner(user.id);
+  await selectLearner(user.id);
   sessionStorage.setItem('studypilot-hosted-workspace', '1');
   endGuest(localStorage);
   location.replace('/study.html');
@@ -179,7 +179,7 @@ async function check() {
   user = session.user;
 
   const profile = localStorage.getItem('studypilot-learner:' + user.id);
-  if (profile && query.get('account') !== '1') { openWorkspace(); return true; }
+  if (profile && query.get('account') !== '1') { await openWorkspace(); return true; }
   panel.hidden = true; tabs.hidden = true; account.hidden = false;
   $('auth-heading').textContent = profile ? 'Your StudyPilot account' : 'Set up your learning workspace';
   $('auth-display-name').value = user.name;
@@ -220,7 +220,7 @@ guest.onclick = () => run(async () => {
     message(errors.guest, true);
     return;
   }
-  selectLearner(null);
+  await selectLearner(null);
   sessionStorage.removeItem('studypilot-hosted-workspace');
   location.replace('/study.html');
 });
@@ -266,9 +266,9 @@ $('auth-onboarding').onsubmit = event => {
   const name = $('auth-display-name').value.trim();
   if (!name) { message('Enter a name to continue.', true); return; }
   localStorage.setItem('studypilot-learner:' + user.id, name);
-  openWorkspace();
+  run(openWorkspace);
 };
-$('auth-open-workspace').onclick = event => { event.preventDefault(); openWorkspace(); };
+$('auth-open-workspace').onclick = event => { event.preventDefault(); run(openWorkspace); };
 $('auth-logout').onclick = () => run(async () => {
   await call('logout', {});
   signOut();

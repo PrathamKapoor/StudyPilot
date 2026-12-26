@@ -7,8 +7,12 @@ import {mountCompanion} from './companion.js';
 import {catalog,flatten,makeSchedule,validateCourse,grade} from './curriculum.js';
 const consent=new Set();
 const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n},btn=(text,fn,cls)=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b};
-const KEY=scopedKey('studypilot-courses-v1'),EXPIRY=7*86400000;let courses=[...catalog],active=catalog[0].id,progress={},budget=45,lessonId='0:0',view='learn',tab='lesson',saved=false,lastTouch=Date.now(),lastTick=Date.now(),lessonSeconds=0,teacherCounter=0,quizAnswered=false;
+const KEY=scopedKey('studypilot-courses-v1'),EXPIRY=7*86400000;let courses=structuredClone(catalog),active=catalog[0].id,progress={},budget=45,lessonId='0:0',view='learn',tab='lesson',saved=false,lastTouch=Date.now(),lastTick=Date.now(),lessonSeconds=0,teacherCounter=0,quizAnswered=false;
 try{const raw=localStorage.getItem(KEY);if(raw){const data=JSON.parse(raw);if(!Number.isFinite(data.last)||Date.now()-data.last>EXPIRY){localStorage.removeItem(KEY)}else if(Array.isArray(data.custom)&&data.custom.length<=15){courses.push(...data.custom.map(c=>validateCourse(c)));const restored=courses.find(c=>c.id===data.active);if(restored){active=restored.id;if(flatten(restored).some(lesson=>lesson.id===data.lessonId))lessonId=data.lessonId;}if(data.progress&&typeof data.progress==='object')progress=data.progress;if(Number.isInteger(data.budget)&&data.budget>=5&&data.budget<=120)budget=data.budget;for(const id of data.consent||[data.active,...data.custom.map(c=>c.id),...Object.keys(progress)])if(courses.some(c=>c.id===id))consent.add(id);
+ for(const c of courses){
+  const sources=progress[c.id]?.catalogSources;
+  if(consent.has(c.id)&&catalog.some(item=>item.id===c.id)&&Array.isArray(sources))c.sources=structuredClone(sources);
+ }
  saved=consent.has(active)}}}catch{$('retention').textContent='Unable to read saved courses.'}
 const course=()=>courses.find(c=>c.id===active)||courses[0],lessons=()=>flatten(course()),current=()=>lessons().find(l=>l.id===lessonId)||lessons()[0],stats=()=>progress[active]||={lessons:{},seconds:0,attempts:0,correct:0};
 let emotionTimer;
@@ -54,6 +58,7 @@ function save(force=false){
   if(saved){
    ids.add(active);kept[active]=stats();
    if(!catalog.some(c=>c.id===active))custom.push(course());
+   else if(course().sources)kept[active].catalogSources=structuredClone(course().sources);
   }else{ids.delete(active);delete kept[active];purgeThreads([active])}
   const prev=data.custom.find(c=>c.id===active);
   if(!saved||JSON.stringify([prev?.sources,data.progress?.[active]?.confirmed])!==JSON.stringify([course().sources,stats().confirmed])){
@@ -71,7 +76,7 @@ function save(force=false){
  }
 }
 window.addEventListener('beforeunload',e=>{
- if(!document.body.hidden&&courses.some(c=>!consent.has(c.id)&&!catalog.includes(c))){e.preventDefault();e.returnValue=true}
+ if(!document.body.hidden&&courses.some(c=>!consent.has(c.id)&&!catalog.some(item=>item.id===c.id))){e.preventDefault();e.returnValue=true}
 });
 function purgeThreads(ids){
  const key=scopedKey('studypilot-chat-history-v1');
@@ -177,7 +182,7 @@ function renderReview(){const root=$('review-list');root.replaceChildren();const
 function renderCatalog(){const root=$('catalog-grid');root.replaceChildren();for(const [i,c] of courses.entries()){const card=el('article',undefined,'catalog-card'),color=el('div',c.title.split(' ').filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase(),'catalog-color'),content=el('div');content.append(el('span',c.category||'Teacher course','course-kicker'),el('h2',c.title),el('p',c.description),el('p',c.modules.length+' modules · '+flatten(c).length+' lessons'),btn('Open course →',()=>selectCourse(c.id),'primary'));card.append(color,content);root.append(card)}}
 for(const page of ['learn','catalog','teacher']){for(const prefix of ['nav-','mobile-'])$(prefix+page).onclick=()=>showView(page)}$('side-catalog').onclick=()=>showView('catalog');for(const page of ['lesson','plan','review','syllabus'])$('tab-'+page).onclick=()=>showTab(page);syncBudget();$('daily-budget').onchange=()=>{budget=Number($('daily-budget').value);renderSchedule();save()};$('continue-study').onclick=$('today-go').onclick=()=>{const next=lessons().find(l=>!stats().lessons[l.id]?.passed);next?openLesson(next.id):showTab('review')};$('export-progress').onclick=()=>download('studypilot-progress.json',{course:course().title,seconds:stats().seconds,attempts:stats().attempts,correct:stats().correct,lessons:lessons().map(l=>({title:l.title,...stats().lessons[l.id]}))});
 function syncBudget(){const value=String(budget),select=$('daily-budget');if(!Array.from(select.options).some(option=>option.value===value))select.append(new Option(value,value));select.value=value;}
-$('preferences-go').onclick=()=>showTab('syllabus');$('save-progress').checked=saved;$('save-progress').onchange=()=>{if($('save-progress').checked)consent.add(active);else consent.delete(active);retention();save(true)};$('erase-progress').onclick=()=>{if(!confirm('Clear all '+consent.size+' saved courses and reset the library?'))return;try{localStorage.removeItem(KEY);revision=null;purgeThreads([...consent])}catch{return emotion('concerned','Storage blocked.')}consent.clear();saved=false;$('save-progress').checked=false;courses=[...catalog];progress={};selectCourse(catalog[0].id);emotion('idle','Local course data cleared.')};
+$('preferences-go').onclick=()=>showTab('syllabus');$('save-progress').checked=saved;$('save-progress').onchange=()=>{if($('save-progress').checked)consent.add(active);else consent.delete(active);retention();save(true)};$('erase-progress').onclick=()=>{if(!confirm('Clear all '+consent.size+' saved courses and reset the library?'))return;try{localStorage.removeItem(KEY);revision=null;purgeThreads([...consent])}catch{return emotion('concerned','Storage blocked.')}consent.clear();saved=false;$('save-progress').checked=false;courses=structuredClone(catalog);progress={};selectCourse(catalog[0].id);emotion('idle','Local course data cleared.')};
 for(const t of ['pointerdown','keydown','touchstart'])document.addEventListener(t,()=>lastTouch=Date.now(),{passive:true});
 setInterval(()=>{const now=Date.now(),delta=Math.min(5,Math.max(0,(now-lastTick)/1000));lastTick=now;if(document.hidden||view!=='learn'||tab!=='lesson'||now-lastTouch>60000)return;lessonSeconds+=delta;stats().seconds+=delta;metrics();if(Math.floor(lessonSeconds)%15<5)save()},5000);
 // Teacher authoring: validated, bounded, portable JSON. All fields are plain text.
