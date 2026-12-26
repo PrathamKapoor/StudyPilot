@@ -1,13 +1,17 @@
+import { endGuest, guestSession, startGuest } from './guest-session.js';
+
 const $ = id => document.getElementById(id);
 const query = new URL(location.href).searchParams;
 const panel = $('auth-form-panel'), account = $('auth-account-panel'), notice = $('auth-message');
 const form = $('auth-email-form'), retry = $('auth-retry');
+const guest = $('auth-guest');
 let register = false, user = null, busy = false;
 const errors = {
   expired: 'The sign-in attempt expired. Start again.',
   cancelled: 'Google sign-in was cancelled. Try again or sign in with email.',
   unavailable: 'Could not reach the sign-in service. Try again.',
   session: 'Your session expired. Sign in again.',
+  guest: 'Your two-hour guest session has ended. Sign in or create an account to continue.',
 };
 
 function message(value, error = false) {
@@ -27,7 +31,15 @@ async function call(action, body) {
 
 function openWorkspace() {
   sessionStorage.setItem('studypilot-hosted-workspace', '1');
+  endGuest(localStorage);
   location.replace('/study.html');
+}
+
+function showGuestOption() {
+  const { status } = guestSession(localStorage);
+  guest.hidden = $('auth-guest-detail').hidden = status === 'expired';
+  guest.textContent = status === 'active' ? 'Resume guest session' : 'Continue as guest';
+  return status;
 }
 
 async function check() {
@@ -35,7 +47,9 @@ async function check() {
   if (!session.user) {
     user = null; account.hidden = true; panel.hidden = false;
     $('auth-heading').textContent = 'Sign in to StudyPilot';
-    message(errors[query.get('error')] || 'Choose how to sign in.', Boolean(errors[query.get('error')]));
+    const guestStatus = showGuestOption();
+    const error = errors[query.get('error')] || (guestStatus === 'expired' ? errors.guest : '');
+    message(error || 'Choose how to sign in.', Boolean(error));
     return false;
   }
   user = session.user;
@@ -68,8 +82,18 @@ async function run(operation, onError) {
 
 const restore = () => run(async () => { retry.hidden = true; await check(); }, () => {
   panel.hidden = false; retry.hidden = false;
+  if (showGuestOption() === 'expired') message(errors.guest + ' ' + notice.textContent, true);
 });
 retry.onclick = restore;
+guest.onclick = () => run(async () => {
+  if (startGuest(localStorage).status !== 'active') {
+    showGuestOption();
+    message(errors.guest, true);
+    return;
+  }
+  sessionStorage.removeItem('studypilot-hosted-workspace');
+  location.replace('/study.html');
+});
 $('auth-google').onclick = () => run(async () => {
   message('Opening Google…');
   const { redirect } = await call('google', {});

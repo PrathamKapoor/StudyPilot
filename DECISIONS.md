@@ -1,5 +1,10 @@
 # StudyPilot decisions
 
+### D-008. Use a browser-local guest trial
+
+- The web workspace uses one absolute two-hour deadline per browser profile and origin. It needs no hosted account or provider credential. Successful onboarding or entry into a signed-in workspace consumes a started trial without removing coursework.
+- The deadline is an onboarding prompt. It does not grant hosted gateway access. Clearing site data or using another browser profile resets the trial.
+
 ### D-007: Separate initial identity, encrypted profiles and stable downloads
 
 - Hosted identity is verified by Neon before a desktop profile is selected. Existing profile bindings use the same issuer and account hash as the gateway. The local passphrase and explicit link consent remain part of profile activation.

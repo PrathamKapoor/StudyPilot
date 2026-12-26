@@ -8,9 +8,10 @@ for (const file of ['style.css','chat.css','course.css','workspace.css','auth.cs
 const study=await readFile('study.html','utf8');
 const course=await readFile('course.html','utf8');
 const fragment=name=>study.split(`<!-- BEGIN ${name} -->`)[1].split(`<!-- END ${name} -->`)[0];
+const withAccount=html=>html.replace('</head>','<script type="module" src="/dist/workspace-account.js"></script></head>');
 await Promise.all([
-  writeFile('public/study.html',study.replace('</head>','<script type="module" src="/dist/workspace-account.js"></script></head>')),
-  writeFile('public/course.html',course.replace('<!-- SHARED CHAT -->',fragment('SHARED CHAT')).replace('<!-- CHAT DIALOGS -->',fragment('CHAT DIALOGS'))),
+  writeFile('public/study.html',withAccount(study)),
+  writeFile('public/course.html',withAccount(course).replace('<!-- SHARED CHAT -->',fragment('SHARED CHAT')).replace('<!-- CHAT DIALOGS -->',fragment('CHAT DIALOGS'))),
   buildLanding(resolve('public')),
   copyFile('node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2','public/assets/geist-mono.woff2'),
   copyFile('node_modules/geist/LICENSE.txt','public/assets/geist-license.txt'),

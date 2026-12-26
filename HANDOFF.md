@@ -1,5 +1,11 @@
 # StudyPilot handoff
 
+## Web guest access and Google branding
+
+The auth chooser offers a two-hour guest trial that retains local data and prompts for Google, email or account creation when time expires. The deadline is scoped to that web origin and browser profile. Guest entry, reload, cross-tab expiry and data retention are covered by `python webchat/test/guest_smoke.py` with a simulated session API.
+
+To show StudyPilot on Google's consent screen, set the application name in [Google Auth Platform Branding](https://support.google.com/cloud/answer/15549049) for the StudyPilot-owned Google OAuth client. If the Neon development branch uses shared Google credentials, register the branch's Neon Auth URL with `/callback/google` appended in the StudyPilot-owned Web client and configure that client in the existing branch using [Neon's OAuth guide](https://neon.com/docs/auth/guides/setup-oauth). Neon-managed sign-in messages have a separate [application name setting](https://neon.com/docs/auth/production-checklist#customize-application-name). The user reported a screen after completing Google authorization. The screenshot was unavailable for diagnosis.
+
 ## Authentication and release candidate
 
 The live production entry followed the browser button directly to Ask Pip in a fresh profile. The stable v1.1.0 download targets `7b16a03` and precedes the desktop Google integration. The desktop branch now has a hosted chooser before local profile unlock, an independently authenticated browser entry, a GitHub latest-stable Windows download resolver, manual update checks and a tagged release pipeline. Production deployment and inference provider policy remain under their existing controls. The release candidate is `1.2.0-rc.1`. Coordinate landing integration with the active UI checkout before promoting any release.

@@ -18,6 +18,8 @@ Semester Workspace previews imported timetable rows and clashes. Approval resolv
 
 The browser entry page links to the auth chooser and the stable Windows download resolver. The chooser checks an existing Neon session with a bounded timeout, opens the existing workspace for an onboarded learner, or offers Google, email and account creation. The web relay keeps Neon cookies HTTP-only. Hosted session checks use Neon directly and the learner name remains in browser storage.
 
+The web auth chooser also offers a two-hour guest trial. Ask Pip and the course workspace use the same deadline in browser storage. Revisiting or reopening the browser keeps the original deadline. At expiry both pages return the guest to sign-in or account creation and retain local learning data.
+
 The public web root and `/about.html` render the restored landing page. **Try Now** opens `/start.html` for a fresh browser. That page offers the existing browser workspace and explains where to create or unlock a Windows profile. With an unexpired saved conversation or course, **Try Now** opens `/study.html` or `/course.html` directly through the existing restore logic. The **Ask Pip** application links still open `/study.html`.
 
 On a fresh Electron installation the same landing opens at `studypilot://app/welcome.html`. **Try Now** and **Sign in** navigate to the existing `student.html` profile screen. Local profile creation and unlock open the existing student workspace. Subsequent launches and installations with existing profiles enter the profile screen directly. A separate welcome marker only records that the welcome has been opened. The public screen has no study IPC bridge. Direct routes and browser back and forward navigation remain available.
