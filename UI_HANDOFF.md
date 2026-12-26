@@ -67,9 +67,10 @@ The public StudyPilot landing page (`webchat/index.html` + `webchat/public-landi
 - **Central interactive Pip stage (`#pip-universe`)**: Uses the existing animated 3D Pip (`webchat/src/pip.js`) centered inside a zero-overlap 3-column spatial grid (desktop) that deliberately stacks into 2-column tablet (`<= 1120px`) and 1-column mobile (`<= 640px`) layouts. Surrounded by 6 authentic interactive artifacts (Syllabus excerpt, live `makeSchedule()` Study Plan budget switcher, Course Progress, interactive Knowledge Check quiz that triggers Pip `happy`/`concerned` reactions, Local PDF excerpt with Review & Send gate, and Ask Pip grounded Q&A). Includes smooth pointer-parallax depth, scroll-rate shifts, hover/focus gaze steering (`data-pip-look-x`/`y`), Hat/Glasses & expression preview chips, off-screen `IntersectionObserver` pausing, `prefers-reduced-motion` static mode, and a crisp inline SVG Pip fallback when WebGL is unavailable.
 - **Preserved product flow & favicon**: `data-try` links keep the exact resume logic (`/study.html` / `/course.html` / `/start.html` on web; `/desktop/student.html` on Electron). The animated flat orange `webchat/assets/pip-icon.png` browser tab favicon (`webchat/src/favicon.js`) remains untouched on web. The real workspace recording (`webchat/assets/studypilot-demo.mp4`) is framed inside a dark obsidian window chrome matching the app. All Student & Teacher workflows clearly distinguish **Available today** vs **Planned** capabilities.
 - **Hero 3D Pip & browser-default theme toggle**: The animated 3D Pip (`mountPip()` in `webchat/src/pip.js`) now also appears right above `Make progress, not just notes.` in the hero (`#hero-pip-scene`, tracking pointer movement across `.hero`, syncing Hat/Glasses with `#pip-universe`). A compact React Bits `<SquishSwitch />` (`webchat/src/react-bits/SquishSwitch.jsx`, `motion` dependency) sits beside `Try Now` in the header to toggle dark/light mode (`data-theme` on `<html>`), defaulting strictly to the visitor's browser `prefers-color-scheme` and persisting explicit overrides in `localStorage['studypilot-theme']`. `dist/landing.css` is linked in `webchat/index.html` and served by both web and Electron (`desktop/main.cjs`).
+- **Redesigned sign-in & sign-up experience (`webchat/auth.html` + `webchat/auth.css` + `webchat/src/web-auth-ui.js`)**: Split-screen layout matching the StudyPilot brand system (**Archivo** / **Geist** / **Geist Mono**, dark `#050506` & warm-paper light `#f7f6f2`, `#ff6b00` accent, SVG fractal noise grain, masked grid). Sticky left brand stage includes a compact workspace preview card and trust points; right stage presents a focused auth card with authentic 4-color Google OAuth button, inline password visibility toggle (`aria-label="Reveal input"` to keep Playwright's `get_by_label('Password')` unambiguous), quiet neutral status notice vs bordered amber error alert with inline retry, dynamic `Sign in to StudyPilot` / `Create your account` heading & copy, separated two-hour guest trial box, styled account/onboarding panel with avatar initial, and browser-default theme sync sharing `localStorage['studypilot-theme']` with zero flash via CSS `@media (prefers-color-scheme: light)`. Removed legacy `/landing.css` from `auth.html` and added the animated flat orange Pip favicon (`assets/favicon-animation.js`). All auth API calls, IDs, labels, guest-trial expiry rules, and redirect contracts remain unchanged.
 - **Electron CSP & offline fonts**: `webchat/build-landing.mjs` copies `geist-mono.woff2`, `archivo-latin-500/600/700-normal.woff2`, and font licenses into `desktop/intro/assets/`; `desktop/main.cjs` registers every font route under `studypilot://app/`.
 
-The original flat orange Pip favicon is `webchat/assets/pip-icon.png`. The existing `webchat/src/favicon.js` makes its eyes move left and right when the browser tab is inactive and restores the original favicon on return. The animation is loaded on the landing, entry, course and study pages. The user explicitly requested retaining this favicon.
+The original flat orange Pip favicon is `webchat/assets/pip-icon.png`. The existing `webchat/src/favicon.js` makes its eyes move left and right when the browser tab is inactive and restores the original favicon on return. The animation is loaded on the landing, entry, auth, course and study pages. The user explicitly requested retaining this favicon.
 
 The desktop app retains the existing triangle icon in `desktop/studypilot.png` (restored in commit `84c0e9e`). A separate prior experimental Pip-icon build exists locally and is superseded by this decision.
 
@@ -77,35 +78,24 @@ The desktop app retains the existing triangle icon in `desktop/studypilot.png` (
 
 `webchat/index.html` is built for both web root and `/about.html`. Landing entry links use `data-try` and route fresh visitors to `/start.html`. Existing saved browser chats or course progress can resume through the existing logic in `webchat/src/landing.jsx`. The native build maps entry links to the existing student profile screen. `webchat/build-landing.mjs` builds the shared native intro and browser landing. `desktop/main.cjs` registers native intro assets.
 
-The demo at `webchat/assets/studypilot-demo.mp4` is a real recording of the current hosted workspace. Keep the current app navigation, local profiles, course/session data, consent, IPC isolation and backend contracts intact. The user's backend agent is working independently. Coordinate integration with that agent before merging or changing its files.
+The demo at `webchat/assets/studypilot-demo.mp4` is a real recording of the current hosted workspace. Keep the current app navigation, local profiles, course/session data, consent, IPC isolation and backend contracts intact.
 
-The separate working checkout `C:/Projects/studypilot/StudyPilot-git` is on `desktop/student-course-player`. Its latest observed commit was `5e1d782` when this handoff was written. The landing work has been merged into this checkout alongside the backend agent’s work. Review the merge and current working tree before continuing.
+`C:/Projects/studypilot/StudyPilot-git` (`desktop/student-course-player`) now includes the merged `main` landing page (`f4243ae`: hero 3D Pip + `<SquishSwitch />` browser-default theme toggle) alongside the redesigned auth screen and backend/guest-trial work.
 
 ## Verification and evidence
 
-- `npm run build --prefix webchat` and `npm run build:renderer` succeeded with all local fonts and licenses bundled.
-- `npm test --prefix webchat` passed **32/32** tests; root `npm test` passed **23/23** tests.
-- `python webchat/test/landing_smoke.py` passed at **390×844** and **1440×900** (including Pip render, pointer parallax, live `20m` budget split, interactive quiz → Pip `happy`, demo playback, Sign in/Try Now navigation, back/forward history, and saved Python course resume).
-- `python desktop/smoke_landing.py` passed on Electron (`PASS native welcome, demo, profile creation, browser history and profile unlock after restart.`).
-- Additional browser matrix checked loaded fonts (`Archivo 600`, `Archivo 700`, `Geist 100 900`, `Geist Mono 100 900`), zero console errors, zero 4xx/5xx responses, zero horizontal overflow across `1440×900`, `1024×768`, and `390×844`, `prefers-reduced-motion: reduce`, keyboard focus + Enter grading, morphing pill header on scroll, and WebGL-disabled inline SVG fallback.
-- Evidence saved locally (not committed) in `C:/Projects/studypilot/Desktop-redesign-evidence/landing-refinement/`: desktop/tablet/mobile PNG screenshots, `native-landing-*.png`, `desktop-webgl-fallback-1440.png`, `studypilot-landing-motion.webm`, and `verification-report.json`.
+- `npm run build --prefix webchat` and `npm run build:renderer` succeeded with all local fonts, `auth.html`/`auth.css`, and licenses bundled.
+- `npm test --prefix webchat` passed **42/42** tests; root `npm test` passed **28/28** tests.
+- `python webchat/test/landing_smoke.py` passed at **390×844** and **1440×900** (including Pip render, pointer parallax, live `20m` budget split, interactive quiz → Pip `happy`, demo playback, Sign in/Try Now navigation, `Continue to Workspace` → `Sign in to StudyPilot` / `Continue with Google`, back/forward history, and saved Python course resume).
+- `python webchat/test/guest_smoke.py` passed (guest entry, reload, cross-tab 2-hour expiry, email sign-in upgrade, and local data retention).
+- Playwright auth checks verified dark & light `prefers-color-scheme` defaults, theme persistence, `brand-foot` fitting inside `1440×900`, `Create your account` toggle, password reveal toggle, error/retry alert state, onboarding panel, and `390×844` mobile layout with zero horizontal overflow and zero page errors.
 
-### Known limitations & handoff notes
-- No desktop installer was repackaged in this pass; rebuild via `npm run package` / `npm run dist:win` when shipping a desktop binary.
-- Hosted multi-module course generation and semester-wide syllabus imports remain marked **Planned** on the landing page until the backend gateway branch (`StudyPilot-git` `desktop/student-course-player`) is integrated.
-- The older uncommitted checkout at `C:/Projects/studypilot/StudyPilot-landing` was left untouched; confirm before discarding it.
-- Do not overwrite or reset `StudyPilot-git`; coordinate merges through normal branch review.
-
-### Changed files
-- `webchat/index.html`
-- `webchat/public-landing.css`
-- `webchat/src/landing.jsx`
-- `webchat/src/pip.js`
-- `webchat/build-landing.mjs`
-- `webchat/assets/fonts/` (`archivo-latin-500/600/700-normal.woff2`, `archivo-license.txt`)
-- `webchat/test/landing_smoke.py`
-- `desktop/main.cjs`
+### Changed files (latest pass)
+- `webchat/auth.html`
+- `webchat/auth.css`
+- `webchat/src/web-auth-ui.js`
 - `UI_HANDOFF.md`
+- Merged from `origin/main` (`80dacf2`): `webchat/index.html`, `webchat/public-landing.css`, `webchat/src/landing.jsx`, `webchat/src/pip.js`, `webchat/src/react-bits/SquishSwitch.{jsx,css}`, `webchat/build-landing.mjs`, `webchat/assets/fonts/*`, `webchat/test/landing_smoke.py`, `desktop/main.cjs`, `webchat/package.json`, `webchat/package-lock.json`
 
 Useful commands from the repository root:
 
@@ -115,3 +105,4 @@ Useful commands from the repository root:
 - `npm run build --prefix webchat`
 - `npm test --prefix webchat`
 - `python webchat/test/landing_smoke.py`
+- `python webchat/test/guest_smoke.py`

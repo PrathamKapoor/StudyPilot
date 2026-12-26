@@ -35,6 +35,44 @@ function openWorkspace() {
   location.replace('/study.html');
 }
 
+/* ---------- Theme sync (matches landing page SquishSwitch preference) ---------- */
+const THEME_KEY = 'studypilot-theme';
+const lightQuery = matchMedia('(prefers-color-scheme: light)');
+function getStoredTheme() {
+  try {
+    const val = localStorage.getItem(THEME_KEY);
+    return val === 'light' || val === 'dark' ? val : null;
+  } catch { return null; }
+}
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#f7f6f2' : '#050506');
+}
+applyTheme(getStoredTheme() ?? (lightQuery.matches ? 'light' : 'dark'));
+lightQuery.addEventListener('change', event => {
+  if (!getStoredTheme()) applyTheme(event.matches ? 'light' : 'dark');
+});
+const themeBtn = $('auth-theme-btn');
+if (themeBtn) {
+  themeBtn.onclick = () => {
+    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    applyTheme(next);
+    try { localStorage.setItem(THEME_KEY, next); } catch {}
+  };
+}
+
+const pwInput = $('auth-password'), pwToggle = $('auth-pw-toggle');
+if (pwToggle && pwInput) {
+  pwToggle.onclick = () => {
+    const show = pwInput.type === 'password';
+    pwInput.type = show ? 'text' : 'password';
+    pwToggle.setAttribute('aria-pressed', String(show));
+    pwToggle.setAttribute('aria-label', show ? 'Hide input' : 'Reveal input');
+    pwToggle.setAttribute('title', show ? 'Hide password' : 'Show password');
+  };
+}
+
 function showGuestOption() {
   const { status } = guestSession(localStorage);
   guest.hidden = $('auth-guest-detail').hidden = status === 'expired';
@@ -61,6 +99,10 @@ async function check() {
   $('auth-onboarding').hidden = Boolean(profile);
   $('auth-open-workspace').hidden = !profile;
   $('auth-account-name').textContent = profile || user.name;
+  const avatar = $('auth-account-avatar');
+  if (avatar) avatar.textContent = (profile || user.name || 'S').trim().charAt(0).toUpperCase();
+  const subtitle = $('auth-subtitle');
+  if (subtitle) subtitle.textContent = profile ? 'Manage your session or jump back into StudyPilot.' : 'Choose a display name for your browser workspace.';
   message(profile ? 'You are signed in.' : 'Your learner preferences are saved in this browser.');
   return true;
 }
@@ -103,8 +145,15 @@ $('auth-toggle').onclick = () => {
   register = !register;
   $('auth-name-label').hidden = !register; $('auth-name').required = register;
   $('auth-password').autocomplete = register ? 'new-password' : 'current-password';
+  $('auth-password').placeholder = register ? 'Minimum 8 characters' : 'Enter your password';
   $('auth-submit').textContent = register ? 'Create account' : 'Sign in with email';
   $('auth-toggle').textContent = register ? 'Use an existing account' : 'Create an account';
+  const hint = $('auth-password-hint'); if (hint) hint.hidden = !register;
+  const prefix = $('auth-toggle-prefix'); if (prefix) prefix.textContent = register ? 'Already have an account?' : 'New to StudyPilot?';
+  const subtitle = $('auth-subtitle'); if (subtitle) subtitle.textContent = register
+    ? 'Create a free account to keep your courses and progress.'
+    : 'Continue your courses, daily plans, and Pip sessions.';
+  $('auth-heading').textContent = register ? 'Create your account' : 'Sign in to StudyPilot';
 };
 form.onsubmit = event => {
   event.preventDefault();
