@@ -6,15 +6,72 @@ The desktop branch owns the entry contracts, authentication screen, and download
 
 Updated 26 December 2026. Public repository: https://github.com/PrathamKapoor/StudyPilot. Production: https://ask-pip.vercel.app.
 
+## Landing-page reference audit (26 December 2026)
+
+Active UI checkout: `C:/Projects/studypilot/StudyPilot-pip-scroll` on branch `main` (starting commit `3d5bdde`).
+Separate backend checkout: `C:/Projects/studypilot/StudyPilot-git` on `desktop/student-course-player` (`5e1d782`) — untouched.
+Older uncommitted checkout: `C:/Projects/studypilot/StudyPilot-landing` (`36de157`) — untouched.
+
+### 1. Live reference: https://causal.so/
+- **Sections inspected**: `#hero` (1411px), `#about` sticky showcase (3636px desktop, 3047px mobile), `#features` (833px).
+- **Fonts loaded**: `Manrope Variable` (200–800) and `Inter Variable` (100–900). H1 `60px/72px` weight `700`.
+- **Observed motion triggers & behavior** (Playwright verified at 1440×900 & 390×844):
+  - Sticky container (`position: sticky`) in `#about` advances surrounding floating media along curved paths, scaling from `0.70–0.99` and fading from `opacity: 0` to `1` as scroll progresses (`frac 0.0 -> 0.25 -> 0.5 -> 0.75 -> 0.95`).
+  - **Pointer movement confirmed**: with scroll stationary at 50% of `#about`, moving the pointer `(100,100) -> (1300,800) -> (720,450)` shifted **11 distinct layers** with different depth amplitudes (~3–19px deltas), creating real parallax depth.
+  - **Weaknesses NOT to copy**: at `25%` scroll, statement text collides behind the center mark and cards; at `390×844` mobile, cards overlap the center mark and clip off-screen with a broken image; white `#f9f9f9` aesthetic and asterisk branding are unrelated to StudyPilot's dark workspace.
+- **Concrete qualities to adapt**: cohesive spatial stage around a central anchor, distinct depth/rotation parallax rates across objects, restrained scroll-linked entrance progression.
+
+### 2. Live reference: https://www.campuscode.co.in/
+- **Sections inspected**: `#hero`, `#about` ("WHERE STUDENTS BUILD."), `#watch`, `#how-it-works`, `#builders`, `#tracks`, `#hackathons`, `#mission`, `#final-cta`, `#footer`.
+- **Fonts requested/loaded**: stylesheet requests `Archivo`, `DM Mono`, `Inter`, `Space Mono`; DOM loads `Inter` (400–900) and `DM Mono` (400/500).
+- **Observed motion triggers & behavior**: scroll-triggered section heading reveals (`opacity: 0, translateY(34px) -> opacity: 1, translateY(0)`), crisp hairline section breaks, numbered editorial sequence (`01`..`04`).
+- **Weaknesses NOT to copy**: neon green/purple diagonal ticker ribbons clash with a calm study companion; initial mobile paint appeared blank while reveal/hydration ran — hero content must be legible immediately on first paint.
+- **Concrete qualities to adapt**: mono uppercase section indices (`01 / ...`), tight geometric display typography, crisp numbered workflow steps, hairline structural rhythm, and intentional contrast between dark surface bands.
+
+### 3. Local repo reference: `C:/Projects/MissingAPI` (`PrathamKapoor/Missing-API`)
+- Note: GitHub repo is not publicly indexed; audited directly from the local checkout (`web/src/theme/tokens.css`, `web/src/landing/`, `docs/assets/hero.webp`, submission screenshots).
+- **Fonts loaded** (all SIL OFL 1.1, local `@fontsource`): `Archivo` (500/600/700) for display headings, `Inter Variable` for UI/body, `Geist Mono Variable` and `JetBrains Mono Variable` for metadata/code.
+- **Qualities making it feel polished**: deep obsidian `#07080a`/`#000` canvas with subtle SVG fractal noise grain instead of loud glow blobs; floating glass header that condenses cleanly on scroll (`nav-morph.css`); crisp `1px` low-alpha borders (`rgba(255,255,255,0.06–0.12)`) with subtle inset top highlights; tactile button depth; disciplined spacing and typography hierarchy; React Bits used sparingly (`AnimatedContent`, `Grainient`, `Threads`, MIT + Commons Clause v1.0).
+
+### Current StudyPilot landing issues
+1. **Visual disconnect**: `webchat/index.html` loads the old white Arial/Helvetica Causal-clone (`public-landing.css`), while `/start.html`, `/study.html`, and `/course.html` use the approved jet-black (`#000`/`#0a0a0b`), rich-orange (`#ff6b00`), Geist + Geist Mono design system.
+2. **Generic aesthetics**: relies on Arial/Helvetica, an orange radial glow behind the video, pastel rounded feature cards, and a purple teacher band instead of tactile dark surfaces and sharp editorial hierarchy.
+3. **Hero & Pip**: Pip shrinks on scroll inside a plain empty hero with no product context around him. He deserves a dedicated, interactive spatial centerpiece surrounded by authentic StudyPilot artifacts.
+4. **Placeholder iconography**: landing header/footer uses a flat `P` bookmark square instead of the approved `webchat/assets/studypilot.svg` brand mark (while keeping the animated flat orange `pip-icon.png` browser tab favicon untouched!).
+
+### Proposed typography, scene and responsive behavior
+- **Typography** (all local, offline-ready for Electron, SIL OFL 1.1):
+  - Display (`--font-display`): **Archivo** (`500`, `600`, `700`) — geometric grotesque with editorial presence and tight tracking (`-0.035em` to `-0.045em`).
+  - Body / UI (`--font-sans`): **Geist Variable** — matches the approved workspace seamlessly.
+  - Mono / metadata (`--font-mono`): **Geist Mono Variable** — section indices, durations, course codes, quiz states, keyboard hints.
+  - License files bundled alongside assets (`archivo-license.txt`, `geist-license.txt`, `react-bits-license.md`).
+- **Palette & depth**: Approved jet-black `#050506` / `#0a0a0b`, elevated surfaces `#111113` / `#161619`, crisp hairline borders `rgba(255,255,255,0.08–0.14)` with subtle inset top highlights, rich orange `#ff6b00` used with restraint for primary actions and active states, plus subtle SVG noise grain overlay and delicate studio radial vignette (no flashy orange blobs).
+- **Central Pip interactive scene**: Dedicated `#pip-universe` section with the existing animated 3D Pip (`webchat/src/pip.js`) anchored dead-center, surrounded by 6 authentic, interactive StudyPilot artifacts matching real app features:
+  1. **Syllabus excerpt** (`Data structures & algorithms · AVL trees` with module checklist)
+  2. **Today's study session** (60 min budget split matching `makeSchedule()` in `curriculum.js`)
+  3. **Interactive Knowledge Check** (clickable AVL rotation quiz with real inline feedback — selecting updates Pip's emotion!)
+  4. **Lecture notes excerpt** (local PDF preview with `Review & send` privacy gate — never uploads automatically)
+  5. **Course progress** (`1 of 3 complete`, active study time, quiz accuracy)
+  6. **Ask Pip conversation** (short grounded question/answer with linked reference label)
+  - Spatial choreography: IntersectionObserver reveal on scroll-in, smooth scroll-linked orbit offset + distinct pointer-parallax depth factors and gentle tilt per artifact (desktop), Pip looks toward the hovered/focused artifact or cursor and reacts via `data-pip` modes (`idle`, `reading`, `thinking`, `happy`, `concerned`, `listening`), hover/focus lift & hairline highlight, `pause` when off-screen, instant static settled layout under `prefers-reduced-motion`, useful static SVG/CSS Pip fallback if WebGL fails.
+  - Deliberate mobile composition (`<= 900px`): Pip sits prominently at the top of the stage with a clean 2-column (tablet) / 1-column horizontal-snap or stacked interactive artifact grid below — zero clipping, zero overlap, full legibility.
+- **React Bits usage**: Keep bundle lean & honor MIT + Commons Clause v1.0 (`react-bits-license.md`). Adapt the restrained spotlight hairline border pattern from the existing `webchat/src/react-bits/SpotlightCard.jsx` (CSS-only pointer highlight inside our own lightweight vanilla/ES module hook so we don't mount unnecessary React roots or heavy WebGL background shaders!).
+- **Narrative & entry flow**: Glass morphing header -> compelling above-the-fold hero (`Make progress, not just notes.` — preserves existing brand tagline & smoke-test clarity with crisp Archivo typography, immediate first paint, primary `Start studying` CTA + `Watch the demo`, subtle live status cue) -> Central interactive Pip ecosystem -> Real product demo (`studypilot-demo.mp4` framed like the real desktop app window) -> Student & teacher workflows (numbered editorial `01`–`03` + subject library + real Teacher Studio course editor preview) -> Privacy & FAQ accordions -> Clean closing CTA (`Try Now` -> existing `/start.html` / restore logic / Electron `student.html`).
+
 ## Current state
 
-The landing restored for the user is the earlier white, Causal-inspired StudyPilot page from commit 711fbc7. The user explicitly identified it using a screenshot. It includes the original centered Pip, “Make progress, not just notes” hero, orange demo section and feature sections. Preserve this identity when continuing UI work. The application workspace and backend are separate from the public landing.
+The public StudyPilot landing page (`webchat/index.html` + `webchat/public-landing.css` + `webchat/src/landing.jsx`) has been refined to match the approved **jet-black & rich-orange** application design system, replacing the earlier white Causal-inspired clone from `711fbc7`.
 
-The animated 3D Pip starts at approximately 20% of viewport height and shrinks while scrolling to the earlier landing size. The transition reverses when scrolling back. Reduced-motion users see the settled size immediately. The implementation is in `webchat/src/landing.jsx`, `webchat/public-landing.css` and the existing `webchat/src/pip.js` model.
+- **Typography** (local, SIL OFL 1.1, offline-safe for Electron): **Archivo** (`500`/`600`/`700` display headlines), **Geist Variable** (body & UI), and **Geist Mono Variable** (section indices, metadata, durations, course codes). Licenses bundled in `assets/fonts/archivo-license.txt`, `assets/geist-license.txt`, and `assets/react-bits-license.md`.
+- **Navigation & depth**: Morphing glass pill header with the approved `webchat/assets/studypilot.svg` mark, subtle SVG fractal noise overlay, faint masked architectural grid, and CSS-only pointer-spotlight hairline borders adapted from `webchat/src/react-bits/SpotlightCard.jsx` (MIT + Commons Clause v1.0).
+- **Central interactive Pip stage (`#pip-universe`)**: Uses the existing animated 3D Pip (`webchat/src/pip.js`) centered inside a zero-overlap 3-column spatial grid (desktop) that deliberately stacks into 2-column tablet (`<= 1120px`) and 1-column mobile (`<= 640px`) layouts. Surrounded by 6 authentic interactive artifacts (Syllabus excerpt, live `makeSchedule()` Study Plan budget switcher, Course Progress, interactive Knowledge Check quiz that triggers Pip `happy`/`concerned` reactions, Local PDF excerpt with Review & Send gate, and Ask Pip grounded Q&A). Includes smooth pointer-parallax depth, scroll-rate shifts, hover/focus gaze steering (`data-pip-look-x`/`y`), Hat/Glasses & expression preview chips, off-screen `IntersectionObserver` pausing, `prefers-reduced-motion` static mode, and a crisp inline SVG Pip fallback when WebGL is unavailable.
+- **Preserved product flow & favicon**: `data-try` links keep the exact resume logic (`/study.html` / `/course.html` / `/start.html` on web; `/desktop/student.html` on Electron). The animated flat orange `webchat/assets/pip-icon.png` browser tab favicon (`webchat/src/favicon.js`) remains untouched on web. The real workspace recording (`webchat/assets/studypilot-demo.mp4`) is framed inside a dark obsidian window chrome matching the app. All Student & Teacher workflows clearly distinguish **Available today** vs **Planned** capabilities.
+- **Hero 3D Pip & browser-default theme toggle**: The animated 3D Pip (`mountPip()` in `webchat/src/pip.js`) now also appears right above `Make progress, not just notes.` in the hero (`#hero-pip-scene`, tracking pointer movement across `.hero`, syncing Hat/Glasses with `#pip-universe`). A compact React Bits `<SquishSwitch />` (`webchat/src/react-bits/SquishSwitch.jsx`, `motion` dependency) sits beside `Try Now` in the header to toggle dark/light mode (`data-theme` on `<html>`), defaulting strictly to the visitor's browser `prefers-color-scheme` and persisting explicit overrides in `localStorage['studypilot-theme']`. `dist/landing.css` is linked in `webchat/index.html` and served by both web and Electron (`desktop/main.cjs`).
+- **Electron CSP & offline fonts**: `webchat/build-landing.mjs` copies `geist-mono.woff2`, `archivo-latin-500/600/700-normal.woff2`, and font licenses into `desktop/intro/assets/`; `desktop/main.cjs` registers every font route under `studypilot://app/`.
 
 The original flat orange Pip favicon is `webchat/assets/pip-icon.png`. The existing `webchat/src/favicon.js` makes its eyes move left and right when the browser tab is inactive and restores the original favicon on return. The animation is loaded on the landing, entry, course and study pages. The user explicitly requested retaining this favicon.
 
-The desktop app retains the existing triangle icon in `desktop/studypilot.png`. A separate prior experimental Pip-icon build exists locally and is superseded by this decision.
+The desktop app retains the existing triangle icon in `desktop/studypilot.png` (restored in commit `84c0e9e`). A separate prior experimental Pip-icon build exists locally and is superseded by this decision.
 
 ## Entry and integration
 
@@ -26,9 +83,29 @@ The separate working checkout `C:/Projects/studypilot/StudyPilot-git` is on `des
 
 ## Verification and evidence
 
-The landing, video, entry, navigation and retained course state passed browser smoke tests at 390×844 and 1440×900. The course and workspace smoke tests passed, and the root desktop suite passed 23 tests. The packaged Windows executable passed the native landing, profile creation, history and profile unlock smoke test. The favicon animation was checked by simulating visibility changes and verifying alternating frames and restoration of the original image. Browser scheduling may throttle background timers.
+- `npm run build --prefix webchat` and `npm run build:renderer` succeeded with all local fonts and licenses bundled.
+- `npm test --prefix webchat` passed **32/32** tests; root `npm test` passed **23/23** tests.
+- `python webchat/test/landing_smoke.py` passed at **390×844** and **1440×900** (including Pip render, pointer parallax, live `20m` budget split, interactive quiz → Pip `happy`, demo playback, Sign in/Try Now navigation, back/forward history, and saved Python course resume).
+- `python desktop/smoke_landing.py` passed on Electron (`PASS native welcome, demo, profile creation, browser history and profile unlock after restart.`).
+- Additional browser matrix checked loaded fonts (`Archivo 600`, `Archivo 700`, `Geist 100 900`, `Geist Mono 100 900`), zero console errors, zero 4xx/5xx responses, zero horizontal overflow across `1440×900`, `1024×768`, and `390×844`, `prefers-reduced-motion: reduce`, keyboard focus + Enter grading, morphing pill header on scroll, and WebGL-disabled inline SVG fallback.
+- Evidence saved locally (not committed) in `C:/Projects/studypilot/Desktop-redesign-evidence/landing-refinement/`: desktop/tablet/mobile PNG screenshots, `native-landing-*.png`, `desktop-webgl-fallback-1440.png`, `studypilot-landing-motion.webm`, and `verification-report.json`.
 
-Screenshots are in `C:/Projects/studypilot/Desktop-redesign-evidence/pip-scroll`, including `live-hero-1909.png`, `live-settled-1909.png` and `pip-3d-icon.png`. These are local evidence and are not committed.
+### Known limitations & handoff notes
+- No desktop installer was repackaged in this pass; rebuild via `npm run package` / `npm run dist:win` when shipping a desktop binary.
+- Hosted multi-module course generation and semester-wide syllabus imports remain marked **Planned** on the landing page until the backend gateway branch (`StudyPilot-git` `desktop/student-course-player`) is integrated.
+- The older uncommitted checkout at `C:/Projects/studypilot/StudyPilot-landing` was left untouched; confirm before discarding it.
+- Do not overwrite or reset `StudyPilot-git`; coordinate merges through normal branch review.
+
+### Changed files
+- `webchat/index.html`
+- `webchat/public-landing.css`
+- `webchat/src/landing.jsx`
+- `webchat/src/pip.js`
+- `webchat/build-landing.mjs`
+- `webchat/assets/fonts/` (`archivo-latin-500/600/700-normal.woff2`, `archivo-license.txt`)
+- `webchat/test/landing_smoke.py`
+- `desktop/main.cjs`
+- `UI_HANDOFF.md`
 
 Useful commands from the repository root:
 
@@ -36,6 +113,5 @@ Useful commands from the repository root:
 - `npm test`
 - `python desktop/smoke_landing.py`
 - `npm run build --prefix webchat`
-- `python webchat/test/smoke.py`
-
-Production deployment for the inactive-tab animation was reported ready on Vercel at commit `845091a`. Browser caches may retain an earlier favicon until refreshed. The UI handoff commit itself contains documentation only.
+- `npm test --prefix webchat`
+- `python webchat/test/landing_smoke.py`
