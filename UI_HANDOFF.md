@@ -110,3 +110,7 @@ Useful commands from the repository root:
 ## Semester preview follow-up
 
 Keep the existing landing and React Bits components. The constrained-width header owns Pip up to 1100 px. Use Expand Pip to open the companion and Back to lesson to leave mobile chat. Keep retention and export beside the course title. The two-step review uses Review message then Send. The course opens in a new tab after source selection. Retest both themes and narrow navigation whenever editing shared headers. See docs/SEMESTER-REPAIR.md for evidence and outstanding scope.
+
+## Round 2 verification · 27 December 2026
+
+Keep the existing React Bits stepper, theme and Pip. Timetable editing adds date, start, end, task name, duration and deadline fields. Check the automatic task and imported busy times before committing. Keyboard users can add a task with Enter. Test simultaneous tabs, restored confirmation badges and the blocked-popup path with the deployed CSP. Local Chrome checks covered 320 through 1920 CSS pixels. Manual assistive-technology testing and exact Preview OAuth remain open.

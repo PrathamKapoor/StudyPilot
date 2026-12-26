@@ -94,3 +94,9 @@ The sessionStorage handoff wrote unsaved material to disk. A framed course confl
 ### D-010. Keep reviewed text and schedule decisions local
 
 Commit only complete chat pairs. Omit the original question after free-form edits, including retries. Store attempts separately from timetable snapshots. The minute allocator uses local dated windows, merges overlapping availability and excludes timetable rows. The learner reviews the displaced work. The existing study outline remains a separate estimate. Cross-course automatic synchronization and arbitrary subject generation remain open.
+
+## Round 2 verification · 27 December 2026
+
+Use a learner namespace for browser records and an exclusive browser lock for guest moves. If the lock is unavailable, skip migration. Browser storage still relies on the operating-system user for confidentiality. Keep desktop data inside the encrypted profile.
+
+Use one CSV tokenizer, preserve physical source locations, and schedule by earliest deadline with review as a tie breaker. The optimizer assumes divisible minutes and shared availability. An assessment needs a supported, directional claim or an authored lesson. A source removal can invalidate a plan and convert a sourced lesson to ungraded practice. Keep hosted requests separately reviewed and preserve the existing provider cutoff.

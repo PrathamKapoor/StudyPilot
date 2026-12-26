@@ -98,3 +98,9 @@ The local profile owns progress, notes and approved modules. `study-timing` accu
 Local files → bounded PDF.js loading task or document parser → compressed tab materials → explicit subset in the planner → one-time same-origin transfer to a new course tab. The source tab retains the draft if transfer fails. Opted-in course IDs filter persistent progress. Find evidence evaluates subject and source rows locally. The chat review separates editable text from dialogue, and only a completed stream adds a pair to history.
 
 Study plan → local windows plus class exclusions and movable work → committed blocks → scored attempt → proposed 15-minute review with source and displaced work → decline or apply → undo. An attempt remains independent of its schedule change. The desktop reuses the library matcher and keeps native encrypted profile storage and the existing gateway.
+
+## Round 2 verification · 27 December 2026
+
+Choose a learner before opening saved work. A guest moving into an empty account can explicitly approve a local transfer. A second tab cannot repeat that move. Older unassigned browser records require separate local review.
+
+Review and attach source material, then approve the draft. A blocked popup opens the course in the same tab. Confirm a dated notice in local evidence. In Study plan, add available windows and check the next lesson proposed for each other saved course. Commit, answer a graded checkpoint, inspect previous and proposed slots, then decline or apply. Undo keeps the attempt. Removing evidence requires recommitting the available windows. Desktop exposes Checkpoint timetable below a graded lesson.

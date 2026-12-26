@@ -142,3 +142,9 @@ Define a local syllabus-to-draft workflow with excerpts tied to source locations
 ## 12. Agent instructions
 
 Check Git status, CI and deployment provenance before editing. Read the extracted archive's `START-HERE-LOCAL.md` and `handoff/CURRENT-STATUS.md` alongside this handoff. Keep provider credentials and student data out of Git and source archives. Preserve the separate Carryleaf and Traceback projects.
+
+## Round 2 verification · 27 December 2026
+
+Read docs/SEMESTER-REPAIR.md for the current finding matrix. Candidate ab63854 received separate academic and isolation static reviews. The latter flagged guest transfer contention and missing catalog evidence. The fixes at 9a9c35d include concurrent upgrade, source restoration and transfer tests. The revised web tree passed 68 unit tests and eight browser scripts. No independent post-fix certification. Desktop passed 32 unit tests and the three extracted Windows suites after waiting for the completion confirmation before navigating. The local build is unsigned.
+
+For a new developer run use Node 24, npm ci at the root and in webchat, then run both builds and type checks. Browser tests need Playwright Chromium and reportlab. Keep live account consent and hosted evaluation separate from offline tests. Only the repair branch and its protected Preview are in delivery scope.

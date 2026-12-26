@@ -29,3 +29,27 @@ The baseline web suite passed 42 tests despite a reproducible PDF failure in bui
 - At the controlled March 15 clock, Tuesday 14:00–17:00 was blocked. A missed repair answer cited page 1 and proposed 18:00–18:15. CS101 retained 30 minutes across Tuesday and Wednesday. Undo restored the previous slot. Reapplying and reopening showed one attempt.
 - Independent static reviews of 791d8f6 raised retry leakage, failed deletion, autosave consent, course status, evidence readability and mobile navigation. Patch review of 1b90c2f confirmed key repairs and requested prior-draft and conflict clarity. Those changes and a second browser regression are in 1dfe12e. No independent full-build certification.
 - Preview access returned an anonymous redirect. Authenticated study, auth, chat availability and release metadata were checked without student content. No live provider or OAuth result is implied.
+
+## Round 2 verification · 27 December 2026
+
+This section supersedes earlier limitations where a newer test is named. Verified means the specified local scenario passed. Partial means an acceptance condition remains open. Source fixtures are synthetic. Finding 22 is excluded.
+
+| Finding | Status | Evidence or remaining gap |
+| --- | --- | --- |
+| 01, 25 | Verified | Real single-page PDF, DOCX, protected, blank, broken, oversize and truncated inputs. Four of eight intentionally mixed files imported. The batch cap accepted ten of eleven. |
+| 02, 27, 28 | Partial | Per-course save, unsaved handoff, guest opt-in, simultaneous upgrade, logout and second-account checks. Browser profiles are not a confidentiality boundary. Legacy records can be exported locally. |
+| 03, 16, 26 | Partial | Reviewed text survived simulated 503 and retry without the redacted sentinel. Live hosted inference remains untested. |
+| 04 | Partial | Two open course tabs, deletion and stale autosave passed. Archive writes check for removed threads. Simultaneous writes across every browser storage path remain unproven. |
+| 05, 06, 20 | Partial | Real tab and same-tab transfer, saved course restart, direct planner navigation and lesson context. Cross-course reuse of explicit source pins remains limited. |
+| 07, 08, 09 | Verified | Whole-word aliases, ambiguous titles and 13 outline units retained on both clients. |
+| 10 | Partial | Five local concept families, including database indexing, heat flow and unit tests. Seven supported examples have expected answers and citations in grounded-r2.test.mjs. Denials and reversed claims abstain in the tested cases. Arbitrary prose is not covered. |
+| 11, 12 | Partial | 250 seeded tiny schedules matched exhaustive allocation. Browser and Windows use the same deadline-first logic. Automatic estimates cover the next incomplete lesson per other course. Full notice processing on Windows remains open. |
+| 13, 14, 15 | Partial | Clause offsets, mixed-language queries, supersession, same-day times, quoted CSV, confirmed facts, reversal and removal passed. Unsupported zones, complex clauses and desktop evidence parity need review. |
+| 17 | Partial | Controlled cutoff and failure tests pass. Live service health and authenticated streaming remain unverified. |
+| 18, 21 | Partial | No measured Pip overlaps in 24 initial views across six widths and two themes. Keyboard task creation and short viewport checks passed. Physical mobile keyboard and full zoom matrix outstanding. |
+| 19 | Blocked | Mock sign-in, guest expiry and logout passed. Live Google, email and trusted Preview origin need owner authorization. Stable Windows download remains at 1.1.0. |
+| 23, 24, 29 | Partial | Keyboard quiz, controls and status names exercised. Minimum computed contrast 7.30 to 1 across 16 sampled elements per theme. Manual screen reader coverage remains open. |
+
+The original diagnostic improved from 2 of 7 to 7 of 7. In course_revision_smoke.py, a quoted Monday meeting blocked 17:00–18:00. The database task retained Monday 18:00–18:25. A wrong thermodynamics answer cited PDF page 1 and proposed Tuesday 18:00–18:15 before the corrected exam. Decline, reconsider, apply, undo, reapply and restart passed. Removing the correction invalidated the plan, recommit produced a new proposal and removing the PDF removed its excerpt. account_isolation_smoke.py, guest_transfer_smoke.py and catalog_sources_smoke.py exercise the storage boundaries.
+
+Two separate read-only reviews of ab63854 used the same model family. Their scope was static and complementary. Regressions cover the two identified problems. Keep live sign-ins, stable packages and production outside local acceptance claims.

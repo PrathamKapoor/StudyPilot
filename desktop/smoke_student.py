@@ -167,6 +167,7 @@ if __name__ == "__main__":
             page.get_by_role('button', name='Approve course').click()
             expect(page.locator("#lesson-title")).to_have_text("Tree height and balance")
             page.get_by_role("button", name="Mark complete").click()
+            expect(page.get_by_role("button", name="Undo completion")).to_be_visible()
             page.get_by_role("button", name="Next →").click()
             expect(page.locator("#lesson-title")).to_have_text("AVL rotations")
             expect(page.locator("#pip-canvas")).to_have_attribute("data-rendered", "true", timeout=25000)
