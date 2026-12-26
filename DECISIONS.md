@@ -86,3 +86,11 @@ See the archive's `handoff/historical-landing-release/DECISIONS.md` for the earl
 - Alternatives considered: Persisting full draft JSON and study telemetry in Postgres would send private material to the service.
 - Consequences: Outside curated discovery, a public educational URL is required. Staff review decides whether claims and explanations are pedagogically sound. Frontend controls use a typed contract.
 - Files: `desktop/student.cjs`, `desktop/student-preload.cjs`, `desktop/gateway-client.cjs`, `desktop/curriculum-approval.cjs`, `desktop/adaptive.cjs`, `desktop/learning.cjs`, `desktop/adaptive.test.cjs`, `docs/INFERENCE-API-v1.md`, `docs/GATEWAY-VERIFICATION.md`.
+
+### D-009. Separate transient course transfer from persistence
+
+The sessionStorage handoff wrote unsaved material to disk. A framed course conflicts with DENY and frame-ancestors none. Use a new same-origin tab, check the opening window, origin and nonce, and acknowledge validation before clearing an approved draft. Keep the existing framing policy. A blocked popup leaves the workspace intact. Roll back the repair branch as a unit, including packaging inputs. Export new records first because the previous reader does not enforce individual consent.
+
+### D-010. Keep reviewed text and schedule decisions local
+
+Commit only complete chat pairs. Omit the original question after free-form edits, including retries. Store attempts separately from timetable snapshots. The minute allocator uses local dated windows, merges overlapping availability and excludes timetable rows. The learner reviews the displaced work. The existing study outline remains a separate estimate. Cross-course automatic synchronization and arbitrary subject generation remain open.

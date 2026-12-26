@@ -106,3 +106,7 @@ Useful commands from the repository root:
 - `npm test --prefix webchat`
 - `python webchat/test/landing_smoke.py`
 - `python webchat/test/guest_smoke.py`
+
+## Semester preview follow-up
+
+Keep the existing landing and React Bits components. The constrained-width header owns Pip up to 1100 px. Use Expand Pip to open the companion and Back to lesson to leave mobile chat. Keep retention and export beside the course title. The two-step review uses Review message then Send. The course opens in a new tab after source selection. Retest both themes and narrow navigation whenever editing shared headers. See docs/SEMESTER-REPAIR.md for evidence and outstanding scope.

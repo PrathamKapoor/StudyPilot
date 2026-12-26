@@ -1,5 +1,43 @@
 # StudyPilot handoff
 
+## 1. Current phase
+Semester repair candidate for review against desktop/student-course-player. See [audit matrix](docs/SEMESTER-REPAIR.md).
+
+## 2. Work completed
+PDF cleanup and partial imports, local transfer, scoped saving, chat approval and retry, deletion controls, local evidence, authored matching, two grounded checks and reversible timetable review.
+
+## 3. Files changed
+Desktop learning and packaging, webchat parser, planner, retrieval, chat, course, shell, theme, service and tests. Compare b413814 through 1dfe12e for runtime changes.
+
+## 4. Current architecture
+The workspace hands selected extracts to a same-origin course tab in memory. Separate course consent controls durable writes. The schedule stores its attempt log separately from the before and after states.
+
+## 5. Decisions
+D-009 and D-010 explain the framing restriction, review boundary, slot allocator and rollback.
+
+## 6. Constraints
+Preserve existing inference policies, two-hour guest duration, encrypted desktop profiles, production, historical submission and stable releases. Keep development credentials external.
+
+## 7. Verification
+50 web, 30 desktop and 65 Python tests passed. Browser tests and three packaged smoke suites passed within the limits in the matrix. The Windows candidate is unsigned.
+
+## 8. Risks
+Account switching in one browser profile, legacy consent provenance, concurrent tabs, generalization to new subjects, long documents, broader accessibility checks and real hosted authorization need further work.
+
+## 9. Unfinished work
+Persist confirmed fact history and invalidation, reconcile automatic cross-course scheduling and expand the native decision flow. Obtain independent final-build verification.
+
+## 10. Next subphase
+Retest the exact protected origin with owner-authorized identity. Run the semester browser regression after each scheduling change. Avoid releasing stale desktop assets.
+
+## 11. Critical context
+The reviewed web code is 1dfe12e. The deployed Preview is linked from the matrix. Stable v1.1.0 predates this work. Earlier handoff sections describe previous deployments.
+
+## 12. Agent instructions
+Use an isolated checkout. Check the latest remote, regenerate bundles locally, test with synthetic records, and keep the working branch separate from production.
+
+---
+
 ## Web guest access and Google branding
 
 The auth chooser offers a two-hour guest trial that retains local data and prompts for Google, email or account creation when time expires. The deadline is scoped to that web origin and browser profile. Guest entry, reload, cross-tab expiry and data retention are covered by `python webchat/test/guest_smoke.py` with a simulated session API.
