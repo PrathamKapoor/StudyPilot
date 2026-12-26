@@ -7,7 +7,7 @@ import DarkVeil from './react-bits/DarkVeil';
 import SpotlightCard from './react-bits/SpotlightCard';
 import VendorList from './react-bits/AnimatedList';
 import VendorStepper, { Step as VendorStep } from './react-bits/Stepper';
-import { makeCourseDraft, PLANNED_COURSE_KEY } from './planning';
+import { makeCourseDraft } from './planning';
 
 type ListItem = { id: string; title: string; updated: number };
 type Answers = { topic: string; level: string; minutes: number; deadline: string; syllabus: string };
@@ -17,7 +17,7 @@ type Draft = {
   hasAuthoredLessons: boolean;
 };
 const palette = ['#0A0A0B', '#120d0a', '#27150c', '#4e240c', '#874312'];
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0, 10);
 const AnimatedList = VendorList as unknown as ComponentType<{
   items: ListItem[]; width: string; maxHeight: number; animation: string; frame: boolean; gap: number; radius: number;
   selectOnHover: boolean; showGradients: boolean; initialSelectedIndex: number; ariaLabel: string;
@@ -86,7 +86,14 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   const resume = stored && (!topic || stored.answers.topic.toLocaleLowerCase() === topic.toLocaleLowerCase());
   const [answers, setAnswers] = useState<Answers>(() => resume ? stored.answers : { ...defaults, topic });
   const [step, setStep] = useState(() => resume ? stored.step : topic ? 2 : 1);
-  const [remember, setRemember] = useState(Boolean(stored));
+  const [remember, setRemember] = useState(Boolean(resume));
+  const [sources] = useState(() => {
+    const detail: { label:string; text:string; kind:string }[] = [];
+    document.dispatchEvent(new CustomEvent('studypilot:sources',{detail}));
+    return detail;
+  });
+  const [chosen, choose] = useState<number[]>([]);
+  const selected = sources.filter((_,i)=>chosen.includes(i));
   const [advanced, setAdvanced] = useState(false);
   const [draft, setDraft] = useState<Draft>();
   const [error, setError] = useState('');
@@ -95,7 +102,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   function save(next: Answers, at: number, enabled: boolean) {
     try {
       if (enabled) localStorage.setItem(draftKey, JSON.stringify({ answers: next, step: at, updated: Date.now() }));
-      else localStorage.removeItem(draftKey);
+      else if(resume && remember) localStorage.removeItem(draftKey);
     } catch { setError('The browser could not save this draft.'); }
   }
   function edit(patch: Partial<Answers>) {
@@ -105,15 +112,32 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   }
   const valid = Boolean(answers.topic.trim() && Number.isInteger(answers.minutes) && answers.minutes >= 5 && answers.minutes <= 120);
   function build() {
-    try { setDraft(makeCourseDraft(answers)); setError(''); }
+    try { setDraft(makeCourseDraft({...answers,sources:selected})); setError(''); }
     catch (reason) { setError((reason as Error).message); }
   }
   function approve() {
     if (!draft?.course.title.trim()) return;
     try {
-      sessionStorage.setItem(PLANNED_COURSE_KEY, JSON.stringify({ ...draft, remember }));
-      if (remember) localStorage.removeItem(draftKey);
-      location.assign('/course.html');
+      const dialog=document.createElement('dialog'), frame=document.createElement('iframe');
+      dialog.style.cssText='width:100vw;height:100dvh;max-width:none;max-height:none;padding:0;border:0';
+      frame.style.cssText='width:100%;height:calc(100% - 48px);border:0';
+      frame.title=draft.course.title;
+      const back=document.createElement('button');
+      back.textContent='Back to workspace';
+      back.onclick=()=>dialog.close();
+      const timer=setTimeout(()=>{dialog.remove();setError('Course did not load. Your draft remains here.')},15000);
+      frame.onload=()=>{
+        clearTimeout(timer);
+        const detail={...draft,remember,sources:selected,accepted:false,error:''};
+        frame.contentDocument?.dispatchEvent(new CustomEvent('studypilot:transfer',{detail}));
+        if(!detail.accepted){dialog.remove();setError(detail.error||'Course transfer failed. Review the draft.');return}
+        dialog.showModal();
+        if(remember)try{localStorage.removeItem(draftKey)}catch{setError('Could not remove the saved draft.')}
+      };
+      frame.src='/course.html#transfer';
+      dialog.append(back,frame);
+      document.body.append(dialog);
+      dialog.onclose=()=>{dialog.remove();setDraft(undefined)};
     } catch { setError('This browser blocked the course handoff.'); }
   }
   const fields = [
@@ -143,8 +167,11 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
             frame={false} width="100%" accentColor="#FF6B00" completeButtonText="Review course draft" nextButtonProps={{ disabled: !valid }}>
             {fields.map((field, index) => <Step key={labels[index]} title={labels[index]}>{field}</Step>)}
           </Stepper>}
-        <button className="quiet planner-advanced" onClick={() => setAdvanced(!advanced)}><SlidersHorizontal size={15} /> {advanced ? 'Use guided planning' : 'Advanced settings'}</button>
-        <label className="checkbox-row"><input type="checkbox" checked={remember} onChange={e => { setRemember(e.target.checked); save(answers, step, e.target.checked); }} /> Keep this draft and course on this device</label>
+        {sources.length>0 && <fieldset><legend>Attach {selected.length} of {sources.length} local materials</legend>
+          {sources.map((source,i)=><label key={i}><input type="checkbox" checked={chosen.includes(i)} onChange={e=>choose(e.target.checked?[...chosen,i]:chosen.filter(x=>x!==i))}/>{source.label}</label>)}
+        </fieldset>}
+        <button className="quiet planner-advanced"  onClick={() => setAdvanced(!advanced)}><SlidersHorizontal size={15} /> {advanced ? 'Use guided planning' : 'Advanced settings'}</button>
+        <label className="checkbox-row"><input type="checkbox" checked={remember} onChange={e => { setRemember(e.target.checked); save(answers, step, e.target.checked); }} /> Save this draft, approved course and selected extracts for 7 days since last save. Otherwise kept in memory until exit.</label>
       </>}
       {error && <p role="alert">{error}</p>}
     </div>

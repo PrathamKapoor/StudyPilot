@@ -1,23 +1,45 @@
 import {mountCompanion} from './companion.js';
 import {catalog,flatten,makeSchedule,validateCourse,grade} from './curriculum.js';
-import {PLANNED_COURSE_KEY} from './planning.js';
+const consent=new Set();
 const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n},btn=(text,fn,cls)=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b};
 const KEY='studypilot-courses-v1',EXPIRY=7*86400000;let courses=[...catalog],active=catalog[0].id,progress={},budget=45,lessonId='0:0',view='learn',tab='lesson',saved=false,lastTouch=Date.now(),lastTick=Date.now(),lessonSeconds=0,teacherCounter=0,quizAnswered=false;
-try{const raw=localStorage.getItem(KEY);if(raw){const data=JSON.parse(raw);if(!Number.isFinite(data.last)||Date.now()-data.last>EXPIRY){localStorage.removeItem(KEY)}else if(Array.isArray(data.custom)&&data.custom.length<=15){courses.push(...data.custom.map(c=>validateCourse(c)));const restored=courses.find(c=>c.id===data.active);if(restored){active=restored.id;if(flatten(restored).some(lesson=>lesson.id===data.lessonId))lessonId=data.lessonId;}if(data.progress&&typeof data.progress==='object')progress=data.progress;if(Number.isInteger(data.budget)&&data.budget>=5&&data.budget<=120)budget=data.budget;saved=true}}}catch{try{localStorage.removeItem(KEY)}catch{}}
+try{const raw=localStorage.getItem(KEY);if(raw){const data=JSON.parse(raw);if(!Number.isFinite(data.last)||Date.now()-data.last>EXPIRY){localStorage.removeItem(KEY)}else if(Array.isArray(data.custom)&&data.custom.length<=15){courses.push(...data.custom.map(c=>validateCourse(c)));const restored=courses.find(c=>c.id===data.active);if(restored){active=restored.id;if(flatten(restored).some(lesson=>lesson.id===data.lessonId))lessonId=data.lessonId;}if(data.progress&&typeof data.progress==='object')progress=data.progress;if(Number.isInteger(data.budget)&&data.budget>=5&&data.budget<=120)budget=data.budget;for(const id of data.consent||[data.active,...data.custom.map(c=>c.id),...Object.keys(progress)])if(courses.some(c=>c.id===id))consent.add(id);
+ saved=consent.has(active)}}}catch{$('retention').textContent='Unable to read saved courses.'}
 const course=()=>courses.find(c=>c.id===active)||courses[0],lessons=()=>flatten(course()),current=()=>lessons().find(l=>l.id===lessonId)||lessons()[0],stats=()=>progress[active]||={lessons:{},seconds:0,attempts:0,correct:0};
 let emotionTimer;
 const emotion=(state,line)=>{clearTimeout(emotionTimer);document.body.dataset.pip=state;$('pip-state').textContent=line;if(['happy','concerned'].includes(state))emotionTimer=setTimeout(()=>{if(document.body.dataset.pip===state)document.body.dataset.pip='reading'},2200)};
 const companion=mountCompanion({learn:'#learn-view',catalog:'#catalog-view',teacher:'#teacher-view',materials:'.course-sidebar',preview:'.course-right'});
-function save(){if(!saved)return;try{localStorage.setItem(KEY,JSON.stringify({last:Date.now(),custom:courses.filter(c=>!catalog.some(x=>x.id===c.id)),active,lessonId,progress,budget}))}catch{saved=false;$('save-progress').checked=false;emotion('concerned','Storage is full. Export your work.')}}
+function retention(){
+ saved=consent.has(active);
+ $('save-progress').checked=saved;
+ $('retention').textContent=saved?'Saved on this device · 7 days since last save':'Unsaved · save or export before leaving';
+}
+function save(force=false){
+ if(!saved&&!force)return;
+ try{
+  if(!consent.size){localStorage.removeItem(KEY);return}
+  const custom=courses.filter(c=>consent.has(c.id)&&!catalog.some(x=>x.id===c.id));
+  const kept=Object.fromEntries(Object.entries(progress).filter(([id])=>consent.has(id)));
+  localStorage.setItem(KEY,JSON.stringify({last:Date.now(),consent:[...consent],custom,active:saved?active:[...consent][0],lessonId:saved?lessonId:'0:0',progress:kept,budget:saved?budget:45}));
+ }catch{
+  if(saved)consent.delete(active);else consent.add(active);
+  retention();$('retention').textContent='Storage blocked. Changes failed. Export your work.';
+  emotion('concerned','Storage unavailable.');
+ }
+}
+window.addEventListener('beforeunload',e=>{
+ if(courses.some(c=>!consent.has(c.id)&&!catalog.includes(c))){e.preventDefault();e.returnValue=true}
+});
+function loadSources(){document.dispatchEvent(new CustomEvent('studypilot:materials',{detail:course().sources||[]}))}
 function download(name,obj){const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),500)}
 function showView(next){view=next;for(const id of ['learn','catalog','teacher']){$(id+'-view').hidden=id!==next;$('nav-'+id).classList.toggle('nav-active',id===next)}companion.follow(next);if(next==='learn')render();else if(next==='catalog')renderCatalog()}
 function showTab(next){tab=next;for(const id of ['lesson','plan','review','syllabus']){$(id+'-view').hidden=id!==next;$('tab-'+id).setAttribute('aria-selected',String(id===next))}if(next==='plan')renderSchedule();if(next==='review')renderReview()}
-function selectCourse(id){if(!courses.some(x=>x.id===id))return;active=id;lessonId=lessons().find(l=>!stats().lessons[l.id]?.passed)?.id||lessons()[0].id;lessonSeconds=0;showView('learn');showTab('lesson');renderLesson();save();emotion('happy','Let’s start learning.')}
+function selectCourse(id){if(!courses.some(x=>x.id===id))return;active=id;retention();loadSources();lessonId=lessons().find(l=>!stats().lessons[l.id]?.passed)?.id||lessons()[0].id;lessonSeconds=0;showView('learn');showTab('lesson');renderLesson();save();emotion('happy','Let’s start learning.')}
 function openLesson(id){if(!lessons().some(l=>l.id===id))return;lessonId=id;lessonSeconds=0;showView('learn');showTab('lesson');renderLesson();save();emotion('reading','Let’s work through this.')}
 function renderOutline(){for(const root of [$('outline'),$('syllabus-outline')]){root.replaceChildren();course().modules.forEach((m,mi)=>{const group=el('section',undefined,'outline-module');group.append(el('h3',m.title));m.lessons.forEach((l,li)=>{const id=mi+':'+li,p=stats().lessons[id],b=btn('',()=>openLesson(id),'outline-lesson'+(id===lessonId?' active':'')+(p?.passed?' done':''));b.append(el('span',p?.passed?'✓':'○','lesson-dot'));const label=el('span',l.title);label.append(el('small',l.minutes+' min'+(p?.passed?' · completed':'')));b.append(label);group.append(b)});root.append(group)})}}
-function metrics(){const s=stats(),ls=lessons(),done=ls.filter(l=>s.lessons[l.id]?.passed).length,pct=Math.round(done/ls.length*100);$('progress-text').textContent=pct+'%';$('course-progress').value=pct;$('time-studied').textContent=Math.floor(s.seconds/60)+' min';$('accuracy').textContent=s.attempts?Math.round(s.correct/s.attempts*100)+'%':'—';$('attempt-count').textContent=s.attempts?s.attempts+' attempts':'No attempts yet';const next=ls.find(l=>!s.lessons[l.id]?.passed);$('today-title').textContent=next?.title||'Course complete';$('today-detail').textContent=next?next.minutes+' min · '+next.module:'Review your answers and keep practising.';$('today-go').disabled=!next;$('continue-study').textContent=next?'Continue learning →':'Review course →'}
+function metrics(){const s=stats(),ls=lessons(),done=ls.filter(l=>s.lessons[l.id]?.passed).length,pct=Math.round(done/ls.length*100);$('progress-text').textContent=pct+'%';$('course-progress').value=pct;$('time-studied').textContent=Math.floor(s.seconds/60)+' min';$('accuracy').textContent=s.attempts?Math.round(s.correct/s.attempts*100)+'%':'—';$('attempt-count').textContent=s.attempts?s.attempts+(s.attempts===1?' attempt':' attempts'):'No attempts yet';const next=ls.find(l=>!s.lessons[l.id]?.passed);$('today-title').textContent=next?.title||'Course complete';$('today-detail').textContent=next?next.minutes+' min · '+next.module:'Review your answers and keep practising.';$('today-go').disabled=!next;$('continue-study').textContent=next?'Continue learning →':'Review course →'}
 function render(){const c=course();$('course-title').textContent=c.title;$('course-description').textContent=c.description;$('course-category').textContent=c.category||'Teacher course';const list=$('course-list');list.replaceChildren(...courses.map(c=>btn(c.title,()=>selectCourse(c.id),'course-select'+(c.id===active?' selected':''))));metrics();renderOutline()}
-function renderLesson(){const l=current();$('lesson-module').textContent=l.module;$('lesson-title').textContent=l.title;$('lesson-duration').textContent=l.minutes+' min';$('lesson-objective').textContent=l.objective;$('lesson-body').textContent=l.body;$('lesson-example').textContent=l.example;$('ask-lesson').href='/study.html?topic='+encodeURIComponent(l.title);$('quiz-view').hidden=true;$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;quizAnswered=false;renderOutline()}
+function renderLesson(){document.dispatchEvent(new Event('studypilot:scope'));const l=current();$('lesson-module').textContent=l.module;$('lesson-title').textContent=l.title;$('lesson-duration').textContent=l.minutes+' min';$('lesson-objective').textContent=l.objective;$('lesson-body').textContent=l.body;$('lesson-example').textContent=l.example;$('ask-lesson').href='/study.html?topic='+encodeURIComponent(l.title);$('quiz-view').hidden=true;$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;quizAnswered=false;renderOutline()}
 function showQuiz(){const q=current().quiz;$('quiz-view').hidden=false;$('quiz-question').textContent=q.question;$('quiz-options').replaceChildren(...q.choices.map((choice,i)=>{const label=el('label'),input=el('input');input.type='radio';input.name='answer';input.value=i;input.required=true;label.append(input,el('span',choice));return label}));$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;$('submit-answer').disabled=false;quizAnswered=false;emotion('listening','You’ve got this.');$('quiz-view').scrollIntoView({block:'nearest',behavior:'smooth'})}
 $('quiz-view').onsubmit=e=>{e.preventDefault();if(quizAnswered)return;const value=new FormData(e.currentTarget).get('answer');if(value===null)return;const l=current(),q=l.quiz,result=grade(l,Number(value)),s=stats(),p=s.lessons[l.id]||={attempts:0,passed:false,wrong:0};p.attempts++;s.attempts++;if(result.passed){p.passed=true;s.correct++}else{p.wrong++;p.passed=false}p.last=Date.now();quizAnswered=true;$('submit-answer').disabled=true;for(const input of $('quiz-options').querySelectorAll('input'))input.disabled=true;const feedback=$('quiz-feedback');feedback.hidden=false;feedback.dataset.result=result.passed?'correct':'wrong';feedback.textContent=(result.passed?'Correct. ':'Not quite. ')+q.explanation;$('quiz-next-actions').hidden=false;$('next-lesson').hidden=!result.passed;$('retry-quiz').hidden=result.passed;emotion(result.passed?'happy':'concerned',result.passed?'Nicely done!':'Let’s revisit this.');metrics();renderOutline();save()};
 $('start-quiz').onclick=showQuiz;$('retry-quiz').onclick=showQuiz;$('next-lesson').onclick=()=>{const ls=lessons(),idx=ls.findIndex(l=>l.id===lessonId),next=ls[idx+1];if(next)openLesson(next.id);else{showTab('review');emotion('happy','You reached the end!')}};
@@ -52,7 +74,7 @@ function renderReview(){const root=$('review-list');root.replaceChildren();const
 function renderCatalog(){const root=$('catalog-grid');root.replaceChildren();for(const [i,c] of courses.entries()){const card=el('article',undefined,'catalog-card'),color=el('div',c.title.split(' ').filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase(),'catalog-color'),content=el('div');content.append(el('span',c.category||'Teacher course','course-kicker'),el('h2',c.title),el('p',c.description),el('p',c.modules.length+' modules · '+flatten(c).length+' lessons'),btn('Open course →',()=>selectCourse(c.id),'primary'));card.append(color,content);root.append(card)}}
 for(const page of ['learn','catalog','teacher']){for(const prefix of ['nav-','mobile-'])$(prefix+page).onclick=()=>showView(page)}$('side-catalog').onclick=()=>showView('catalog');for(const page of ['lesson','plan','review','syllabus'])$('tab-'+page).onclick=()=>showTab(page);syncBudget();$('daily-budget').onchange=()=>{budget=Number($('daily-budget').value);renderSchedule();save()};$('continue-study').onclick=$('today-go').onclick=()=>{const next=lessons().find(l=>!stats().lessons[l.id]?.passed);next?openLesson(next.id):showTab('review')};$('export-progress').onclick=()=>download('studypilot-progress.json',{course:course().title,seconds:stats().seconds,attempts:stats().attempts,correct:stats().correct,lessons:lessons().map(l=>({title:l.title,...stats().lessons[l.id]}))});
 function syncBudget(){const value=String(budget),select=$('daily-budget');if(!Array.from(select.options).some(option=>option.value===value))select.append(new Option(value,value));select.value=value;}
-$('preferences-go').onclick=()=>showTab('syllabus');$('save-progress').checked=saved;$('save-progress').onchange=()=>{saved=$('save-progress').checked;if(saved)save();else localStorage.removeItem(KEY)};$('erase-progress').onclick=()=>{try{localStorage.removeItem(KEY)}catch{}saved=false;$('save-progress').checked=false;courses=[...catalog];progress={};selectCourse(catalog[0].id);emotion('idle','Local course data cleared.')};
+$('preferences-go').onclick=()=>showTab('syllabus');$('save-progress').checked=saved;$('save-progress').onchange=()=>{if($('save-progress').checked)consent.add(active);else consent.delete(active);retention();save(true)};$('erase-progress').onclick=()=>{if(!confirm('Clear all '+consent.size+' saved courses and reset the library?'))return;try{localStorage.removeItem(KEY)}catch{return emotion('concerned','Storage blocked.')}consent.clear();saved=false;$('save-progress').checked=false;courses=[...catalog];progress={};selectCourse(catalog[0].id);emotion('idle','Local course data cleared.')};
 for(const t of ['pointerdown','keydown','touchstart'])document.addEventListener(t,()=>lastTouch=Date.now(),{passive:true});
 setInterval(()=>{const now=Date.now(),delta=Math.min(5,Math.max(0,(now-lastTick)/1000));lastTick=now;if(document.hidden||view!=='learn'||tab!=='lesson'||now-lastTouch>60000)return;lessonSeconds+=delta;stats().seconds+=delta;metrics();if(Math.floor(lessonSeconds)%15<5)save()},5000);
 // Teacher authoring: validated, bounded, portable JSON. All fields are plain text.
@@ -60,7 +82,7 @@ function addTeacherLesson(){if($('teacher-lessons').children.length>=80)return;c
 function teacherData(){const modules=new Map();for(const d of $('teacher-lessons').children){const v=n=>d.querySelector('[name="'+n+'"]').value.trim();const module=v('module');if(!modules.has(module))modules.set(module,[]);modules.get(module).push({title:v('title'),minutes:Number(v('minutes')),objective:v('objective'),body:v('body'),example:v('example'),quiz:{question:v('question'),choices:[0,1,2,3].map(i=>v('choice'+i)),correct:Number(v('correct')),explanation:v('explanation')}})}return validateCourse({id:'teacher-'+crypto.randomUUID(),title:$('teacher-title').value.trim(),description:$('teacher-description').value.trim(),category:'Teacher course',modules:[...modules].map(([title,lessons])=>({title,lessons}))})}
 function teacherAction(kind){try{if(!$('teacher-course').reportValidity())return;const data=teacherData();if(kind==='export'){download('studypilot-course.json',data);$('teacher-status').textContent='Course file exported. Share it with your students.';return}if(courses.length>=19)throw Error('Course library is full. Export or clear existing custom courses.');courses.push(data);save();$('teacher-status').textContent='Course added to your library.';selectCourse(data.id)}catch(e){$('teacher-status').textContent=e.message}}
 $('add-lesson').onclick=addTeacherLesson;addTeacherLesson();$('teacher-course').onsubmit=e=>{e.preventDefault();teacherAction('save')};$('export-course').onclick=()=>teacherAction('export');
-$('import-course').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(courses.length>=19||file.size>750000)throw Error('Import limit reached (750 KB or 15 custom courses).');const data=validateCourse(JSON.parse(await file.text()));const c={...data,id:'teacher-'+crypto.randomUUID(),category:'Teacher course'};courses.push(c);save();$('import-status').textContent='Imported '+c.title;selectCourse(c.id)}catch(err){$('import-status').textContent=err.message}finally{e.target.value=''}};
+$('import-course').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(courses.length>=19||file.size>750000)throw Error('Import limit reached (750 KB or 15 custom courses).');const data=validateCourse(JSON.parse(await file.text()));const c={...data,sources:[],id:'teacher-'+crypto.randomUUID(),category:'Teacher course'};courses.push(c);save();$('import-status').textContent='Imported '+c.title;selectCourse(c.id)}catch(err){$('import-status').textContent=err.message}finally{e.target.value=''}};
 // Optional AI suggestions: same fixed, consent-gated inference route. The draft never changes a course.
 $('plan-source').onchange=()=>$('plan-token-label').hidden=$('plan-source').value!=='cloud';$('prepare-plan').onclick=()=>{$('plan-prompt').value='Suggest a concise study plan for '+course().title+' with '+budget+' minutes each day. Goal: '+($('plan-goal').value.trim()||'understand the fundamentals')+'. Include practice and review. Avoid invented sources. Review only.';};
 $('ai-plan').onclick=async()=>{const prompt=$('plan-prompt').value.trim();if(!prompt){$('plan-status').textContent='Prepare and review the exact prompt first.';return}const result=$('ai-plan-result'),source=$('plan-source').value;let output='';$('ai-plan').disabled=true;$('plan-status').textContent='Requesting suggestions…';result.hidden=false;result.textContent='';emotion('thinking','Planning a route.');try{const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(source==='cloud'?{'x-study-token':$('plan-token').value}:{})},body:JSON.stringify({confirm:true,message:prompt,source,tier:'1.7b'})});if(!response.ok||!response.body)throw Error('Model unavailable or access token invalid. Your local plan still works.');const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let n;while((n=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,n).trim();buffer=buffer.slice(n+1);if(!line.startsWith('data:'))continue;try{const event=JSON.parse(line.slice(5));if(event.event==='text'){output+=event.text;result.textContent=output}}catch{}}}if(!output)throw Error('No suggestion received.');$('plan-status').textContent='AI draft only. Verify before using it.';emotion('happy','Here’s a suggested approach.')}catch(e){$('plan-status').textContent=e.message;emotion('concerned','Your local plan is still ready.')}finally{$('ai-plan').disabled=false;$('plan-token').value=''}};
@@ -82,21 +104,23 @@ const incoming=new URLSearchParams(location.search);
 if(courses.some(c=>c.id===incoming.get('subject')))selectCourse(incoming.get('subject'));
 if(['catalog','teacher'].includes(incoming.get('view')))showView(incoming.get('view'));
 
-try {
-  const raw=sessionStorage.getItem(PLANNED_COURSE_KEY);
-  if(raw){
-    sessionStorage.removeItem(PLANNED_COURSE_KEY);
-    const plan=JSON.parse(raw),planned=validateCourse(plan.course);
-    if(courses.length>=19)throw Error('Course limit reached.');
-    courses.push(planned);
-    if(Number.isInteger(plan.budget)&&plan.budget>=5&&plan.budget<=120){
-      budget=plan.budget;
-      syncBudget();
-    }
-    if(plan.remember){saved=true;$('save-progress').checked=true;}
-    selectCourse(planned.id);
-  }
-}catch(error){$('course-description').textContent='The planned course could not be opened. '+error.message;}
+retention();
+document.addEventListener('studypilot:transfer',event=>{
+ const plan=event.detail;
+ try{
+  const planned=validateCourse(structuredClone(plan.course));
+  if(courses.length>=19||courses.some(c=>c.id===planned.id))throw Error('Library full or course already open.');
+  planned.sources=structuredClone(plan.sources);
+  courses.push(planned);
+  budget=plan.budget;syncBudget();
+  if(plan.remember)consent.add(planned.id);
+  selectCourse(planned.id);
+  plan.accepted=!plan.remember||saved;
+  if(!plan.accepted)plan.error='Saving failed. Try opening without saving.';
+ }catch(error){plan.error=error.message}
+});
+window.addEventListener('load',()=>{if(location.hash!=='#transfer')loadSources()});
+document.addEventListener('studypilot:cleared',()=>{delete course().sources;save()});
 
 const grid=document.querySelector('.course-layout');
 function mobilePane(next){grid.dataset.mobilePane=next;$('mobile-pip').setAttribute('aria-pressed',String(next==='pip'));}
