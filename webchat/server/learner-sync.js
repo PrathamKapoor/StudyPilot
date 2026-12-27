@@ -6,10 +6,11 @@ const profileFields = { name: 100, language: 40, timezone: 80, university: 100, 
 const memoryKinds = new Set(['prior-knowledge', 'difficulty', 'study-preference', 'goal']);
 const text = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max &&
   !/[\u0000-\u001f\u007f]|https?:\/\/|(?:^|\s)[a-z]:\\|(?:^|\s)\/(?:Users|home)\//i.test(value);
+const validRevision = value => Number.isInteger(value) && value >= 0 && value < 2147483647;
 const bad = () => ({ status: 400, error: 'Review the selected profile fields before saving.' });
 
 export function approvedSnapshot(value) {
-  if (!value || !Number.isSafeInteger(value.revision) || value.revision < 0 || value.approved !== true ||
+  if (!value || !validRevision(value.revision) || value.approved !== true ||
       Object.keys(value).some(key => !['revision','approved','profile','memories'].includes(key)) ||
       !value.profile || typeof value.profile !== 'object' || Array.isArray(value.profile) ||
       !Array.isArray(value.memories) || value.memories.length > 20) return null;
@@ -45,7 +46,7 @@ export function createLearnerStore(env) {
     }
     const {operation, ...fields} = payload || {};
     const erase = operation === 'clear' && Object.keys(fields).length === 1 &&
-      Number.isSafeInteger(fields.revision) && fields.revision > 0;
+      validRevision(fields.revision) && fields.revision > 0;
     const record = erase ? {revision:fields.revision,profile:{},memories:[]} : operation === 'save' && approvedSnapshot(fields);
     if (!record) return bad();
     const args = [owner,record.revision,JSON.stringify(record.profile),JSON.stringify(record.memories)];

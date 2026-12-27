@@ -8,6 +8,7 @@ const input = { revision:0, approved:true, profile:{semester:'VI', university:'E
            {kind:'goal',topic:'History',value:'Check provenance'}] };
 test('sync requires explicit approval and rejects account IDs, private files and duplicate facts', () => {
  assert.ok(approvedSnapshot(input));
+ assert.equal(approvedSnapshot({...input, revision: 2147483648}), null);
  assert.equal(approvedSnapshot({...input,approved:false}),null);
  assert.equal(approvedSnapshot({...input,owner:'someone-else'}),null);
  assert.equal(approvedSnapshot({...input,profile:{name:'C:\\Users\\private.pdf'}}),null);

@@ -18,6 +18,8 @@ test('technical syntax, ambiguity, and multilingual requests are treated explici
  assert.equal(interpretStudyRequest('kal exam hai avl samjha de').type, 'explain_concept');
  assert.equal(interpretStudyRequest('i wanna lern data strctures').topic, 'data structures');
  assert.equal(interpretStudyRequest('make a 5 day plan for SE').needsClarification, true);
+ assert.equal(interpretStudyRequest('learn os').needsClarification, true);
+ assert.equal(interpretStudyRequest('study tips for exams').type, 'general_conversation');
  const code = interpretStudyRequest('explain x=y+1');
  assert.equal(code.codeLike, true);
  assert.equal(code.topic, 'x=y+1');

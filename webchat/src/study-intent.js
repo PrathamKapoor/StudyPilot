@@ -32,7 +32,7 @@ export function interpretStudyRequest(original, { topic: currentTopic = '' } = {
   const plain = words.trim();
   const request = plain.replace(/^(?:please |can you |could you |i (?:want to|wanna|need to|would like to) |help me )+/i, '');
   let type = 'general_conversation', subject = '';
-  const course = /^(?:(?:plan|create|build|make|design|prepare)\s+(?:(?:a|me|for me)\s+)*(?:course|study plan)\b|(?:make|build|plan)\s+(?:me\s+)?(?:a\s+)?\d+\s*[- ]?day\s+plan\b|learn\b|study\b|teach me\b)/i.exec(request);
+  const course = /^(?:(?:plan|create|build|make|design|prepare)\s+(?:(?:a|me|for me)\s+)*(?:course|study plan)\b|(?:make|build|plan)\s+(?:me\s+)?(?:a\s+)?\d+\s*[- ]?day\s+plan\b|learn\b|study\b(?!\s+(?:tips|habits|skills|methods)\b)|teach me\b)/i.exec(request);
   if (course) {
     type = 'create_course';
     subject = planningTopic(request.slice(course[0].length));
@@ -61,7 +61,7 @@ export function interpretStudyRequest(original, { topic: currentTopic = '' } = {
   const topic = normalized.replace(/[?!]+$/, '').trim();
   return {
     type, original, topic, codeLike,
-    needsClarification: type === 'create_course' && (!topic || /^[A-Z]{2,3}$/.test(topic) && !/^(AVL|SQL|HTML|CSS|DSA|TCP)$/.test(topic)),
+    needsClarification: type === 'create_course' && (!topic || /^[a-z]{2,3}$/i.test(topic) && !/^(AVL|SQL|HTML|CSS|DSA|TCP)$/i.test(topic)),
   };
 }
 
