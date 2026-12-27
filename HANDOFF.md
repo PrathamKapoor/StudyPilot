@@ -170,3 +170,11 @@ Read the continuation evidence in docs/SEMESTER-REPAIR.md before using older cou
 Web chat, course advice and public outline requests use the existing gateway through the browser's Neon session. The desktop keeps its JWT transport. The student UI no longer asks for developer worker tokens or planner access codes. The server policy and legacy demo expiry remain in place. Local source search, recall and timetable tools work with the gateway unavailable. See docs/ACCEPTANCE-COMPLETION.md for the remaining acceptance procedures and docs/INFERENCE-API-v1.md for the request contract.
 
 Streaming text previews and web module generation use the same approved gateway request contract. The browser fixture in webchat/test/hosted_course_smoke.py uses an HTTP stream with an observable delay, cancellation, a reviewed retry, checked citations and opt-in lesson URLs. See docs/PREVIEW-INFERENCE.md before enabling a student provider. Run the real provider and identity checks separately.
+
+## Student journey and memory review
+
+The course request accepts a reviewed subject and preserves the original message. The local model reports initialization in chat. The Memory Center supports reviewed strengths, difficulties, availability and recipient restrictions. Approved availability can set the planner's initial time budget. The learner can explicitly remove an exact-topic memory from chat.
+
+Desktop streaming waits for a clean end before accepting completion. The current lesson checkpoint can be opened from a conversational quiz request. See the associated unit and rendered smoke checks for synthetic coverage.
+
+Live hosted course generation is currently constrained by the development gateway's rolling request cap. A real Cloudflare outline succeeded, while the next module request was rejected at that cap. The separately metered Cloudflare allocation still had capacity. The capped requests remain in place. Google sign-in was reported by the owner, while callback, account session and cross-device restoration have not been independently verified in the current browser environment. Exact-revision independent reviews and the full student journey remain open.
