@@ -100,3 +100,9 @@ Commit only complete chat pairs. Omit the original question after free-form edit
 Use a learner namespace for browser records and an exclusive browser lock for guest moves. If the lock is unavailable, skip migration. Browser storage still relies on the operating-system user for confidentiality. Keep desktop data inside the encrypted profile.
 
 Use one CSV tokenizer, preserve physical source locations, and schedule by earliest deadline with review as a tie breaker. The optimizer assumes divisible minutes and shared availability. An assessment needs a supported, directional claim or an authored lesson. A source removal can invalidate a plan and convert a sourced lesson to ungraded practice. Keep hosted requests separately reviewed and preserve the existing provider cutoff.
+
+## 27 December 2026 · Preserve evidence across interruptions
+
+A broken stream could relay a successful terminal frame before a later error. The relay now validates bounded UTF-8 events and releases completion only at a clean end. Browser retries still require the reviewed text. Neither endpoint selection nor the public cutoff changed.
+
+For unfamiliar terms the planner uses explicit definitions and alternatives from the same reading. Ambiguous matches abstain. This supports recall, with no claim of semantic verification. The scheduler reserves deadline capacity before adding or moving reviews. It reports unfilled time. Revert the scoped runtime commits independently if required. Keep the existing local storage format and preserve learner exports.

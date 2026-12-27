@@ -53,3 +53,18 @@ This section supersedes earlier limitations where a newer test is named. Verifie
 The original diagnostic improved from 2 of 7 to 7 of 7. In course_revision_smoke.py, a quoted Monday meeting blocked 17:00–18:00. The database task retained Monday 18:00–18:25. A wrong thermodynamics answer cited PDF page 1 and proposed Tuesday 18:00–18:15 before the corrected exam. Decline, reconsider, apply, undo, reapply and restart passed. Removing the correction invalidated the plan, recommit produced a new proposal and removing the PDF removed its excerpt. account_isolation_smoke.py, guest_transfer_smoke.py and catalog_sources_smoke.py exercise the storage boundaries.
 
 Two separate read-only reviews of ab63854 used the same model family. Their scope was static and complementary. Regressions cover the two identified problems. Keep live sign-ins, stable packages and production outside local acceptance claims.
+
+## Continuation evidence · 27 December 2026
+
+Retain the finding statuses above with these updates. The local suite now has 90 web, 33 desktop and 65 Python tests. The original diagnostic still passes all seven cases. Eight browser journeys passed against the built workspace. These results apply to the named scenarios only.
+
+| Findings | Status | Additional evidence |
+| --- | --- | --- |
+| 02, 27, 28 | Partial | Stale tab sign-out regression and initial offline session lock, recovery and revocation in Chrome with simulated sessions. |
+| 03, 16, 17, 26 | Partial | stream-integrity.test.mjs exercises malformed, torn and stalled streams, split Unicode, sanitized upstream errors and request parsing. Live inference remains open. |
+| 10 | Partial | Glossary recall in glaciology, rhetoric and botany, plus native geology. Checked source offsets, correct choices, negative cases and page retention. General prose and teaching quality require further evaluation. |
+| 11, 12 | Partial | Nine additional reconciliation tests cover dated conflicts, limited spare capacity and redundant or late reviews. The two-course browser demonstration still passes. |
+| 18, 21, 23, 24, 29 | Partial | Inspected dark course and task views, including focus after adding and removing a task at 360 pixels. Assistive technology review remains open. |
+| 19 | Blocked | Owner reached the account chooser on the previously authorized Preview. Mock callback, cancellation, expiry and sign-out checks passed. Personal Google consent, email and desktop browser return remain unverified. |
+
+The remaining rows retain their earlier scope. No release approval follows from these checks.

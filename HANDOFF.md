@@ -148,3 +148,9 @@ Check Git status, CI and deployment provenance before editing. Read the extracte
 Read docs/SEMESTER-REPAIR.md for the current finding matrix. Candidate ab63854 received separate academic and isolation static reviews. The latter flagged guest transfer contention and missing catalog evidence. The fixes at 9a9c35d include concurrent upgrade, source restoration and transfer tests. The revised web tree passed 68 unit tests and eight browser scripts. No independent post-fix certification. Desktop passed 32 unit tests and the three extracted Windows suites after waiting for the completion confirmation before navigating. The local build is unsigned.
 
 For a new developer run use Node 24, npm ci at the root and in webchat, then run both builds and type checks. Browser tests need Playwright Chromium and reportlab. Keep live account consent and hosted evaluation separate from offline tests. Only the repair branch and its protected Preview are in delivery scope.
+
+## Continuation from 440798e · 27 December 2026
+
+The sections above are historical. See docs/SEMESTER-REPAIR.md for current acceptance. In webchat run npm ci, npm run build, npm run check:workspace and npm test. Run test/account_isolation_smoke.py and test/course_revision_smoke.py with Playwright and Chrome. At root run npm ci, npm run build:renderer, npm run check:renderer, npm test and python -m unittest -q. Package with publishing disabled into a new directory. Keep live identity checks separate from simulated API tests.
+
+The owner confirmed the Neon origin for askpip-cqjrt2plp-hex-sembly.vercel.app and reached Google's account chooser. That deployment has no alias. A newly generated deployment hostname requires its own exact trust check. No wildcard, production setting or release was changed.

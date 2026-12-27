@@ -104,3 +104,9 @@ Study plan → local windows plus class exclusions and movable work → committe
 Choose a learner before opening saved work. A guest moving into an empty account can explicitly approve a local transfer. A second tab cannot repeat that move. Older unassigned browser records require separate local review.
 
 Review and attach source material, then approve the draft. A blocked popup opens the course in the same tab. Confirm a dated notice in local evidence. In Study plan, add available windows and check the next lesson proposed for each other saved course. Commit, answer a graded checkpoint, inspect previous and proposed slots, then decline or apply. Undo keeps the attempt. Removing evidence requires recommitting the available windows. Desktop exposes Checkpoint timetable below a graded lesson.
+
+## Account restoration and review planning · 27 December 2026
+
+When reopening a hosted workspace, wait for a matching session before showing the saved course. An unavailable initial check returns to Account for retry. An old tab cannot clear a newer learner's active scope. Local device and guest sessions remain separate.
+
+For an unfamiliar subject, provide four distinct definitions in one source, one per line, using “means”, “denotes” or “is defined as”. An explicit syllabus takes precedence. Compare the quiz against the displayed source and page or line. An incorrect answer proposes review inside eligible windows. Check the minutes that fit and the commitments preserved before applying. Undo restores the previous plan.

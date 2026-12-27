@@ -114,3 +114,7 @@ Keep the existing landing and React Bits components. The constrained-width heade
 ## Round 2 verification · 27 December 2026
 
 Keep the existing React Bits stepper, theme and Pip. Timetable editing adds date, start, end, task name, duration and deadline fields. Check the automatic task and imported busy times before committing. Keyboard users can add a task with Enter. Test simultaneous tabs, restored confirmation badges and the blocked-popup path with the deployed CSP. Local Chrome checks covered 320 through 1920 CSS pixels. Manual assistive-technology testing and exact Preview OAuth remain open.
+
+## Calendar and study sessions · 27 December 2026
+
+At 360 × 720 in dark Chrome the first focus outline touched its label. Increased label spacing and inspected again with a populated task. The editor fits 360 CSS pixels and the focus outline clears the label. Add task focuses the title and removing the final row returns focus to Add task. Keep the 44 pixel controls and reduced motion setting. No new decorative effects were needed. Native revision shows course, lesson and reason. Focus suggests an editable duration and displays the local learning goal.
