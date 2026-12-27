@@ -42,6 +42,10 @@ export function localEmbeddings(texts, { timeoutMs = 20000 } = {}) {
     setStatus('unavailable');
     return Promise.resolve(null);
   }
+  if (!Array.isArray(texts) || !texts.length || texts.length > 160 ||
+      texts.some(text => typeof text !== 'string' || !text.trim() || text.length > 800)) {
+    return Promise.resolve(null);
+  }
   try {
     if (!worker) {
       setStatus('loading');
@@ -51,10 +55,14 @@ export function localEmbeddings(texts, { timeoutMs = 20000 } = {}) {
         if (currentEpoch !== epoch) return;
         const complete = pending.get(data?.id);
         if (!complete) return;
-        if (data.vectors) setStatus('ready');
-        complete(data.vectors ?? null);
+        if (!Array.isArray(data.vectors)) {
+          stop('failed');
+          return;
+        }
+        setStatus('ready');
+        complete(data.vectors);
       };
-      worker.onerror = () => {
+      worker.onerror = worker.onmessageerror = () => {
         if (currentEpoch !== epoch) return;
         stop('failed');
       };
@@ -66,7 +74,7 @@ export function localEmbeddings(texts, { timeoutMs = 20000 } = {}) {
         if (currentEpoch !== epoch) return;
         const complete = pending.get(id);
         if (complete) complete(null);
-        if (pending.size === 0 && status === 'loading') stop('timeout');
+        if (pending.size === 0) stop('timeout');
       }, timeoutMs);
       pending.set(id, vectors => {
         clearTimeout(timeout);
@@ -83,10 +91,10 @@ export function localEmbeddings(texts, { timeoutMs = 20000 } = {}) {
 
 export const dotProduct = (a, b) => a.reduce((sum, value, index) => sum + value * b[index], 0);
 
-async function intentPrototypes() {
+export const semanticIntentExamples = Object.values(intentExamples).flat();
+
+export function makeSemanticIntentModel(values) {
   const examples = Object.entries(intentExamples);
-  const values = await localEmbeddings(examples.flatMap(([, texts]) => texts));
-  if (!values) return null;
   let offset = 0;
   return examples.map(([type, texts]) => {
     const centroid = new Float32Array(values[0].length);
@@ -98,18 +106,25 @@ async function intentPrototypes() {
   });
 }
 
-export async function classifySemanticIntent(input) {
-  if (!input || input.length > 800) return null;
-  const model = await (prototypes ??= intentPrototypes());
-  if (!model) {
-    prototypes = undefined;
-    return null;
-  }
-  const vectors = await localEmbeddings([input]);
-  if (!vectors) return null;
-  const ranked = model.map(([type, vector]) => ({ type, score: dotProduct(vectors[0], vector) }))
+export function scoreSemanticIntent(inputVector, model) {
+  const ranked = model.map(([type, vector]) => ({ type, score: dotProduct(inputVector, vector) }))
     .sort((a, b) => b.score - a.score);
   const [best, next] = ranked;
   const margin = best.score - next.score;
   return best.score >= .35 && margin >= .06 ? { ...best, margin } : null;
+}
+
+export async function classifySemanticIntent(input) {
+  if (!input?.trim() || input.length > 800) return null;
+  const currentEpoch = epoch;
+  const pendingModel = prototypes ??= localEmbeddings(semanticIntentExamples)
+    .then(values => values ? makeSemanticIntentModel(values) : null);
+  const model = await pendingModel;
+  if (!model) {
+    if (prototypes === pendingModel) prototypes = undefined;
+    return null;
+  }
+  if (epoch !== currentEpoch) return null;
+  const vectors = await localEmbeddings([input]);
+  return vectors && epoch === currentEpoch ? scoreSemanticIntent(vectors[0], model) : null;
 }

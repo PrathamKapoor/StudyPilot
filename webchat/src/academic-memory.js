@@ -182,7 +182,7 @@ function academicContext(snapshot, role, topic, options) {
   const eligible = [...records.values()].filter(({row,subject,ambiguous}) =>
     !ambiguous && roleKinds[role].includes(row.kind) &&
     !excluded.some(part => matchesExclusion(part,subject)));
-  return {eligible, queries, context};
+  return {eligible, queries, context, combined};
 }
 
 function semanticCandidate(queries, subject) {
@@ -203,7 +203,7 @@ export function semanticAcademicCandidates(snapshot, role, topic, options = {}) 
 export function rankAcademicMemories(snapshot, role, topic, options = {}) {
   const state = academicContext(snapshot, role, topic, options);
   if (!state) return [];
-  const {eligible, queries, context} = state;
+  const {eligible, queries, context, combined} = state;
   const lexical = makeAcademicLexicalRanker(eligible.map(({subject}) => lexicalTerms(subject.terms)));
   return eligible.flatMap(({row,subject,updated}) => {
     const related = Math.max(0,...queries.map(query => {
@@ -212,8 +212,13 @@ export function rankAcademicMemories(snapshot, role, topic, options = {}) {
         subject.focus.some(known=>parents(wanted).includes(known)));
       return Math.max(direct,prerequisite?61:0);
     }));
+    // A complete label spanning a conjunction remains useful even when
+    // the objective was split into narrower comparison clauses.
+    const exactSpan = !subject.focus.length && subject.terms.length >= 2 &&
+      combined.terms.some((_, index) => subject.terms.every((term, offset) => combined.terms[index + offset] === term));
     const semantic = semanticCandidate(queries, subject) ? options.semanticScores?.get(row.topic) : null;
-    const relevance = related >= 60 ? related : Number.isFinite(semantic) && semantic >= .5 ? 52 + semantic * 7 : 0;
+    const relevance = Math.max(related >= 60 ? related : 0, exactSpan ? 64 : 0,
+      Number.isFinite(semantic) && semantic >= .5 ? 52 + semantic * 7 : 0);
     if (!relevance) return [];
     const confidence = Number.isFinite(row.confidence) ? Math.max(0,Math.min(1,row.confidence)) : .5;
     const recency = updated ? 1 / (1 + Math.max(0,context.now-updated)/2592000000) : 0;

@@ -1,6 +1,6 @@
 {
   "name": "studypilot-desktop",
-  "version": "1.2.0-rc.1",
+  "version": "1.2.0",
   "private": true,
   "description": "Local-first student learning agent",
   "main": "desktop/main.cjs",
@@ -8,49 +8,47 @@
     "start": "electron .",
     "test": "node --test desktop/*.test.cjs",
     "check:renderer": "tsc --noEmit --strict --allowJs --allowArbitraryExtensions --skipLibCheck --jsx react-jsx --module ESNext --moduleResolution bundler --target es2022 desktop/student-shell.tsx",
-    "build:renderer": "esbuild desktop/mascot.js --bundle --format=iife --outfile=desktop/mascot.bundle.js && esbuild desktop/dialogue-client.js --bundle --format=iife --outfile=desktop/dialogue.bundle.js && node desktop/build-shell.mjs",
+    "build:renderer": "esbuild desktop/mascot.js --bundle --minify --legal-comments=inline --format=iife --outfile=desktop/mascot.bundle.js && esbuild desktop/dialogue-client.js --bundle --minify --legal-comments=inline --format=iife --outfile=desktop/dialogue.bundle.js && node desktop/build-shell.mjs",
     "package": "electron-builder --dir",
-    "dist:win": "electron-builder --win nsis"
-  },
-  "dependencies": {
-    "@hugeicons/core-free-icons": "4.3.3",
-    "@hugeicons/react": "1.1.10",
-    "geist": "1.10.0",
-    "katex": "0.19.2",
-    "lucide-react": "1.96.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "three": "0.188.0"
+    "dist:win": "electron-builder --win nsis",
+    "prepackage": "npm run build:renderer && node desktop/stage-release.mjs",
+    "predist:win": "npm run prepackage"
   },
   "devDependencies": {
+    "@electron/asar": "3.4.1",
+    "@hugeicons/core-free-icons": "4.3.3",
+    "@hugeicons/react": "1.1.10",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "electron": "45.8.2",
     "electron-builder": "^26.18.0",
     "esbuild": "0.27.3",
+    "geist": "1.10.0",
+    "katex": "0.19.2",
+    "lucide-react": "1.96.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.188.0",
     "typescript": "7.1.2"
   },
   "build": {
     "appId": "in.studypilot.desktop",
     "productName": "StudyPilot",
-    "asar": false,
+    "asar": true,
     "files": [
-      "desktop/**/*",
-      "web/**/*",
-      "webchat/src/react-bits/LICENSE.md",
-      "webchat/src/planning.js",
-      "webchat/src/study-intent.js",
-      "webchat/src/intent-language.js",
-      "webchat/src/curriculum.js",
-      "webchat/src/semester.js",
-      "webchat/src/timetable.js",
-      "webchat/server/desktop-release.cjs",
-      "hosted/allocate.cjs",
-      "*.py",
       "package.json",
-      "!smoke*.py",
-      "!test*.py",
-      "!desktop/*.test.cjs"
+      "desktop/*.{cjs,css,html,js,json,png,svg,woff2,txt}",
+      "desktop/intro/*.{css,html}",
+      "desktop/intro/dist/*.{css,js}",
+      "desktop/intro/assets/*.{woff2,txt,jpg,svg,mp4,png}",
+      "desktop/intro/assets/fonts/*.{woff2,txt}",
+      "hosted/allocate.cjs",
+      "webchat/package.json",
+      "webchat/src/*.js",
+      "webchat/server/desktop-release.cjs",
+      "licenses/*",
+      "local-service/*.{py,pyc}",
+      "local-service/web/*.{js,css,html,woff2,txt}"
     ],
     "win": {
       "target": "nsis",
@@ -58,6 +56,12 @@
     },
     "linux": {
       "target": "AppImage"
-    }
+    },
+    "directories": {
+      "app": "desktop/.release-app"
+    },
+    "asarUnpack": [
+      "local-service/**"
+    ]
   }
 }

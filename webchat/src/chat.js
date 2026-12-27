@@ -9,7 +9,7 @@ import {mountBackdrop,mountWelcome,mountHistory,mountPlanner,renderReply} from '
 import {rank,passages} from './retrieval.js';
 import rankModel from './rank-model.json';
 import {packText,fitsMaterial,MAX_COMPRESSED,MAX_MESSAGES,utf8Length} from './budget.js';
-import {extract,htmlText,MAX_TEXT} from './material.js';
+import {extract,htmlText,limitText} from './material.js';
 const $=id=>document.getElementById(id),el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
 let publicLessonUrls=[];
 let retry=null,materials=[],links=[],messages=[],selected=null,epoch=0,pending=null,working=false,activeRequest=null;
@@ -96,7 +96,29 @@ function removeSource(index){
 }
 function renderMaterials(){const list=$('chat-files');list.replaceChildren();for(const [i,m] of materials.entries()){const b=button(m.label,()=>{preview(i);pane('preview')},'chat-file'+(selected===i?' active':''));b.append(el('small',m.kind.toUpperCase()+' · '+m.characters+' characters'));list.append(b,button("Remove "+m.label,()=>removeSource(i),"quiet"))}$('chat-folder-label').textContent=materials.length+(materials.length===1?' material':' materials')+' · local browser';$('chat-forget').hidden=!materials.length;const original=materials.reduce((a,m)=>a+m.originalBytes,0),stored=materials.reduce((a,m)=>a+m.data.length,0);$('storage-budget').textContent=stored?Math.ceil(stored/1024)+' KB / '+MAX_COMPRESSED/1024+' KB local budget · '+Math.round(100*(1-stored/original))+'% saved':'0 KB / '+MAX_COMPRESSED/1024+' KB local budget'}
 function preview(index){const m=materials[index];if(!m)return;selected=index;$('chat-file-title').textContent=m.label;$('chat-file-meta').textContent=m.kind.toUpperCase()+' · '+m.characters+' characters';$('chat-file-text').textContent=m.text;$('chat-link').disabled=!m.text;renderMaterials()}
-function addMaterial(label,kind,text){if(materials.length>=20)throw Error('Maximum 20 local materials. Clear or start with a smaller set.');if(!text.trim())throw Error('No extractable text. Scanned PDFs need OCR before import.');const packed=packText(text.slice(0,MAX_TEXT));if(!fitsMaterial(materials,packed))throw Error('Local material budget reached. Clear existing material or import a smaller passage.');materials.push(Object.assign(packed,{label:label.slice(0,300),kind}));recallQueue=[];preview(materials.length-1);emotion('reading','Let’s read this together.');status('Material loaded locally. Select a passage to link.')}
+function addMaterial(label,kind,text,report={name:label}) {
+ if(materials.length>=20)throw Error('Maximum 20 local materials. Clear or start with a smaller set.');
+ if(!text.trim())throw Error('No extractable text. Scanned PDFs need OCR before import.');
+ const retained=limitText(text,report);
+ const packed=packText(retained);
+ if(!fitsMaterial(materials,packed))throw Error('Local material budget reached. Clear existing material or import a smaller passage.');
+ materials.push(Object.assign(packed,{label:label.slice(0,300),kind}));
+ report.characters=packed.characters;
+ report.warnings=timetable(retained)?.errors.join('. ');
+ recallQueue=[];preview(materials.length-1);emotion('reading','Let’s read this together.');
+ status('Material loaded locally. Select a passage to link.');
+ return report;
+}
+function showImportResults(results,total=results.length) {
+ const imported=results.filter(r=>!r.error).length;
+ const details=results.map(r=>[r.name,...(r.error?[r.error]:[
+  r.pages&&'pages 1–'+r.pages+' of '+r.totalPages,
+  r.characters+' characters retained',
+  r.truncated&&'truncated, paste remaining text',
+  r.warnings,
+ ])].filter(Boolean).join(' · '));
+ $('import-results').textContent=imported+' of '+total+' imported\n'+details.join('\n');
+}
 async function upload(){
  const generation=epoch,files=Array.from($('chat-upload').files),results=[];
  $('chat-upload').value='';
@@ -110,15 +132,33 @@ async function upload(){
    if(!['pdf','docx','txt','md','csv','json'].includes(kind))throw Error('Unsupported file type.');
    const text=await extract(kind,await f.arrayBuffer(),result);
    if(generation!==epoch)return;
-   addMaterial(f.name,kind,text);result.warnings=timetable(text)?.errors.join('. ');
+   addMaterial(f.name,kind,text,result);
   }catch(e){result.error=e.message}
   if(generation!==epoch)return;
-  $('import-results').textContent=results.filter(r=>!r.error).length+' of '+files.length+' imported\n'+results.map(r=>
-   r.name+' · '+(r.error||r.warnings||((r.pages?'pages 1–'+r.pages+' of '+r.totalPages:'loaded')+(r.truncated?' · truncated, paste remaining text':'')))).join('\n');
+  showImportResults(results,files.length);
  }
  return results;
 }
-async function syllabus(){const value=$('syllabus-url').value.trim();if(!value)throw Error('Paste a public HTTPS syllabus link.');const generation=epoch;$('syllabus-fetch').disabled=true;status('Retrieving public syllabus. Only the link is sent.');try{const response=await fetch('/api/syllabus',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:value,confirm:true})});const data=await response.json();if(!response.ok)throw Error(data.error||'Could not retrieve syllabus.');let text=data.kind==='html'?htmlText(data.text):data.kind==='text'?data.text:await extract(data.kind,Uint8Array.from(atob(data.base64),x=>x.charCodeAt(0)));if(generation!==epoch)return;addMaterial(data.url,data.kind,text);pane('preview')}finally{$('syllabus-fetch').disabled=false}}
+async function syllabus() {
+ const value=$('syllabus-url').value.trim();
+ if(!value)throw Error('Paste a public HTTPS syllabus link.');
+ const generation=epoch;
+ $('syllabus-fetch').disabled=true;
+ status('Retrieving public syllabus. Only the link is sent.');
+ try {
+  const response=await fetch('/api/syllabus',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:value,confirm:true})});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||'Could not retrieve syllabus.');
+  const report={name:data.url};
+  const text=data.kind==='html'?htmlText(data.text,report):data.kind==='text'?data.text:
+   await extract(data.kind,Uint8Array.from(atob(data.base64),x=>x.charCodeAt(0)),report);
+  if(generation!==epoch)return;
+  showImportResults([addMaterial(data.url,data.kind,text,report)]);
+  pane('preview');
+ } finally {
+  $('syllabus-fetch').disabled=false;
+ }
+}
 function search(){const q=$('chat-search').value.trim();if(!q){renderMaterials();return}const hits=rank(q,materials,rankModel,12),root=$('chat-files');root.replaceChildren();for(const h of hits){const card=el('article',undefined,'chat-link-card');card.append(el('strong',h.label),el('p',h.text.slice(0,240)),button('Read',()=>{preview(h.index);pane('preview')},'quiet'),button('Link',()=>addLink(h.label,h.text),'quiet'));root.append(card)}if(!hits.length)root.append(el('p','No strong matching passages. Try another term.','hint'));status(hits.length+(hits.length===1?' matching passage.':' matching passages.'))}
 function prune(){while(messages.length>MAX_MESSAGES)messages.shift();const nodes=$('chat-thread').querySelectorAll('.chat-message');for(let i=0;i<nodes.length-MAX_MESSAGES;i++)nodes[i].remove()}
 function append(role,text,labels=[]){const article=el('article',undefined,'chat-message '+(role==='You'?'you':'pip')),body=el('div',text,'body');article.append(el('h3',role),body);if(labels.length)article.append(el('p',labels.join(' · '),'sources'));$('chat-thread').append(article);$('chat-empty').hidden=true;showBackdrop();$('chat-thread').scrollTop=$('chat-thread').scrollHeight;return body}
@@ -143,7 +183,7 @@ async function review(offerMemory = true){
  if(!q)throw Error('Enter a question.');
  if(offerMemory && !embedded && reviewStudyMemories(q,status,()=>run(()=>review(false))))return;
  let plan=interpretStudyRequest(q);
- if(!embedded && !plan.codeLike && !plan.explicit){
+ if(!embedded && !plan.codeLike && !plan.explicit && plan.semanticEligible!==false){
   const generation=epoch;
   pendingInterpretation=generation;
   status('Getting Pip ready to understand your request…');
@@ -160,7 +200,7 @@ async function review(offerMemory = true){
   $('chat-question').value='';
   return;
  }
- if(!embedded && plan.type==='generate_quiz' && /\b(?:just studied|this material|these notes)\b/i.test(q)) {
+ if(!embedded && plan.type==='generate_quiz' && !plan.additionalIntents && /\b(?:just studied|this material|these notes)\b/i.test(q)) {
   practice();
   return;
  }
@@ -238,7 +278,7 @@ async function send(){
   if(activeRequest===controller){activeRequest=null;working=false;controls()}
  }
 }
-$('chat-upload').onchange=()=>run(upload);$('syllabus-fetch').onclick=()=>run(syllabus);$('paste-add').onclick=()=>run(()=>{const text=$('paste-text').value.trim();if(!text)throw Error('Paste some syllabus or notes first.');addMaterial('Pasted material '+(materials.length+1),'text',text);$('paste-text').value=''});
+$('chat-upload').onchange=()=>run(upload);$('syllabus-fetch').onclick=()=>run(syllabus);$('paste-add').onclick=()=>run(()=>{const text=$('paste-text').value.trim();if(!text)throw Error('Paste some syllabus or notes first.');showImportResults([addMaterial('Pasted material '+(materials.length+1),'text',text)]);$('paste-text').value=''});
 $('chat-forget').onclick=clearMaterials;$('chat-new').onclick=()=>{if(working)return;if(remember||!messages.length||confirm('Clear this conversation and linked passages?')){resetThread();threadId=crypto.randomUUID();closePlanner();drawHistory();status('New conversation. Materials remain available.');pane('chat');$('chat-question').focus()}};
 $('chat-search-btn').onclick=()=>run(search);$('chat-link').onclick=()=>run(()=>{if(selected===null)return;const m=materials[selected],selection=window.getSelection(),pre=$('chat-file-text'),txt=selection&&pre.contains(selection.anchorNode)&&pre.contains(selection.focusNode)?selection.toString():'';addLink(m.label+(txt?' · selection':' · first passage'),txt||m.text)});
 $('chat-save').onclick=()=>{const blob=new Blob([messages.map(m=>m.role+':\n'+m.text).join('\n\n')],{type:'text/plain'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='StudyPilot-conversation.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),500)};

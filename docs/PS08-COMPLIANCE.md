@@ -63,3 +63,40 @@ python webchat/test/evaluate-local-onnx.py model-directory webchat/test/fixtures
 The planner exposes a local related-memory lookup. The browser worker loads pinned public model assets from its own deployment. It receives candidate topic labels only after ownership, revision, role, expiry, contradiction and negative constraints are checked. It sends neither queries nor embeddings to a provider. The Memory Center records whether a fact was entered in the profile or approved from a conversation. Learners can remove individual records and revoke task access. Corrections preserve previously restricted recipients. These settings are verified for the web application’s role filters. Independently authenticated agent grants, token savings, the sealed follow-up holdout and real cross-device continuation remain open.
 
 The frozen fixture has SHA-256 aee92685f699d48d801309b5ed940e33f65d82836e0600d495cf37fc5b053740 in its Git LF representation. Its CRLF representation hashes to 5c287c5b88f8678bb24c37fd069493c1a253167a8d20c8f304a6abda495175e9. The evaluator canonicalizes line endings to CRLF before checking integrity. The labels and content remain unchanged.
+
+## Windows v1.2.0 candidate acceptance
+
+This update starts from 03d4965e5ed7c2728d38ff3d68eea7ac2d5484e1. It records repeatable local evidence and the tests still needed for release acceptance. The browser account and inference fixtures use synthetic learner records and simulated service responses.
+
+| Capability | Candidate evidence | Acceptance still open |
+| --- | --- | --- |
+| Conversational fact extraction | The Memory Center fixture exercises a proposed fact from conversation and the learner's decision before saving. The intent benchmark below measures routing separately from selecting facts. | Independent labeled evaluation of fact extraction, including uncertain biographical claims, multi-intent turns and changes over time. |
+| Temporary and long-term memory | Account-isolation and guest-transfer fixtures give separate evidence for transient learner work, opted-in records and sign-out. | Longitudinal expiry and retention checks with clean browsers and the packaged desktop application. |
+| Evolving knowledge | The local suite exercises scoped profiles, revised facts and version conflicts under one learner identity. | Restore a changed fact on a real second device and continue the next learning task there. |
+| Task-relevant retrieval | Frozen lexical, semantic and hybrid measurements were repeated in Chrome. Role, owner, topic and preferred activity exercise independent retrieval controls. | Independent corpus, multilingual contradictions, and field evidence for authorized device and agent reuse. |
+| Contradictions | Synthetic tests exercise corrected versions, ambiguous scopes, explicit negation, and stale writers. | Same-concept ambiguity through real synchronized devices, with concurrent correction and deletion. |
+| User-controlled memory | Fixtures cover explicit opt-in, learner identity, removal, session reset and input filtering. | Production corrections, deletion and restoration across clean devices, including retained backups and account deletion policy. |
+| Portable multi-agent memory | The storage and context contracts work with role-scoped local tasks. | Independently authenticated agent recipient grants and desktop-to-web continuation. |
+| Compact context | The local planner applies the controlled record limits. Existing tests verify that raw questions and uploaded files are excluded from learner sync. | Actual token and learning outcome comparison with full-history personalization. |
+
+| Evaluation dimension | Current conclusion |
+| --- | --- |
+| Retrieval precision and recall | Frozen retrieval F1 improved from 40.82% to 41.89% for lexical, with 82.41% semantic-only and 83.00% hybrid on the measured fixture. The baseline hybrid also scored 83.00%. |
+| Long-term factual consistency | Version, scope and concurrency rules have fixture coverage. Real longitudinal sample and multi-device evidence remain open. |
+| Personalization effectiveness | Approved facts affect pathway choices and practice recommendations. No controlled comparison measures gains in recall, skill or completion. |
+| Token efficiency | Code constrains which records enter context. No measured end-to-end model token savings are available. |
+| Update and deletion accuracy | Browser fixture and unit tests exercise stale updates, concurrent deletion and account isolation. Live clean-browser and cross-device checks remain open. |
+
+### Frozen 100-intent comparison
+
+| Path | Base accuracy | Candidate accuracy | Base macro F1 | Candidate macro F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Lexical | 32% | 48% | 33.89% | 52.79% |
+| Semantic-only browser worker | 33% | 33% | 36.08% | 36.08% |
+| Hybrid | 48% | 54% | 53.35% | 58.53% |
+
+These are routing outputs on the same frozen synthetic fixture. The confidence-gated browser worker and earlier standalone ONNX nearest-centroid experiment have different decision rules. Compare runs within the same method. Full student-workflow completion remains a separate measure.
+
+### Separate 22-case development holdout
+
+The holdout is evaluated separately from the frozen 100-case fixture. With the same Chrome WASM evaluation, the base and candidate produced identical route counts. Lexical matched 15 of 22 (68.18%, macro F1 79.63%), semantic-only matched 7 (31.82%, 39.09%), and hybrid matched 14 (63.64%, 77.44%). The lexical result was higher than the hybrid result on this holdout. The fixture was authored during development, and it cannot establish an independently sealed acceptance result.

@@ -46,12 +46,16 @@ export function timetable(text) {
   const headers = heading?.fields.map(v=>v.toLowerCase()) || [];
   if (!['subject','day','start','end'].every(k=>headers.includes(k))) return null;
   const entries = [], errors = [];
+  if (heading.invalid || new Set(headers).size !== headers.length) {
+    errors.push('Check timetable headings at row '+heading.line);
+    return {entries, errors, headers};
+  }
+  if (!rows.length) errors.push('Timetable has no class rows');
   for (const row of rows) {
     const get = key=>row.fields[headers.indexOf(key)]||'';
     const day = weekdays.findIndex(d=>[d,d.slice(0,3)].includes(get('day').toLowerCase()));
     const start = minutes(get('start')), end = minutes(get('end'));
-    if (row.invalid || heading.invalid || new Set(headers).size !== headers.length ||
-        row.fields.length !== headers.length || !get('subject') || day < 0 || !(end > start)) {
+    if (row.invalid || row.fields.length !== headers.length || !get('subject') || day < 0 || !(end > start)) {
       errors.push('Check timetable row '+row.line);
       continue;
     }

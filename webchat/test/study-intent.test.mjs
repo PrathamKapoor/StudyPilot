@@ -181,3 +181,24 @@ test('asking for help creating a course still starts planning',()=>{
  assert.equal(result.type,'create_course');
  assert.equal(result.topic,'physics');
 });
+
+test('negated instructions cannot trigger an inferred workflow', () => {
+  const semanticIntent = {type:'create_course',score:.81,margin:.42};
+  const denied = interpretStudyRequest("I don't want a course with weekly lessons about textile conservation.", {semanticIntent});
+  assert.equal(denied.type, 'general_conversation');
+  assert.equal(denied.semanticEligible, false);
+  const redirected = interpretStudyRequest("Don't prepare a quiz, just explain phase transitions.", {semanticIntent});
+  assert.equal(redirected.type, 'explain_concept');
+  assert.equal(redirected.topic, 'phase transitions.');
+});
+
+test('compound commands preserve order and resolve a follow-up subject without dropping the original', () => {
+  const input = 'Explain Markov chains and quiz me on this material.';
+  const request = interpretStudyRequest(input);
+  assert.equal(request.type, 'explain_concept');
+  assert.equal(request.topic, 'Markov chains');
+  assert.equal(request.additionalIntents[0].type, 'generate_quiz');
+  assert.equal(request.additionalIntents[0].topic, 'Markov chains');
+  assert.equal(request.original, input);
+  assert.equal(interpretStudyRequest('Explain rock strata and sedimentary basins').topic, 'rock strata and sedimentary basins');
+});

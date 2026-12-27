@@ -23,7 +23,7 @@ function planningTopic(text) {
 }
 
 /** Classify locally without sending the original or rewriting code and mathematical symbols. */
-export function interpretStudyRequest(original, { topic: currentTopic = '', semanticIntent = null } = {}) {
+function interpretStudyClause(original, { topic: currentTopic = '', semanticIntent = null } = {}) {
   const input = original.trim();
   const codeLike = /[\x60=]|(?:^|\s)(?:def |function |SELECT )|https?:\/\//i.test(input);
   const words = codeLike ? input : input.replace(/[a-z]+/gi, word => {
@@ -64,7 +64,7 @@ export function interpretStudyRequest(original, { topic: currentTopic = '', sema
       if (pattern.test(request)) { type = kind; break; }
     }
     if (type !== 'general_conversation') {
-      subject = request.replace(/^(?:explain|describe|define|compare|contrast|solve|calculate|revise|review|what is|what are)\s+/i, '');
+      subject = request.replace(/^(?:explain|describe|define|compare|contrast|solve|calculate|revise|review|what is|what are|(?:quiz|test|drill|assess)\s+me(?:\s+(?:on|about|over))?)\s+/i, '');
     }
   }
   const explicit = type !== 'general_conversation';
@@ -87,7 +87,7 @@ export function interpretStudyRequest(original, { topic: currentTopic = '', sema
     const explicitSubject = /\b(?:in|on|about|covering)\s+(.+)$/i.exec(request)?.[1];
     subject = type === 'create_course' ? explicitSubject || currentTopic : request;
   }
-  if (!subject || /^(?:this|that|it|again|what we just studied|this explain again)[.!?]*$/i.test(subject)) subject = currentTopic;
+  if (!subject || /^(?:this(?: material| lesson| topic)?|that|it|again|what (?:i|we) just studied|this explain again)[.!?]*$/i.test(subject)) subject = currentTopic;
   const normalized = codeLike ? subject : studyAliases.reduce((text, [pattern, label]) => text.replace(pattern, label), subject);
   const topic = normalized.replace(/[?!]+$/, '').trim();
   return {
@@ -95,6 +95,43 @@ export function interpretStudyRequest(original, { topic: currentTopic = '', sema
     ...(classified ? { classification: classified } : {}),
     needsClarification: type === 'create_course' && (!topic || /^[a-z]{2,3}$/i.test(topic) && !/^(AVL|SQL|HTML|CSS|DSA|TCP)$/i.test(topic)),
   };
+}
+
+function requestParts(input) {
+  const segments = input.split(/(?:\s*;\s+|(?:,\s*)?\s+(?:and then|then|but(?: instead)?|instead)\s+)/i);
+  const parts = [];
+  for (const segment of segments.slice(0, 6)) {
+    // A bare conjunction also joins subject names. Separate it only when
+    // what follows is independently recognized as an explicit request.
+    const boundary = [...segment.matchAll(/(?:\s+and\s+|,\s*(?:just\s+)?)/gi)]
+      .find(match => interpretStudyClause(segment.slice(match.index + match[0].length)).explicit);
+    if (boundary) {
+      parts.push(segment.slice(0, boundary.index), segment.slice(boundary.index + boundary[0].length));
+    } else {
+      parts.push(segment);
+    }
+  }
+  return parts.map(part => part.trim()).filter(Boolean);
+}
+
+const refusal = /^(?:please\s+)?(?:(?:do not|don['’]t|never)\s+|i\s+(?:do not|don['’]t)\s+(?:want|need|intend)\b)/i;
+
+/** Keep independent instructions in order. Only the first affirmative request drives routing. */
+export function interpretStudyRequest(original, options = {}) {
+  if (/[\x60=]|(?:^|\s)(?:def |function |SELECT )|https?:\/\//i.test(original)) {
+    return interpretStudyClause(original, options);
+  }
+  const parts = requestParts(original.trim());
+  if (parts.length === 1 && !refusal.test(parts[0])) return interpretStudyClause(original, options);
+  const actions = [];
+  for (const part of parts) {
+    if (refusal.test(part)) continue;
+    const context = actions.at(-1)?.topic || options.topic;
+    const action = interpretStudyClause(part, {topic: context});
+    if (action.type !== 'general_conversation') actions.push(action);
+  }
+  const primary = actions[0] ?? interpretStudyClause('', {topic: options.topic});
+  return {...primary, original, semanticEligible:false, ...(actions.length > 1 ? {additionalIntents: actions.slice(1)} : {})};
 }
 
 export function starterTopics(topic) {

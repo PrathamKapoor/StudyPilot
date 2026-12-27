@@ -1800,7 +1800,7 @@ async function prepareQuestion() {
   const question = $('question').value.trim();
   if (!question) return;
   const courseRequest = visuals.interpretStudyRequest(question);
-  if (view === 'workspace' && courseRequest.type === 'generate_quiz' && activeLesson()?.quiz &&
+  if (view === 'workspace' && courseRequest.type === 'generate_quiz' && !courseRequest.additionalIntents && activeLesson()?.quiz &&
       /\b(?:just studied|this lesson|this material)\b/i.test(question)) {
     const checkpoint = $('article').querySelector('.quiz');
     if (checkpoint) {

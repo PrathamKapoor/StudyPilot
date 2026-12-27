@@ -67,6 +67,62 @@ export const intentExamples = {
 
 const stop = new Set(['a','an','the','to','of','for','in','my','me','i','it','this','that','please','is','you','could','can','would','do','our']);
 const stem = word => word.length > 4 ? word.replace(/(?:ing|ed|s)$/,'') : word;
+
+// Intent evidence uses shared action and academic object categories across
+// paraphrases. Subject vocabulary plays a smaller role than their combination.
+const requestVocabulary = {
+  build: 'assemble author build construct create design develop draft form generate make organise organize outline plan prepare produce set structure',
+  course: 'course curriculum lesson module pathway program programme roadmap sequence track',
+  starting: 'begin beginner foundations fundamental introductory introduction novice scratch start zero',
+  change: 'adapt add adjust alter change cut delete drop edit expand extend insert merge modify omit remove reorder replace revise shorten skip split swap tailor trim update',
+  existing: 'chapter content current existing first last lesson module next previous section unit',
+  explain: 'clarify describe illustrate interpret explain paraphrase simplify understand visualize visualise',
+  conceptual: 'analogy concept intuition idea meaning principle theory',
+  solve: 'calculate compute derive determine evaluate prove resolve solve trace',
+  exercise: 'answer equation exercise expression integral problem result solution value',
+  assess: 'assess challenge drill examine grade quiz test',
+  assessment: 'assessment checkpoints flashcards mcq mcqs prompts questions quiz quizzes test tests',
+  review: 'brush recap refresh rehearse remember review revise revisit summarize summarise',
+  recall: 'again exam examination forgotten memory recall revision studied',
+  compare: 'compare contrast distinguish differ difference versus vs',
+  alternatives: 'advantages differences disadvantages pros cons similarities tradeoffs',
+  schedule: 'agenda calendar routine schedule timetable',
+  timing: 'availability day days hours slots time weekend week weekly',
+  move: 'bump defer delay postpone push rearrange reschedule shift move',
+  appointment: 'block class meeting practice review session slot',
+  syllabus: 'grading outline policy requirements syllabus topics units',
+  extract: 'analyse analyze break extract identify list read summarise summarize',
+  discover: 'find recommend refer share suggest',
+  source: 'book citation documentary lecture literature manual paper reading resource source textbook tutorial video',
+};
+const conceptByWord = new Map();
+for (const [concept, vocabulary] of Object.entries(requestVocabulary)) {
+  for (const word of vocabulary.split(' ')) {
+    const key = stem(word);
+    const group = conceptByWord.get(key) ?? new Set();
+    group.add(concept);
+    conceptByWord.set(key, group);
+  }
+}
+const frames = [
+  ['create_course', 'build', 'course'],
+  ['create_course', 'starting', 'course'],
+  ['modify_course', 'change', 'existing'],
+  ['modify_course', 'change', 'course'],
+  ['explain_concept', 'explain', 'conceptual'],
+  ['solve_question', 'solve', 'exercise'],
+  ['generate_quiz', 'assess', 'assessment'],
+  ['generate_quiz', 'build', 'assessment'],
+  ['revise_topic', 'review', 'recall'],
+  ['compare_topics', 'compare', 'alternatives'],
+  ['create_timetable', 'build', 'schedule'],
+  ['create_timetable', 'schedule', 'timing'],
+  ['reschedule_session', 'move', 'appointment'],
+  ['reschedule_session', 'move', 'timing'],
+  ['analyse_syllabus', 'extract', 'syllabus'],
+  ['find_resources', 'discover', 'source'],
+];
+
 function terms(text) {
   return (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
     .filter(word => !stop.has(word)).map(stem);
@@ -74,18 +130,25 @@ function terms(text) {
 function features(text) {
   const words = terms(text);
   const output = new Map();
+  const concepts = new Map();
   function set(value, weight) { output.set(value,Math.max(output.get(value) ?? 0,weight)); }
   words.forEach((word,index) => {
     set('w:' + word,1);
     if (index) set('b:' + words[index-1] + ' ' + word,1.5);
     const framed = '^' + word + '$';
     if (word.length >= 4) for (let i=0;i<=framed.length-3;i++) set('c:' + framed.slice(i,i+3),.3);
+    for (const concept of conceptByWord.get(word) ?? []) {
+      const occurrences = concepts.get(concept) ?? new Set();
+      occurrences.add(index);
+      concepts.set(concept, occurrences);
+      set('s:' + concept,.9);
+    }
   });
-  return output;
+  return {vector:output, concepts};
 }
 
 const prototypes = Object.entries(intentExamples).flatMap(([type,examples]) =>
-  examples.map(example => ({type,vector:features(example)})));
+  examples.map(example => ({type,vector:features(example).vector})));
 const frequencies = new Map();
 for (const {vector} of prototypes) for (const feature of vector.keys()) {
   frequencies.set(feature,(frequencies.get(feature) ?? 0) + 1);
@@ -117,14 +180,22 @@ export function studyLanguageCue(text, {codeLike = false} = {}) {
 }
 
 export function classifyStudyLanguage(text, {topic = ''} = {}) {
-  const query = features(text);
+  const {vector:query, concepts} = features(text);
   const length = norm(query);
   if (!length) return null;
+  const supported = new Set(frames.flatMap(([type, action, object]) => {
+    const actions = concepts.get(action);
+    const objects = concepts.get(object);
+    // A word like 'quiz' can name an action and an object. It is one cue.
+    return actions && objects && [...actions].some(actionIndex =>
+      [...objects].some(objectIndex => objectIndex !== actionIndex)) ? [type] : [];
+  }));
   const scores = new Map();
   for (const {type,vector,norm:referenceLength} of prototypes) {
     let dot = 0;
     for (const [key,value] of query) if (vector.has(key)) dot += value*vector.get(key)*idf(key)**2;
-    const score = dot/(length*referenceLength) + (topic && type === 'modify_course' && dot > 0 ? .025 : 0);
+    const score = dot/(length*referenceLength) + (supported.has(type) ? .14 : 0) +
+      (topic && type === 'modify_course' && dot > 0 ? .025 : 0);
     scores.set(type,Math.max(scores.get(type) ?? 0,score));
   }
   const [[type,score], [,runnerUp]] = [...scores].sort((a,b)=>b[1]-a[1]);

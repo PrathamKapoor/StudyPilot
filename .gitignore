@@ -18,3 +18,9 @@ hosted/sprite-worker/backend/state/
 *.gguf
 /webchat/public/
 /webchat/semantic-assets/
+private-research/
+owner-delivery/
+held-out-private/
+PROPRIETARY-AUDIT.md
+desktop/.release-app/
+desktop/.release-app-*/

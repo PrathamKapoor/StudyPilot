@@ -12,6 +12,8 @@ const workspace=new Workspace();
 const test=process.env.STUDYPILOT_DESKTOP_TEST==='1';
 const legacyMode=process.argv.includes('--legacy-workspace')||(test&&process.env.STUDYPILOT_TEST_LEGACY==='1');
 const root=path.resolve(__dirname,'..'),entry='studypilot://app/desktop/'+(legacyMode?'index.html':'student.html');
+// Python runs outside Electron and needs real filesystem paths.
+const serviceRoot=root.endsWith('.asar')?path.join(root+'.unpacked','local-service'):root;
 let buildInfo={version:app.getVersion()};
 try{buildInfo={...buildInfo,...require('./build-info.json')}}catch{}
 const welcome='studypilot://app/welcome.html';
@@ -29,7 +31,7 @@ function service(){
   let buffer='',done=false;
   const bundledPython=process.platform==='win32'?path.join(process.resourcesPath,'python','python.exe'):null;
   const command=process.env.STUDYPILOT_PYTHON||(bundledPython&&require('node:fs').existsSync(bundledPython)?bundledPython:process.platform==='win32'?'python':'python3');
-  child=spawn(command,[path.join(root,'server.py'),'--port','0','--db',path.join(app.getPath('userData'),'learning.sqlite')],{cwd:root,windowsHide:true,env:{...process.env,PYTHONUTF8:'1'},stdio:['ignore','pipe','pipe']});
+  child=spawn(command,['-B',path.join(serviceRoot,'server.py'),'--port','0','--db',path.join(app.getPath('userData'),'learning.sqlite')],{cwd:serviceRoot,windowsHide:true,env:{...process.env,PYTHONUTF8:'1',PYTHONDONTWRITEBYTECODE:'1'},stdio:['ignore','pipe','pipe']});
   const timer=setTimeout(()=>finish(Error('Local learning service did not start. Install Python 3.10+ or configure STUDYPILOT_PYTHON.')),15000);
   function finish(error,value){if(done)return;done=true;clearTimeout(timer);if(error){child?.kill();reject(error)}else resolve(value)}
   child.on('error',()=>finish(Error('Python runtime is unavailable.')));
@@ -186,7 +188,7 @@ async function launch(){
   ['/desktop/student-ui.js',['desktop/student-ui.js','text/javascript; charset=utf-8']],
   ['/desktop/mascot.bundle.js',['desktop/mascot.bundle.js','text/javascript; charset=utf-8']],
   ['/desktop/dialogue.bundle.js',['desktop/dialogue.bundle.js','text/javascript; charset=utf-8']],
-  ['/web/Inter.woff2',['web/Inter.woff2','font/woff2']],
+  ['/web/Inter.woff2',[root.endsWith('.asar')?'local-service/web/Inter.woff2':'web/Inter.woff2','font/woff2']],
   ['/welcome.html',['desktop/intro/index.html','text/html; charset=utf-8']],
   ['/public-landing.css',['desktop/intro/public-landing.css','text/css; charset=utf-8']],
   ['/landing.css',['desktop/intro/landing.css','text/css; charset=utf-8']],

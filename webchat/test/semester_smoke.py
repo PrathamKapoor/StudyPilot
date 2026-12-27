@@ -32,6 +32,33 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT / 'pu
     context = browser.new_context(timezone_id='Asia/Kolkata')
     context.clock.set_fixed_time(datetime.fromisoformat('2030-01-01T12:00:00+05:30'))
     context.route('**/api/**', lambda r: r.abort())
+    imports = context.new_page()
+    imports.goto(f'http://127.0.0.1:{server.server_port}/study.html')
+    imports.set_input_files('#chat-upload', [
+        source('partial.csv', 'Subject,Day,Start,End\nArt,Wednesday,14:00,15:00\nbad-row\n' + 'X' * 61000),
+        source('unsupported.exe', 'not a document'),
+    ])
+    receipt = imports.locator('#import-results')
+    expect(receipt).to_contain_text('1 of 2 imported')
+    expect(receipt).to_contain_text('60000 characters retained')
+    expect(receipt).to_contain_text('truncated, paste remaining text')
+    expect(receipt).to_contain_text('Check timetable row 3')
+    expect(receipt).to_contain_text('unsupported.exe · Unsupported file type.')
+    imports.locator('#chat-upload').set_input_files(source('empty.csv', 'Subject,Day,Start,End'))
+    expect(receipt).to_contain_text('Timetable has no class rows')
+    url = 'https://example.edu/course'
+    def syllabus(route):
+        assert route.request.post_data_json == {'url': url, 'confirm': True}
+        route.fulfill(json={'url': url, 'kind': 'html', 'text':
+            '<h1>Signal processing syllabus</h1><p>Discrete sampling topic.</p><p>' + 'X' * 61000 + '</p>'})
+    imports.route('**/api/syllabus', syllabus)
+    imports.locator('#show-materials').click()
+    imports.get_by_text('Import syllabus or notes', exact=True).click()
+    imports.locator('#syllabus-url').fill(url)
+    imports.locator('#syllabus-fetch').click()
+    expect(receipt).to_contain_text(url + ' · 60000 characters retained · truncated')
+    assert imports.locator('#chat-file-text').text_content().startswith('Signal processing syllabus\nDiscrete sampling topic.\n')
+    imports.close()
     page = context.new_page()
     page.goto(f'http://127.0.0.1:{server.server_port}/study.html')
     page.set_input_files('#chat-upload', [
