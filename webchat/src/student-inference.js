@@ -3,9 +3,9 @@ const endpoint = '/api/web-auth?action=inference';
 /**
  * @param {string} type
  * @param {object} input
- * @param {{signal?: AbortSignal, fetcher?: typeof fetch, requestId?: string}} options
+ * @param {{signal?: AbortSignal, fetcher?: typeof fetch, requestId?: string, onEvent?: (event: any) => void}} options
  */
-export async function studentInference(type, input, { signal, fetcher = fetch, requestId = crypto.randomUUID() } = {}) {
+export async function studentInference(type, input, { signal, fetcher = fetch, requestId = crypto.randomUUID(), onEvent } = {}) {
   const response = await fetcher(endpoint, {
     method: 'POST', credentials: 'same-origin', redirect: 'error',
     headers: { 'Content-Type': 'application/json' },
@@ -24,6 +24,7 @@ export async function studentInference(type, input, { signal, fetcher = fetch, r
   try {
     while (true) {
       const { value, done } = await reader.read();
+      signal?.throwIfAborted();
       if (done) break;
       bytes += value.byteLength;
       if (bytes > 182000) throw Error('The reply exceeded the response limit.');
@@ -42,7 +43,7 @@ export async function studentInference(type, input, { signal, fetcher = fetch, r
           !event.data || typeof event.type !== 'string') throw Error('The gateway returned an unexpected event.');
         if (event.type === 'failure') throw Error(event.data.message || 'Online inference is unavailable.');
         if (event.type === 'complete') terminal = event.data;
-        else events.push(event);
+        else { events.push(event); onEvent?.(event); }
       }
     }
     if (!terminal || (buffer + decoder.decode()).trim()) throw Error('The reply ended before it was complete.');
@@ -50,12 +51,50 @@ export async function studentInference(type, input, { signal, fetcher = fetch, r
   } finally { void reader.cancel().catch(() => {}); }
 }
 
-export async function studentReply(question, options) {
-  const { events, result } = await studentInference('chat', { question }, options);
-  const chunks = events.filter(e => e.type === 'chat_delta').map(e => e.data.text);
-  if (chunks.some(text=>typeof text!=='string')) throw Error('The gateway returned an invalid reply.');
-  const answer = chunks.join('').trim();
-  if (answer.length > 4096) throw Error('The reply exceeded the 4,096 character limit. Try a narrower question.');
+/**
+ * @param {string} question
+ * @param {NonNullable<Parameters<typeof studentInference>[2]> & {onText?: (text: string) => void, onConnect?: () => void, sourceUrls?: string[]}} options
+ */
+export async function studentReply(question, { onText, onConnect, sourceUrls, ...options } = {}) {
+  let text = '';
+  const { events, result } = await studentInference('chat', { question, ...(sourceUrls?.length ? {sourceUrls} : {}) }, {
+    ...options,
+    onEvent(event) {
+      if (event.type === 'start') onConnect?.();
+      if (event.type !== 'chat_delta') return;
+      if (typeof event.data.text !== 'string') throw Error('The gateway returned an invalid reply.');
+      if (text.length + event.data.text.length > 4096) {
+        throw Error('The reply exceeded the 4,096 character limit. Try a narrower question.');
+      }
+      text += event.data.text;
+      onText?.(text);
+    },
+  });
+  const answer = text.trim();
   if (!answer || !result.provider) throw Error('No complete online reply was received.');
-  return { answer, sources: events.filter(event => event.type === 'source').map(event => event.data) };
+  const used = new Set(result.citations || []);
+  return { answer, sources: events.filter(event => event.type === 'source' && used.has(event.data.id)).map(event => event.data) };
+}
+
+export function appendSources(output, sources) {
+  if (!sources.length) return;
+  const list = document.createElement('ul');
+  list.className = 'sources';
+  list.setAttribute('aria-label', 'Cited public sources');
+  for (const source of sources) {
+    const item = document.createElement('li');
+    item.textContent = source.id + ' · ';
+    let url;
+    try { url = new URL(source.url); } catch {}
+    const label = document.createElement(url?.protocol === 'https:' && !url.username && !url.password ? 'a' : 'span');
+    label.textContent = source.title;
+    if (label instanceof HTMLAnchorElement) {
+      label.href = url.href;
+      label.target = '_blank';
+      label.rel = 'noopener noreferrer';
+    }
+    item.append(label);
+    list.append(item);
+  }
+  output.append(list);
 }

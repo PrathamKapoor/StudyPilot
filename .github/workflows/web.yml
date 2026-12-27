@@ -45,3 +45,5 @@ jobs:
       - run: python test/account_isolation_smoke.py
       - run: python test/catalog_sources_smoke.py
       - run: python test/guest_transfer_smoke.py
+
+      - run: python test/hosted_course_smoke.py

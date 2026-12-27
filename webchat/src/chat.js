@@ -1,4 +1,4 @@
-import {studentReply} from './student-inference.js';
+import {appendSources, studentReply} from './student-inference.js';
 import {scopedKey} from './learner.js';
 import {records,factKey,resolve} from './facts.js';
 import {timetable} from './timetable.js';
@@ -10,6 +10,7 @@ import rankModel from './rank-model.json';
 import {packText,fitsMaterial,MAX_COMPRESSED,MAX_MESSAGES,utf8Length} from './budget.js';
 import {extract,htmlText,MAX_TEXT} from './material.js';
 const $=id=>document.getElementById(id),el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
+let publicLessonUrls=[];
 let retry=null,materials=[],links=[],messages=[],selected=null,epoch=0,pending=null,working=false,activeRequest=null;
 let lastActivity=Date.now(),idleLimit=30,recall=null,attempts=0,known=0,recallQueue=[],recallCompleted=new Set();
 import {mountCompanion} from './companion.js';
@@ -71,7 +72,7 @@ for(const [id,key,def] of [['pip-hat','hat','none'],['pip-glasses','glasses','ro
 const status=txt=>{$('chat-status').textContent=txt};
 const run=async fn=>{try{await fn()}catch(e){status(String(e.message||e))}finally{controls()}};
 function button(txt,fn,cls='secondary'){const b=el('button',txt,cls);b.onclick=()=>run(fn);return b}
-function controls(){$('chat-review').disabled=working;$('chat-send').disabled=working;$('chat-save').disabled=!messages.length;$('chat-stop').hidden=!working;}
+function controls(){$('chat-review').disabled=working;$('chat-retry').hidden=working||!retry;$('chat-send').disabled=working;$('chat-save').disabled=!messages.length;$('chat-stop').hidden=!working;}
 function renderLinks(){retry=null;pending=null;const root=$('chat-links');root.replaceChildren();$('chat-count').textContent=links.length;for(const [i,x] of links.entries()){const card=el('div',undefined,'chat-link-card');card.append(el('strong',(x.label.startsWith('Lesson · ')?'Current lesson · ':'Pinned · ')+x.label),el('p',x.text.slice(0,120)+(x.text.length>120?'…':'')),button('Remove',()=>{links.splice(i,1);renderLinks()},'quiet'));root.append(card)}}
 function addLink(label,text){const original=text.trim().length;text=text.trim().slice(0,750).replace(/[\uD800-\uDBFF]$/,'');if(!text)throw Error('No readable text in this passage.');if(links.length>=3)throw Error('Maximum three linked passages. Remove one to continue.');if(links.some(x=>x.label===label&&x.text===text))return;links.push({original,label:label.slice(0,200),text});renderLinks();status('Passage linked locally. Review before sending.')}
 function notifyDecision(){
@@ -83,7 +84,7 @@ function notifyDecision(){
 document.addEventListener('studypilot:restore-facts',e=>{for(const key of e.detail)confirmed.add(key)});
 function removeSource(index){
  if(working||!confirm('Remove this source and invalidate dependent plans?'))return;
- epoch++;retry=null;materials.splice(index,1);links=[];selected=null;pending=null;
+ epoch++;retry=null;publicLessonUrls=[];materials.splice(index,1);links=[];selected=null;pending=null;
  resetPractice();renderLinks();renderMaterials();
  $('chat-outbound').value='';
  for(const id of ['chat-file-title','chat-file-text','chat-file-meta','evidence-box','import-results','source-report'])$(id).replaceChildren();
@@ -117,10 +118,10 @@ async function syllabus(){const value=$('syllabus-url').value.trim();if(!value)t
 function search(){const q=$('chat-search').value.trim();if(!q){renderMaterials();return}const hits=rank(q,materials,rankModel,12),root=$('chat-files');root.replaceChildren();for(const h of hits){const card=el('article',undefined,'chat-link-card');card.append(el('strong',h.label),el('p',h.text.slice(0,240)),button('Read',()=>{preview(h.index);pane('preview')},'quiet'),button('Link',()=>addLink(h.label,h.text),'quiet'));root.append(card)}if(!hits.length)root.append(el('p','No strong matching passages. Try another term.','hint'));status(hits.length+(hits.length===1?' matching passage.':' matching passages.'))}
 function prune(){while(messages.length>MAX_MESSAGES)messages.shift();const nodes=$('chat-thread').querySelectorAll('.chat-message');for(let i=0;i<nodes.length-MAX_MESSAGES;i++)nodes[i].remove()}
 function append(role,text,labels=[]){const article=el('article',undefined,'chat-message '+(role==='You'?'you':'pip')),body=el('div',text,'body');article.append(el('h3',role),body);if(labels.length)article.append(el('p',labels.join(' · '),'sources'));$('chat-thread').append(article);$('chat-empty').hidden=true;showBackdrop();$('chat-thread').scrollTop=$('chat-thread').scrollHeight;return body}
-function resetThread(){retry=null;$('evidence-box').replaceChildren();$('evidence-box').hidden=true;epoch++;activeRequest?.abort();activeRequest=null;working=false;pending=null;messages=[];links=[];$('chat-question').value='';$('chat-outbound').value='';if($('chat-consent').open)$('chat-consent').close('cancel');$('chat-thread').querySelectorAll('.chat-message').forEach(n=>n.remove());$('chat-empty').hidden=false;renderLinks();controls()}
+function resetThread(){retry=null;publicLessonUrls=[];$('evidence-box').replaceChildren();$('evidence-box').hidden=true;epoch++;activeRequest?.abort();activeRequest=null;working=false;pending=null;messages=[];links=[];$('chat-question').value='';$('chat-outbound').value='';if($('chat-consent').open)$('chat-consent').close('cancel');$('chat-thread').querySelectorAll('.chat-message').forEach(n=>n.remove());$('chat-empty').hidden=false;renderLinks();controls()}
 function clearMaterials(){
  if(working||!confirm('Remove '+materials.length+' materials and '+links.length+' links? Approved dialogue remains.'+(embedded?' The attached timetable and its proposed changes will be removed.':'')))return;
- confirmed.clear();retry=null;epoch++;selected=null;materials=[];links=[];resetPractice();renderLinks();renderMaterials();
+ confirmed.clear();retry=null;publicLessonUrls=[];epoch++;selected=null;materials=[];links=[];resetPractice();renderLinks();renderMaterials();
  for(const id of ['chat-file-title','chat-file-text','chat-file-meta','evidence-box','import-results','source-report'])$(id).replaceChildren();
  for(const id of ['paste-text','chat-search','chat-outbound','syllabus-url'])$(id).value='';
  $('chat-link').disabled=true;
@@ -134,7 +135,10 @@ function review(){
  const plan=/^(?:please\s+)?(?:(?:i (?:want|would like|need) to|help me)\s+(?:learn|study)|(?:plan|create|build)\s+(?:me\s+)?(?:a\s+)?course\s+(?:on|about|for)|learn)\s+(.+)/i.exec(q);
  if(!embedded&&plan){openPlanner(plan[1].slice(0,100));$('chat-question').value='';return}
  const previous=retry?.epoch===epoch&&retry.question===q?retry:null;
- pending={q,epoch,omit:previous?.edited??false};
+ pending={q,epoch,omit:previous?.edited??false,urls:previous?.urls??[...publicLessonUrls]};
+ $('chat-public-sources').hidden=!pending.urls.length;
+ $('share-public-sources').checked=!!previous?.urls.length;
+ $('chat-public-links').textContent=pending.urls.join('\n');
  $('chat-outbound').value=pending.preview=previous?.text??q;
  $('chat-consent').returnValue='cancel';
  updateCount();
@@ -153,6 +157,7 @@ async function send(){
  if(!req||req.epoch!==epoch||working)return;
  const reviewed=$('chat-outbound').value.trim();
  if(!reviewed||reviewed.length>600||utf8Length(reviewed)>1800)throw Error('Shorten the reviewed question before sending.');
+ const urls=$('share-public-sources').checked?req.urls:[];
  const edited=req.omit||reviewed!==req.q;
  const question=edited?'[Edited question omitted]':req.q;
  retry=null;
@@ -164,16 +169,24 @@ async function send(){
  const shown=append('You',question), output=append('Pip','Finding public evidence…');
  $('chat-outbound').value='';
  $('chat-question').value='';
+ let partial='';
+ output.setAttribute('aria-live','off');
+ status('Connecting to online study…');
  try {
-  const {answer,sources}=await studentReply(reviewed,{signal:controller.signal});
-  if(req.epoch!==epoch||controller.signal.aborted)return;
+  const {answer,sources}=await studentReply(reviewed,{
+   signal:controller.signal, sourceUrls:urls,
+   onConnect(){if(req.epoch===epoch)status('Finding public sources…')},
+   onText(text){
+    if(req.epoch!==epoch||controller.signal.aborted)return;
+    if(!partial)status('Pip is writing a reply.');
+    partial=text;
+    output.textContent=text;
+   }
+  });
+  if(req.epoch!==epoch)return;
+  controller.signal.throwIfAborted();
   renderReply(output,answer);
-  const used=sources.filter(source=>answer.includes('['+source.id+']'));
-  if(used.length){
-   const list=el('ul');
-   for(const source of used){const item=el('li');item.textContent=source.id+' · '+source.title;list.append(item)}
-   output.append(list);
-  }
+  appendSources(output,sources);
   messages.push({role:'You',text:question},{role:'Pip',text:answer});
   prune();storeThread();
   emotion('happy','Let’s check our understanding.');
@@ -181,8 +194,10 @@ async function send(){
  }catch(error){
   if(req.epoch!==epoch)return;
   shown.parentElement.remove();
-  output.textContent=controller.signal.aborted?'Reply stopped.':'Online reply unavailable. Use Find evidence or Recall practice with your materials.';
-  retry={epoch,question:edited?reviewed:req.q,text:reviewed,edited};
+  const state=controller.signal.aborted?'Reply stopped.':'Reply interrupted.';
+  output.textContent=partial?state+' Partial text was not saved.\n\n'+partial:
+   state+' Use Find evidence or Recall practice with your materials.';
+  retry={epoch,question:edited?reviewed:req.q,text:reviewed,edited,urls};
   $('chat-question').value=edited?reviewed:req.q;
   status(controller.signal.aborted?'Reply stopped.':error.message);
  }finally{
@@ -193,7 +208,7 @@ $('chat-upload').onchange=()=>run(upload);$('syllabus-fetch').onclick=()=>run(sy
 $('chat-forget').onclick=clearMaterials;$('chat-new').onclick=()=>{if(working)return;if(remember||!messages.length||confirm('Clear this conversation and linked passages?')){resetThread();threadId=crypto.randomUUID();closePlanner();drawHistory();status('New conversation. Materials remain available.');pane('chat');$('chat-question').focus()}};
 $('chat-search-btn').onclick=()=>run(search);$('chat-link').onclick=()=>run(()=>{if(selected===null)return;const m=materials[selected],selection=window.getSelection(),pre=$('chat-file-text'),txt=selection&&pre.contains(selection.anchorNode)&&pre.contains(selection.focusNode)?selection.toString():'';addLink(m.label+(txt?' · selection':' · first passage'),txt||m.text)});
 $('chat-save').onclick=()=>{const blob=new Blob([messages.map(m=>m.role+':\n'+m.text).join('\n\n')],{type:'text/plain'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='StudyPilot-conversation.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),500)};
-$('chat-question').addEventListener('input',()=>{if(!working)emotion('listening','I’m listening.')});$('chat-review').onclick=()=>run(review);$('chat-stop').onclick=()=>activeRequest?.abort();$('chat-consent').onclose=()=>{if($('chat-consent').returnValue==='send')run(send);else pending=null};$('chat-outbound').oninput=updateCount;$('chat-question').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();run(review)}};
+$('chat-question').addEventListener('input',()=>{if(!working)emotion('listening','I’m listening.')});$('chat-review').onclick=()=>run(review);$('chat-stop').onclick=()=>activeRequest?.abort();$('chat-retry').onclick=()=>run(()=>{if(retry){$('chat-question').value=retry.question;review()}});$('chat-consent').onclose=()=>{if($('chat-consent').returnValue==='send')run(send);else pending=null};$('chat-outbound').oninput=updateCount;$('chat-question').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();run(review)}};
 const archiveKey=scopedKey('studypilot-chat-history-v1');
 function latestArchive(){return JSON.parse(localStorage.getItem(archiveKey)||'[]').filter(e=>Date.now()-e.updated<idleLimit*60000)}
 function syncArchive(){
@@ -251,7 +266,12 @@ background.onchange=()=>{savePreference('studypilot-background',background.value
 document.addEventListener('visibilitychange',showBackdrop);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]'))pane('chat');if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){event.preventDefault();pane('history');requestAnimationFrame(()=>$('thread-search')?.focus())}});
 document.addEventListener('studypilot:scope',()=>{resetThread();threadId=crypto.randomUUID();drawHistory();resumeThread()});
-document.addEventListener('studypilot:lesson-context',event=>{run(()=>{const {title,body}=event.detail;links=links.filter(link=>!link.label.startsWith('Lesson · '));addLink('Lesson · '+title,body);$('chat-question').value='Help me understand '+title+'.';pane('chat');$('chat-question').focus()})});
+document.addEventListener('studypilot:lesson-context',event=>{run(()=>{const {title,body,publicSources}=event.detail;
+ publicLessonUrls=Array.isArray(publicSources)?publicSources.filter(value=>{
+  try {const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password&&!url.search&&!url.hash}
+  catch{return false}
+ }).slice(0,3):[];
+ links=links.filter(link=>!link.label.startsWith('Lesson · '));addLink('Lesson · '+title,body);$('chat-question').value='Help me understand '+title+'.';pane('chat');$('chat-question').focus()})});
 controls();renderMaterials();renderLinks();drawHistory();
 function resumeThread(){
  const [recent]=scopedArchive();

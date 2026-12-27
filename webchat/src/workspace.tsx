@@ -1,3 +1,4 @@
+import { materializeHostedCourse } from './hosted-curriculum';
 import { studentInference } from './student-inference';
 import {scopedKey} from './learner.js';
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
@@ -13,8 +14,13 @@ import { makeCourseDraft } from './planning';
 
 type ListItem = { id: string; title: string; updated: number };
 type Answers = { topic: string; level: string; minutes: number; deadline: string; syllabus: string };
+type LocalSource = {label:string;kind:string;text:string};
+type PublicIntent = {topic:string;level:string;sourceUrls?:string[]};
+type Outline = {title:string;modules:{id:string;title:string;lessons:{id:string;title:string;minutes:number;objective:string}[]}[]};
+type GeneratedModule = Parameters<typeof materializeHostedCourse>[1][number];
 type Draft = {
-  course: { id: string; title: string; description: string; category: string; modules: { title: string; lessons: { title: string; ungraded?:boolean; citation?:string }[] }[] };
+  sources?: LocalSource[];
+  course: { id: string; title: string; description: string; category: string; modules: { title: string; lessons: { title: string; ungraded?:boolean; citation?:string; body?:string; example?:string; bodyCitations?:string[]; quiz?:{question:string; choices:string[]; correct:number; explanation:string} }[] }[] };
   budget: number;
   hasAuthoredLessons: boolean; duplicates?:number;
 };
@@ -119,6 +125,12 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   const [online, setOnline] = useState(false);
   const [busy, setBusy] = useState(false);
   const [publicTopic, setPublicTopic] = useState('');
+  const [publicUrls,setPublicUrls] = useState('');
+  const [hosted,setHosted] = useState<{intent:PublicIntent;outline:Outline;modules:GeneratedModule[]}>();
+  const [progress,setProgress] = useState('');
+  const nextModule=hosted?.outline.modules[hosted.modules.length];
+  const moduleInput=hosted&&nextModule?{...hosted.intent,moduleId:nextModule.id,outline:hosted.outline}:null;
+
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
   async function onlineOutline() {
@@ -130,11 +142,14 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
     setError('');
     try {
       const level = answers.level === 'Reviewing' ? 'review' : answers.level === 'Some experience' ? 'intermediate' : 'beginner';
-      const { events, result } = await studentInference('outline', { topic, level }, { signal: controller.signal });
+      const urls=publicUrls.trim().split(/\s+/).filter(Boolean);
+      const intent:PublicIntent={topic,level,...(urls.length?{sourceUrls:urls}:{})};
+      const { events, result } = await studentInference('outline', intent, { signal: controller.signal });
       const outline = events.find(event => event.type === 'outline')?.data.draft;
       if (controller.signal.aborted) return;
       if (!outline?.modules?.length) throw Error('No complete outline was received.');
       const titles: string[] = outline.modules.flatMap((module: { lessons: { title: string }[] }) => module.lessons.map(lesson => lesson.title));
+      if(outline.modules.every((row: {id?:string})=>typeof row.id==='string')) setHosted({intent,outline,modules:[]});
       edit({ syllabus: titles.join('\n') });
       setAdvanced(true);
       setOnline(false);
@@ -146,6 +161,35 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
       request.current = null;
       setBusy(false);
     }
+  }
+  async function generateModule() {
+    if(!hosted||!moduleInput||busy)return;
+    const controller=new AbortController();
+    request.current=controller;
+    setBusy(true);
+    setError('');
+    setProgress('Finding public evidence and drafting '+nextModule?.title+'…');
+    try{
+      const {events,result}=await studentInference('module',moduleInput,{signal:controller.signal});
+      if(controller.signal.aborted)return;
+      const generated=events.find(e=>e.type==='module')?.data.draft;
+      if(!result.provider||generated?.moduleId!==moduleInput.moduleId)throw Error('No complete online module was received.');
+      const sources=events.filter(e=>e.type==='source').map(e=>e.data);
+      setHosted({...hosted,modules:[...hosted.modules,{draft:generated,sources}]});
+      setProgress('Module ready for review.');
+    }catch(problem){
+      setProgress(controller.signal.aborted?'Generation stopped. Completed modules are still here.':'');
+      if(!controller.signal.aborted)setError((problem as Error).message);
+    }finally{request.current=null;setBusy(false)}
+  }
+  function reviewHosted() {
+    if(!hosted||!valid)return;
+    try{
+      const ready=materializeHostedCourse(hosted.outline,hosted.modules,answers);
+      if(ready.sources.length+selected.length>20)throw Error('Select fewer local attachments to fit the course limit.');
+      setDraft({...ready,sources:[...ready.sources,...selected]});
+      setError('');
+    }catch(problem){setError((problem as Error).message)}
   }
   const labels = ['Topic', 'Experience', 'Availability', 'Deadline', 'Syllabus'];
   const questions = ['What would you like to learn?', 'How much experience do you have?', 'How much time can you study each day?', 'Is there a deadline?', 'Do you have a syllabus to follow?'];
@@ -174,6 +218,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   }
   async function approve() {
     if (!draft?.course.title.trim()) return;
+    const approvedDraft=draft;
     try {
       if(remember)checkRevision();
       const id=crypto.randomUUID();
@@ -183,7 +228,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
         if(!response.ok)throw Error('Course unavailable');
         const html=await response.text();
         if(!html.includes('/dist/course.js'))throw Error('Course unavailable');
-        const detail={...draft,remember,sources:selected,sameTab:true,accepted:false,error:''};
+        const detail={...approvedDraft,remember,sources:approvedDraft.sources??selected,sameTab:true,accepted:false,error:''};
         // Reuse the same in-memory transfer contract. No draft in storage or the URL.
         history.replaceState(null,'','/course.html#transfer-'+id);
         window.dispatchEvent(new Event('studypilot:leave'));
@@ -209,7 +254,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
            child.location.hash!=='#transfer-'+id)return;
         clearTimeout(timer);
         window.removeEventListener(ready,receive);
-        const detail={...draft,remember,sources:selected,accepted:false,error:''};
+        const detail={...approvedDraft,remember,sources:approvedDraft.sources??selected,accepted:false,error:''};
         child.document.dispatchEvent(new CustomEvent('studypilot:transfer',{detail}));
         if(!detail.accepted){child.close();setError(detail.error||'Course transfer failed. Review the draft.');return}
         if(remember)try{removeSaved()}catch{setError('Could not remove the saved draft.')}
@@ -229,14 +274,16 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
     <button className="quiet" onClick={onClose}>Back to chat</button>
     {answers.topic && <p className="planning-response"><small>You</small>{answers.topic}</p>}
     <div className="web-plan-turn"><span className="planning-pip">Pip</span>
-      {draft ? <><h2>Review your curriculum</h2><p>{draft.course.modules.length} modules · {draft.duplicates} duplicate lines combined. Edit answers to revise.</p><p className="hint">{draft.hasAuthoredLessons ? 'Based on the StudyPilot course library.' : 'A self-study outline based on your topic and syllabus. Add source material as you work through it.'}</p>
+      {draft ? <><h2>Review your curriculum</h2><p>{draft.course.modules.length} modules · {draft.duplicates} duplicate lines combined. Edit answers to revise.</p><p className="hint">{draft.sources ? 'Online lessons and checkpoints. Inspect every explanation and citation before approval.' : draft.hasAuthoredLessons ? 'Based on the StudyPilot course library.' : 'A self-study outline based on your topic and syllabus. Add source material as you work through it.'}</p>
         <label>Course title<input value={draft.course.title} maxLength={100} onChange={e => setDraft({ ...draft, course: { ...draft.course, title: e.target.value } })} /></label>
         {draft.course.modules.map((module, i) => <details key={i} open={i === 0}><summary>{module.title}</summary>
           <label>Module title<input value={module.title} maxLength={100} onChange={e => {
             const copy = structuredClone(draft); copy.course.modules[i].title = e.target.value; setDraft(copy);
-          }} /></label>{module.lessons.map((lesson, j) => <label key={j}>Lesson {j + 1} · {lesson.ungraded?"Needs a source":lesson.citation||"Library"}<input value={lesson.title} maxLength={100} onChange={e => {
+          }} /></label>{module.lessons.map((lesson, j) => <div key={j}><label>Lesson {j + 1} · {lesson.ungraded?"Needs a source":lesson.citation||"Library"}<input value={lesson.title} maxLength={100} onChange={e => {
             const copy = structuredClone(draft); copy.course.modules[i].lessons[j].title = e.target.value; setDraft(copy);
-          }} /></label>)}</details>)}
+          }} /></label>{draft.sources && <div><p>{lesson.body}</p><p>{lesson.example}</p>
+          <p>{lesson.quiz?.question}</p><ol>{lesson.quiz?.choices.map((choice,k)=><li key={k}>{choice}{k===lesson.quiz?.correct?' (answer)':''}</li>)}</ol>
+          <p>{lesson.quiz?.explanation}</p><ul>{lesson.bodyCitations?.map(cite=><li key={cite}>{cite}</li>)}</ul></div>}</div>)}</details>)}
         <footer><button className="secondary" onClick={() => setDraft(undefined)}>Edit answers</button><button className="primary" disabled={!draft.course.title.trim() || draft.course.modules.some(module => !module.title.trim() || module.lessons.some(lesson => !lesson.title.trim()))} onClick={approve}>Approve course in new tab <ArrowRight size={15} /></button></footer>
       </> : <>
         <h2>{advanced ? 'Planning preferences' : questions[step - 1]}</h2>
@@ -249,9 +296,22 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
         {online && <fieldset><legend>Review public topic</legend>
           <p>Only the topic and experience level are sent. Your syllabus and files stay on this device.</p>
           <label>Public topic<input value={publicTopic} maxLength={100} disabled={busy} onChange={e=>setPublicTopic(e.target.value)} /></label>
+          <label>Public educational URLs (optional)<textarea rows={2} maxLength={2000} value={publicUrls} disabled={busy} onChange={e=>setPublicUrls(e.target.value)} /></label>
           <p>Experience · {answers.level}</p>
           <button className="secondary" disabled={busy || !publicTopic.trim()} onClick={onlineOutline}>Send reviewed topic</button>
           {busy && <button className="secondary" onClick={() => request.current?.abort()}>Stop outline request</button>}
+        </fieldset>}
+        {hosted && <fieldset><legend>Generate lessons from the public outline</legend>
+          <p>{hosted.modules.length} of {hosted.outline.modules.length} modules generated. Local files are available to attach at approval.</p>
+          {moduleInput && <>
+            <p>Next module · {nextModule?.title}</p>
+            <details><summary>Review exact module input</summary><pre className="hint gateway-input">{JSON.stringify(moduleInput,null,2)}</pre></details>
+            <button className="secondary" disabled={busy} onClick={generateModule}>Generate reviewed module</button>
+            {busy && <button className="secondary" onClick={()=>request.current?.abort()}>Stop module generation</button>}
+          </>}
+          {!nextModule && <button className="primary" disabled={!valid} onClick={reviewHosted}>Review complete online course</button>}
+          <button className="quiet" disabled={busy} onClick={()=>{setHosted(undefined);setProgress('')}}>Discard online generation</button>
+          <p role="status">{progress}</p>
         </fieldset>}
         {sources.length>0 && <fieldset><legend>Attach {selected.length} of {sources.length} local materials</legend>
           {sources.map((source,i)=><label key={i}><input type="checkbox" checked={chosen.includes(i)} onChange={e=>choose(e.target.checked?[...chosen,i]:chosen.filter(x=>x!==i))}/>{source.label}</label>)}

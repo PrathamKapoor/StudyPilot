@@ -2,7 +2,7 @@ import json
 
 PATH = '**/api/web-auth?action=inference'
 
-def send(route, reply=None, error=None, outline=None):
+def send(route, reply=None, error=None, outline=None, module=None, sources=()):
     envelope = route.request.post_data_json
     assert envelope['publicOnly'] is True
     assert not route.request.headers.get('authorization')
@@ -11,6 +11,10 @@ def send(route, reply=None, error=None, outline=None):
         frames.append(('chat_delta', {'text': reply}))
     if outline:
         frames.append(('outline', {'draft': outline}))
+    for source in sources:
+        frames.append(('source', source))
+    if module:
+        frames.append(('module', {'draft': module}))
     if error:
         frames.append(('failure', {'code': 'incomplete', 'message': error}))
     else:

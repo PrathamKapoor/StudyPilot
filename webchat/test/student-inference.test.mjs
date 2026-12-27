@@ -35,3 +35,20 @@ test('CRLF and comment frames are supported and malformed deltas fail safely', a
  assert.equal((await reply(async()=>stream(body))).answer,'Valid answer.');
  await assert.rejects(reply(async()=>stream(frame(1,'chat_delta',{text:{}})+frame(2,'complete',{provider:'fixture'}))),/invalid reply/);
 });
+
+test('validated partial text reaches the caller before completion and a later failure still rejects', async()=>{
+ let controller, seen;
+ const first = new Promise(resolve=>{seen=resolve});
+ const body = new ReadableStream({ start(c){controller=c} });
+ const pending = studentReply('Explain queues.', {
+   requestId,
+   fetcher: async()=>stream(body),
+   onText: text=>seen(text),
+ });
+ controller.enqueue(new TextEncoder().encode(frame(1,'chat_delta',{text:'Work in progress'})));
+ const observed = await Promise.race([first, new Promise(resolve=>setTimeout(()=>resolve('waiting'),50))]);
+ controller.enqueue(new TextEncoder().encode(frame(2,'failure',{message:'Connection ended.'})));
+ controller.close();
+ await assert.rejects(pending,/Connection ended/);
+ assert.equal(observed,'Work in progress');
+});

@@ -219,3 +219,5 @@ body .status,body.course-app #teacher-view label{color:var(--text)}
 
 #evidence-box blockquote{margin:.5rem 0;padding-inline-start:.65rem;border-inline-start:2px solid var(--accent)}
 #evidence-box .chat-link-card strong{display:block;color:var(--text)}
+
+.gateway-input{white-space:pre-wrap;overflow-wrap:anywhere;max-height:20rem;overflow:auto}

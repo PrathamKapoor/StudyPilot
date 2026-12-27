@@ -1,4 +1,4 @@
-import {studentReply} from './student-inference.js';
+import {appendSources, studentReply} from './student-inference.js';
 import {grounded} from './planning.js';
 import {courseWork} from './course-work.js';
 import {records,factKey} from './facts.js';
@@ -97,7 +97,10 @@ function reviseSources(sources,keys){
  const previous=course().sources||[];
  const lost=previous.filter(old=>!sources.some(next=>next.label===old.label&&next.text===old.text));
  for(const group of course().modules)for(const lesson of group.lessons){
-  if(!lesson.citation||!lost.some(old=>lesson.citation.startsWith(old.label+' · ')))continue;
+  if(!lesson.citation||!lost.some(old=>lesson.evidenceLabels?.includes(old.label)||lesson.citation.startsWith(old.label+' · ')))continue;
+  delete lesson.bodyCitations;
+  delete lesson.publicSources;
+  delete lesson.evidenceLabels;
   const replacement=grounded(lesson.title,sources);
   if(replacement)Object.assign(lesson,replacement);
   else{
@@ -137,7 +140,7 @@ const calendar=mountCalendar($('calendar-fields'),stats,course,()=>budget,save,(
  try{library=JSON.parse(localStorage.getItem(KEY)||'{}')}catch{}
  return courseWork(course(),library.custom||[],{...library.progress,[active]:stats()});
 });
-function renderLesson(){scope();calendar.refresh();document.dispatchEvent(new Event('studypilot:scope'));const l=current();$('lesson-module').textContent=l.module;$('lesson-title').textContent=l.title;$('lesson-duration').textContent=l.minutes+' min';$('lesson-objective').textContent=l.objective;$('lesson-body').textContent=l.body;$('lesson-example').textContent=l.example;$('ask-lesson').href='/study.html?topic='+encodeURIComponent(l.title);$('quiz-view').hidden=true;$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;quizAnswered=false;renderOutline()}
+function renderLesson(){scope();calendar.refresh();document.dispatchEvent(new Event('studypilot:scope'));const l=current();$('lesson-module').textContent=l.module;$('lesson-title').textContent=l.title;$('lesson-duration').textContent=l.minutes+' min';$('lesson-objective').textContent=l.objective;$('lesson-body').textContent=l.body+(l.bodyCitations?.length?'\n\n'+l.bodyCitations.join('\n'):'');$('lesson-example').textContent=l.example;$('ask-lesson').href='/study.html?topic='+encodeURIComponent(l.title);$('quiz-view').hidden=true;$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;quizAnswered=false;renderOutline()}
 let attemptId;
 function showQuiz(){attemptId=crypto.randomUUID();const q=current().quiz;$('quiz-view').hidden=false;$('quiz-question').textContent=q.question;$('quiz-options').replaceChildren(...q.choices.map((choice,i)=>{const label=el('label'),input=el('input');input.type='radio';input.name='answer';input.value=i;input.required=true;label.append(input,el('span',choice));return label}));
  if(current().citation&&stats().lessons[current().id]?.attempts){
@@ -207,16 +210,29 @@ $('ai-plan').onclick=async()=>{
  planRequest=controller;
  $('ai-plan').disabled=true;
  $('stop-plan').hidden=false;
- status.textContent='Finding public evidence…';
+ status.textContent='Connecting to online study…';
  result.hidden=true;
  result.textContent='';
  try{
-  const {answer}=await studentReply(prompt,{signal:controller.signal});
+  const {answer,sources}=await studentReply(prompt,{
+   signal:controller.signal,
+   onConnect(){status.textContent='Finding public sources…'},
+   onText(text){
+    if(controller.signal.aborted)return;
+    if(result.hidden)status.textContent='Pip is writing a suggestion.';
+    result.hidden=false;
+    result.textContent=text;
+   }
+  });
   if(controller.signal.aborted)return;
   result.textContent=answer;
+  appendSources(result,sources);
   result.hidden=false;
   status.textContent='Online suggestion. Review it alongside your local timetable.';
  }catch(error){
+  result.textContent='';
+  result.hidden=true;
+  $('ai-plan').textContent='Retry reviewed question';
   status.textContent=controller.signal.aborted?'Suggestion stopped.':error.message+' Your local plan is still available.';
  }finally{
   planRequest=null;
@@ -280,7 +296,7 @@ $('ask-lesson').onclick=event=>{
   event.preventDefault();
   if(matchMedia('(max-width:850px)').matches)mobilePane('pip');
   const lesson=current();
-  document.dispatchEvent(new CustomEvent('studypilot:lesson-context',{detail:{title:lesson.title,body:`${lesson.objective}\n${lesson.body}`}}));
+  document.dispatchEvent(new CustomEvent('studypilot:lesson-context',{detail:{title:lesson.title,publicSources:lesson.publicSources,body:`${lesson.objective}\n${lesson.body}`}}));
 };
 for(const [id,property,initial,min,max,direction] of [['resize-index','--index',14,12,23,1],['resize-pip','--pip',30,24,40,-1]]){
   const handle=$(id);let value=initial,start=null;
