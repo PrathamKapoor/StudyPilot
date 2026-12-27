@@ -9,17 +9,20 @@ export async function findRelatedLearningMemories(objective, role) {
   if (!owner) return [];
   const topics = [...new Set(semanticAcademicCandidates(original, role, objective).map(row => row.topic))];
   const queries = positiveStudyQueries(objective);
-  const queryVectors = queries.length ? await localEmbeddings(queries) : null;
+  const stillCurrent = () => owner === currentLearnerContextOwner() &&
+    localLearnerContext().revision === original.revision;
+  const queryVectors = topics.length && queries.length ? await localEmbeddings(queries) : null;
   const topicVectors = [];
   if (queryVectors) {
     for (let offset = 0; offset < topics.length; offset += 128) {
+      if (!stillCurrent()) return [];
       const batch = await localEmbeddings(topics.slice(offset, offset + 128));
       if (!batch) break;
       topicVectors.push(...batch);
     }
   }
+  if (!stillCurrent()) return [];
   const snapshot = localLearnerContext();
-  if (owner !== currentLearnerContextOwner() || snapshot.revision !== original.revision) return [];
   const semanticScores = new Map();
   for (const query of queryVectors ?? []) {
     const scores = topicVectors.map(vector => dotProduct(query, vector));

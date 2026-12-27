@@ -104,3 +104,18 @@ test('a beginner course keeps its subject while retaining the original request',
 test('course subjects omit the introductory preposition', () => {
   assert.equal(interpretStudyRequest('Plan a course in behavioural economics.').topic, 'behavioural economics.');
 });
+
+test('semantic evidence can resolve an implicit request while explicit commands retain precedence', () => {
+  const inferred = interpretStudyRequest('Can you organise a learning path on sediment transport?', {
+    semanticIntent: {type:'create_course', score:.48, margin:.09},
+  });
+  assert.equal(inferred.topic, 'sediment transport');
+  const explicit = interpretStudyRequest('Explain normalization in DBMS.', {
+    semanticIntent: {type:'create_course', score:.8, margin:.4},
+  });
+  assert.equal(explicit.type, 'explain_concept');
+  const lexical = interpretStudyRequest('Put together an introductory curriculum on coastal geomorphology', {
+    semanticIntent: {type:'modify_course', score:.42, margin:.07},
+  });
+  assert.equal(lexical.type, 'create_course');
+});

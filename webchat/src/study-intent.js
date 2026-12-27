@@ -34,7 +34,7 @@ export function interpretStudyRequest(original, { topic: currentTopic = '', sema
   const plain = words.trim();
   const request = plain.replace(/^(?:please |can you |could you |i (?:want to|wanna|need to|would like to) |help me )+/i, '');
   let type = 'general_conversation', subject = '', instructor = '';
-  const courseCard = /\b(?:open|create|make|add|start)\b.*?\bcourse(?:\s+card)?\s+(?:for|on|about)\s+(.+)/i.exec(request);
+  const courseCard = /^(?:open(?: up)?|create|make|add|start)\s+(?:(?:a|an|the|new|me)\s+)*course(?:\s+card)?\s+(?:for|in|on|about)\s+(.+)/i.exec(request);
   const course = /^(?:(?:plan|create|build|make|design|prepare)\s+(?:(?:a|me|for me)\s+)*(?:course|study plan)\b|(?:make|build|plan)\s+(?:me\s+)?(?:a\s+)?\d+\s*[- ]?day\s+plan\b|learn\b|study\b(?!\s+(?:tips|habits|skills|methods)\b)|teach me\b)/i.exec(request);
   if (courseCard) {
     type = 'create_course';
@@ -69,9 +69,14 @@ export function interpretStudyRequest(original, { topic: currentTopic = '', sema
   }
   const classified = !codeLike && type === 'general_conversation'
     ? classifyStudyLanguage(request, {topic:currentTopic}) : null;
+  const explicit = type !== 'general_conversation';
   const lexicalType = classified?.type;
-  const fallback = !codeLike && type === 'general_conversation' ? semanticIntent : null;
-  const interpretedType = lexicalType && lexicalType !== 'general_conversation' ? lexicalType : fallback;
+  const semanticType = typeof semanticIntent === 'string' ? semanticIntent : semanticIntent?.type;
+  let interpretedType = lexicalType;
+  if (!codeLike && !explicit && semanticType && lexicalType !== semanticType) {
+    if (!lexicalType || (semanticIntent?.margin >= .12 && classified.margin < .05)) interpretedType = semanticType;
+    else if (classified.margin < .06) interpretedType = null;
+  }
   if (interpretedType) {
     type = interpretedType;
     const explicitSubject = /\b(?:in|on|about|covering)\s+(.+)$/i.exec(request)?.[1];
@@ -81,7 +86,7 @@ export function interpretStudyRequest(original, { topic: currentTopic = '', sema
   const normalized = codeLike ? subject : studyAliases.reduce((text, [pattern, label]) => text.replace(pattern, label), subject);
   const topic = normalized.replace(/[?!]+$/, '').trim();
   return {
-    type, original, topic, codeLike, ...(instructor ? {instructor} : {}),
+    type, original, topic, codeLike, explicit, ...(instructor ? {instructor} : {}),
     ...(classified ? { classification: classified } : {}),
     needsClarification: type === 'create_course' && (!topic || /^[a-z]{2,3}$/i.test(topic) && !/^(AVL|SQL|HTML|CSS|DSA|TCP)$/i.test(topic)),
   };

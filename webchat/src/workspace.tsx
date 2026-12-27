@@ -113,16 +113,11 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
   const [related, setRelated] = useState<{topic:string; kind:string}[]>([]);
   const [searchingMemories, setSearchingMemories] = useState(false);
   const memoryRequest = useRef(0);
-  useEffect(() => {
-    const clear = () => { memoryRequest.current++; setRelated([]); setMemoryStatus(''); setSearchingMemories(false); };
-    window.addEventListener('storage', clear);
-    document.addEventListener('studypilot:learner-context-changed', clear);
-    return () => {
-      memoryRequest.current++;
-      window.removeEventListener('storage', clear);
-      document.removeEventListener('studypilot:learner-context-changed', clear);
-    };
-  }, []);
+  const [memoryRevision, setMemoryRevision] = useState(0);
+  const practiceLines = useRef(quickOutline && !resume
+    ? practice.map(memory => 'Guided practice with ' + memory.topic) : []);
+  const suggestedMinutes = useRef(resume ? undefined : context.preferences.dailyMinutes);
+  const personalizeOutline = useRef(quickOutline && !resume);
   const [answers, setAnswers] = useState<Answers>(() => resume ? stored.answers : {
     ...defaults, minutes: context.preferences.dailyMinutes ?? defaults.minutes, topic, syllabus: quickOutline ? [starterTopics(topic),
       ...practice.map(memory => 'Guided practice with ' + memory.topic)].join('\n') : '',
@@ -146,9 +141,57 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
   const selected = sources.filter((_,i)=>chosen.includes(i));
   const [advanced, setAdvanced] = useState(quickOutline);
   const [draft, setDraft] = useState<Draft>();
-  const [editRequest,setEditRequest] = useState('');
   const [outlineEdit,setOutlineEdit] = useState<ReturnType<typeof proposeOutlineEdit>>();
   const [undoOutline,setUndoOutline] = useState<{before:Answers; after:Answers}>();
+  useEffect(() => {
+    const clear = (event: Event) => {
+      if (event instanceof StorageEvent && event.key &&
+          event.key !== 'studypilot-current-learner' && !event.key.startsWith('studypilot-context-revision:')) return;
+      memoryRequest.current++;
+      setRelated([]);
+      setMemoryStatus('');
+      setSearchingMemories(false);
+      const lines = new Set(practiceLines.current);
+      const previousMinutes = suggestedMinutes.current;
+      practiceLines.current = [];
+      suggestedMinutes.current = undefined;
+      if (lines.size || previousMinutes !== undefined) {
+        setAnswers(current => ({...current,
+          minutes: current.minutes === previousMinutes ? defaults.minutes : current.minutes,
+          syllabus: current.syllabus.split('\n').filter(line => !lines.has(line)).join('\n')}));
+        setDraft(undefined);
+        setOutlineEdit(undefined);
+        setUndoOutline(undefined);
+      }
+      setMemoryRevision(value => value + 1);
+    };
+    window.addEventListener('storage', clear);
+    document.addEventListener('studypilot:learner-context-changed', clear);
+    return () => {
+      memoryRequest.current++;
+      window.removeEventListener('storage', clear);
+      document.removeEventListener('studypilot:learner-context-changed', clear);
+    };
+  }, []);
+  useEffect(() => {
+    if (!personalizeOutline.current || !currentLearnerContextOwner() || !answers.topic) return;
+    let active = true;
+    const objective = answers.topic;
+    void findRelatedLearningMemories(objective, 'planner').then(result => {
+      if (!active || !personalizeOutline.current) return;
+      const existing = new Set(practiceLines.current);
+      const added = result.filter(memory => memory.kind === 'difficulty')
+        .map(memory => 'Guided practice with ' + memory.topic)
+        .filter(line => !existing.has(line));
+      if (!added.length) return;
+      practiceLines.current.push(...added);
+      setAnswers(current => current.topic === objective
+        ? {...current, syllabus: [...new Set([...current.syllabus.split('\n'), ...added])].filter(Boolean).join('\n')}
+        : current);
+    });
+    return () => { active = false; };
+  }, [answers.topic, memoryRevision]);
+  const [editRequest,setEditRequest] = useState('');
   const [error, setError] = useState('');
   const [online, setOnline] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -246,12 +289,16 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
       checkRevision();
       if (enabled) {
         const updated=Date.now();
-        localStorage.setItem(draftKey, JSON.stringify({ answers: next, step: at, updated }));
+        const syllabus = next.syllabus.split('\n').filter(line => !practiceLines.current.includes(line)).join('\n');
+        const minutes = next.minutes === suggestedMinutes.current ? defaults.minutes : next.minutes;
+        localStorage.setItem(draftKey, JSON.stringify({ answers: {...next, syllabus, minutes}, step: at, updated }));
         revision.current=updated;
       } else if(remember) removeSaved();
     } catch { setError('The browser could not save this draft.'); }
   }
   function edit(patch: Partial<Answers>, fromOnlineOutline = false) {
+    if (patch.minutes !== undefined) suggestedMinutes.current = undefined;
+    if (patch.topic !== undefined || patch.syllabus !== undefined) personalizeOutline.current = false;
     if (patch.topic !== undefined && patch.topic !== answers.topic) {
       memoryRequest.current++;
       setRelated([]);
@@ -266,6 +313,10 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
       }
     }
     const next = { ...answers, ...patch };
+    if (patch.topic !== undefined && patch.topic !== answers.topic) {
+      next.syllabus = next.syllabus.split('\n').filter(line => !practiceLines.current.includes(line)).join('\n');
+      practiceLines.current = [];
+    }
     setAnswers(next);
     if(remember && resume && patch.topic!==undefined && next.topic!==stored?.answers.topic){
       setPriorTopic(stored.answers.topic); setRemember(false);return;
@@ -274,6 +325,7 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
   }
   const valid = Boolean(answers.topic.trim() && Number.isInteger(answers.minutes) && answers.minutes >= 5 && answers.minutes <= 120);
   function build() {
+    personalizeOutline.current = false;
     try { setDraft(makeCourseDraft({...answers,sources:selected})); setError(''); }
     catch (reason) { setError((reason as Error).message); }
   }
@@ -356,7 +408,7 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
       </> : <>
         <h2>{advanced ? 'Planning preferences' : questions[step - 1]}</h2>
         {quickOutline && <p>Let’s plan a course on <strong>{answers.topic}</strong>. Review the provisional outline and adjust it to fit your goals.</p>}
-        {quickOutline && practice.length > 0 && <p>Added practice based on your approved learning memories. It stays in the local outline.</p>}
+        {practiceLines.current.some(line => answers.syllabus.split('\n').includes(line)) && <p>Added practice based on your approved learning memories. It stays in the local outline.</p>}
         {currentLearnerContextOwner() && answers.topic && <div>
           <button type="button" className="secondary" disabled={searchingMemories} onClick={findMemories}>Find related learning memories</button>
           <p role="status">{memoryStatus}</p>

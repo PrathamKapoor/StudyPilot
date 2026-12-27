@@ -3,6 +3,7 @@ from copy import deepcopy
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
+import re
 from pathlib import Path
 from threading import Thread
 
@@ -74,9 +75,16 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=PUBLI
     page.locator('#chat-review').click()
     expect(page.get_by_label('Learning topic')).to_have_value('Data Structures and Algorithms especially AVL and Red-Black trees')
     assert 'Guided practice with AVL deletion' not in page.get_by_label('Syllabus outline').input_value()
+    assert 'Guided practice with Red-Black rotations' in page.get_by_label('Syllabus outline').input_value()
     page.get_by_role('button', name='Find related learning memories').click()
     expect(page.get_by_text('Related approved memories', exact=True)).to_be_visible()
     expect(page.get_by_text('Red-Black rotations', exact=True)).to_be_visible()
+    second_tab = context.new_page()
+    second_tab.goto(origin + '/style.css')
+    second_tab.evaluate("(revision) => localStorage.setItem('studypilot-context-revision:account-memory-browser', String(revision))", profile['revision'] + 1)
+    expect(page.get_by_label('Syllabus outline')).not_to_have_value(
+        re.compile('Guided practice with Red-Black rotations'))
+    second_tab.close()
 
     page.get_by_role('button', name='Back to chat').click()
     page.locator('#chat-question').fill('Forget my AVL deletion')
