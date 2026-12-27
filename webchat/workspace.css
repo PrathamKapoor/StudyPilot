@@ -94,6 +94,8 @@ button,.secondary,.upload-label{border-radius:8px}
 .planning-response{margin:13px 0 19px auto;padding:11px 14px;background:var(--panel);border-radius:12px 12px 3px 12px;width:fit-content;max-width:90%;overflow-wrap:anywhere}
 .planning-response small{display:block;color:var(--muted);margin-bottom:4px}
 .web-plan-turn{background:var(--side);padding:clamp(12px,3vw,22px);border-radius:13px;box-shadow:0 14px 36px #0003}
+.web-planner :is(button,input,select,textarea,summary):focus-visible{outline:2px solid var(--focus);outline-offset:3px;box-shadow:0 0 0 2px var(--base)}
+.planner-live-status:empty{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .planning-pip{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
 .planning-pip::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--accent)}
 .web-plan-turn h2{font-size:23px;color:var(--text);text-transform:none;letter-spacing:-.038em;margin:9px 0 14px}

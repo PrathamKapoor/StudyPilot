@@ -1,5 +1,9 @@
 # StudyPilot flow
 
+## Hosted curriculum feedback
+
+The planner announces outline preparation, completion, stop and handoff through an atomic status region. Errors remain alerts. A course tab remembers each saved course revision as it is observed and rejects a stale save when that course was changed or deleted elsewhere. The semester planner reports an expired saved task as a shortfall and keeps scheduling feasible tasks.
+
 ## Desktop learner journey
 
 The initial desktop screen offers Google, email, existing encrypted profiles and offline profile creation. Neon sign-in produces a short-lived pending link in Electron independently of the gateway. The learner can use a passphrase to create or unlock a profile and must explicitly select linking. A mismatched hosted account cannot attach to an existing linked profile.

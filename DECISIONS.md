@@ -108,3 +108,9 @@ A broken stream could relay a successful terminal frame before a later error. Th
 For unfamiliar terms the planner uses explicit definitions and alternatives from the same reading. Ambiguous matches abstain. This supports recall, with no claim of semantic verification. The scheduler reserves deadline capacity before adding or moving reviews. It reports unfilled time. Revert the scoped runtime commits independently if required. Keep the existing local storage format and preserve learner exports.
 
 Expired targets are disclosed but no longer treated as schedulable deadlines. Preserve the work estimate. A learner must recommit an outdated daily limit before applying a revision. Keep the account page sealed during a failed initial check so an in-place retry is possible.
+
+### D-028. Keep Cloudflare commissioning separate from learner acceptance
+
+- The dedicated account is owner-confirmed Free and the pin is @cf/openai/gpt-oss-20b. Development workers and student inference have separate credentials.
+- Permit bounded upstream framing overhead on the Cloudflare stream. Preserve downstream text, citation, terminal event and token limits. Present only validated citations in a completed answer.
+- Rank the same evidence window returned to the learner. Require matching words in the passage itself and treat the section heading as supplemental evidence.

@@ -31,13 +31,16 @@ function retention(){
  $('retention').textContent=saved?'Saved on this device · 7 days since last save':'Unsaved · save or export before leaving';
 }
 let revision;
+const courseRevisions=new Map();
 try{revision=localStorage.getItem(KEY)}catch{}
+function storageEntry(data){
+ return JSON.stringify([data?.progress?.[active],data?.custom?.find(c=>c.id===active),data?.consent?.includes(active)]);
+}
 function outdated(){
  const latest=localStorage.getItem(KEY);
- if(latest===revision)return false;
- const old=JSON.parse(revision||'{}'),now=JSON.parse(latest||'{}');
- const entry=data=>JSON.stringify([data.progress?.[active],data.custom?.find(c=>c.id===active),data.consent?.includes(active)]);
- return entry(old)!==entry(now);
+ if(!courseRevisions.has(active)&&latest===revision)return false;
+ const baseline=courseRevisions.has(active)?courseRevisions.get(active):storageEntry(JSON.parse(revision||'{}'));
+ return baseline!==storageEntry(JSON.parse(latest||'{}'));
 }
 window.addEventListener('storage',e=>{
  if(e.key!==KEY&&e.key!==null)return;
@@ -66,9 +69,10 @@ function save(force=false){
    for(const [id,state] of Object.entries(kept))if(id!==active&&state.calendar?.dependencies?.includes(active))invalidate(state);
   }
   if(custom.length>15)throw Error('Library full');
-  if(!ids.size)localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY,JSON.stringify({last:Date.now(),consent:[...ids],custom,active:saved?active:[...ids][0],lessonId:saved?lessonId:'0:0',progress:kept,budget:saved?budget:data.budget}));
-  revision=localStorage.getItem(KEY);
+  const next=ids.size?{last:Date.now(),consent:[...ids],custom,active:saved?active:[...ids][0],lessonId:saved?lessonId:'0:0',progress:kept,budget:saved?budget:data.budget}:null;
+  if(!next)localStorage.removeItem(KEY);
+  else localStorage.setItem(KEY,JSON.stringify(next));
+  courseRevisions.set(active,storageEntry(next));
   return true;
  }catch{
   if(force){if(saved)consent.delete(active);else consent.add(active)}
@@ -186,7 +190,7 @@ function renderReview(){const root=$('review-list');root.replaceChildren();const
 function renderCatalog(){const root=$('catalog-grid');root.replaceChildren();for(const [i,c] of courses.entries()){const card=el('article',undefined,'catalog-card'),color=el('div',c.title.split(' ').filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase(),'catalog-color'),content=el('div');content.append(el('span',c.category||'Teacher course','course-kicker'),el('h2',c.title),el('p',c.description),el('p',c.modules.length+' modules · '+flatten(c).length+' lessons'),btn('Open course →',()=>selectCourse(c.id),'primary'));card.append(color,content);root.append(card)}}
 for(const page of ['learn','catalog','teacher']){for(const prefix of ['nav-','mobile-'])$(prefix+page).onclick=()=>showView(page)}$('side-catalog').onclick=()=>showView('catalog');for(const page of ['lesson','plan','review','syllabus'])$('tab-'+page).onclick=()=>showTab(page);syncBudget();$('daily-budget').onchange=()=>{budget=Number($('daily-budget').value);renderSchedule();save()};$('continue-study').onclick=$('today-go').onclick=()=>{const next=lessons().find(l=>!stats().lessons[l.id]?.passed);next?openLesson(next.id):showTab('review')};$('export-progress').onclick=()=>download('studypilot-progress.json',{course:course().title,seconds:stats().seconds,attempts:stats().attempts,correct:stats().correct,lessons:lessons().map(l=>({title:l.title,...stats().lessons[l.id]}))});
 function syncBudget(){const value=String(budget),select=$('daily-budget');if(!Array.from(select.options).some(option=>option.value===value))select.append(new Option(value,value));select.value=value;}
-$('preferences-go').onclick=()=>showTab('syllabus');$('save-progress').checked=saved;$('save-progress').onchange=()=>{if($('save-progress').checked)consent.add(active);else consent.delete(active);retention();save(true)};$('erase-progress').onclick=()=>{if(!confirm('Clear all '+consent.size+' saved courses and reset the library?'))return;try{localStorage.removeItem(KEY);revision=null;purgeThreads([...consent])}catch{return emotion('concerned','Storage blocked.')}consent.clear();saved=false;$('save-progress').checked=false;courses=structuredClone(catalog);progress={};selectCourse(catalog[0].id);emotion('idle','Local course data cleared.')};
+$('preferences-go').onclick=()=>showTab('syllabus');$('save-progress').checked=saved;$('save-progress').onchange=()=>{if($('save-progress').checked)consent.add(active);else consent.delete(active);retention();save(true)};$('erase-progress').onclick=()=>{if(!confirm('Clear all '+consent.size+' saved courses and reset the library?'))return;try{localStorage.removeItem(KEY);revision=null;courseRevisions.clear();purgeThreads([...consent])}catch{return emotion('concerned','Storage blocked.')}consent.clear();saved=false;$('save-progress').checked=false;courses=structuredClone(catalog);progress={};selectCourse(catalog[0].id);emotion('idle','Local course data cleared.')};
 for(const t of ['pointerdown','keydown','touchstart'])document.addEventListener(t,()=>lastTouch=Date.now(),{passive:true});
 setInterval(()=>{const now=Date.now(),delta=Math.min(5,Math.max(0,(now-lastTick)/1000));lastTick=now;if(document.hidden||view!=='learn'||tab!=='lesson'||now-lastTouch>60000)return;lessonSeconds+=delta;stats().seconds+=delta;metrics();if(Math.floor(lessonSeconds)%15<5)save()},5000);
 // Teacher authoring: validated, bounded, portable JSON. All fields are plain text.

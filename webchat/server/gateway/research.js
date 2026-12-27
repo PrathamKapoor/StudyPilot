@@ -4,6 +4,21 @@ import { fetchPublic, validateUrl } from '../../api/syllabus.js';
 import { GatewayError, publicText } from './providers.js';
 
 const catalog = [
+  { terms: /\b(tcp|congestion control|congestion windows?|slow start|network congestion)\b/i, publisher: 'RFC Editor',
+    url: 'https://www.rfc-editor.org/rfc/rfc5681.html', title: 'RFC 5681 · TCP Congestion Control',
+    usage: 'Linked Internet standard. Consult the document’s copyright and reuse terms.' },
+  { terms: /\b(modular arithmetic|integer remainders?|congruences?|modulus)\b/i, publisher: 'Gordon College',
+    url: 'https://math-cs.gordon.edu/ntic/ntic2020/section-define-congruences.html', title: 'Number Theory · Toward Congruences',
+    usage: 'Linked open textbook. Consult the edition license.' },
+  { terms: /\b(unit economics|contribution margins?|break[- ]even|cost.volume.profit|variable costs?)\b/i, publisher: 'OpenStax',
+    url: 'https://openstax.org/books/principles-managerial-accounting/pages/3-summary', title: 'Managerial Accounting · Cost-Volume-Profit Analysis',
+    usage: 'Linked open textbook. Consult the edition license.' },
+  { terms: /\b(primary sources?|secondary sources?|historiograph\w*|historical (?:argument|evidence|interpretation)|source provenance)\b/i, publisher: 'OpenStax',
+    url: 'https://openstax.org/books/world-history-volume-1/pages/1-2-primary-sources', title: 'World History · Primary Sources',
+    usage: 'Linked open textbook. Consult the edition license.' },
+  { terms: /\b(thermal (?:conduction|conductivity|resistance|insulation)|convection|heat (?:transfer|exchanger|conduction|flux))\b/i, publisher: 'OpenStax',
+    url: 'https://openstax.org/books/university-physics-volume-2/pages/1-6-mechanisms-of-heat-transfer', title: 'University Physics · Mechanisms of Heat Transfer',
+    usage: 'Linked open textbook. Consult the edition license.' },
   { terms: /\b(avl|rotation|trees?|data structures)\b/i, publisher: 'MIT OpenCourseWare',
     url: 'https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/a2c80596cf4a2b5fbc854afdd2f23dcb_MIT6_006S20_lec7.pdf',
     title: 'Introduction to Algorithms · Lecture 7: AVL Trees', usage: 'Linked course notes. Consult the publisher’s license.' },
@@ -86,18 +101,32 @@ async function extractPdf(base64, signal) {
     await task.destroy().catch(() => {});
   }
 }
-const terms = phrase => [...new Set(phrase.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || [])]
-  .filter(term => !['the', 'and', 'how', 'what', 'does', 'with', 'from', 'can', 'about', 'please', 'introductory', 'introduction'].includes(term)).slice(0, 18);
+const stopWords = new Set(['the','and','how','what','does','with','from','can','about','please','introductory','introduction',
+ 'should','explain','study','learn','compare','example','examples','understand']);
+const tokensOf = input => (input.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[])
+  .filter(token=>!stopWords.has(token))
+  .map(token=>token.length>4&&token.endsWith('s')&&!/(?:ss|us|is)$/.test(token)?token.slice(0,-1):token);
 
 function relevant(rows, query) {
-  const tokens = terms(query);
-  const scored = rows.map(row => {
-    const words = new Set(terms(row.locator + ' ' + row.text));
-    const text = (row.locator + ' ' + row.text).toLowerCase();
-    return { ...row, score: tokens.filter(word => words.has(word) || text.includes(word)).length };
-  }).filter(row => row.score > 0 && publicText(row.text, 1800));
-  return scored.sort((a, b) => (b.score * 2 + Number(b.text.length >= 150)) - (a.score * 2 + Number(a.text.length >= 150))
-    || b.text.length - a.text.length).slice(0, 2);
+  const queryTokens=[...new Set(tokensOf(query))].slice(0,18);
+  const windows = rows.flatMap(({ locator, text }) => {
+    const excerpts = [];
+    // Keep overlapping windows so evidence near the end of a paragraph can still be cited.
+    for (let offset = 0; offset < text.length; offset += 800) {
+      const excerpt = text.slice(offset, offset + 1000).trim();
+      excerpts.push({ locator, text: excerpt });
+      if (offset + 1000 >= text.length) break;
+    }
+    return excerpts;
+  });
+  const scored = windows.map(row => {
+    const words = new Set(tokensOf(row.text));
+    const locator = new Set(tokensOf(row.locator));
+    const direct = queryTokens.filter(word=>words.has(word)).length;
+    const heading = queryTokens.filter(word=>locator.has(word)).length;
+    return { ...row, direct, score:direct*3+heading+Number(row.text.length>=150) };
+  }).filter(row=>row.direct>0 && publicText(row.text,1000));
+  return scored.sort((a,b)=>b.score-a.score||b.text.length-a.text.length).slice(0,2);
 }
 
 export async function research(topic, supplied, { signal, fetcher = fetchPublic } = {}) {
@@ -123,7 +152,7 @@ export async function research(topic, supplied, { signal, fetcher = fetchPublic 
       return selected.map(row => ({
         id: 's-' + createHash('sha256').update(url.href + '\n' + row.locator + '\n' + row.text).digest('hex').slice(0, 14),
         publisher: item.publisher || url.hostname, title: item.title || identified.title || url.hostname,
-        url: url.href, locator: row.locator, excerpt: row.text.slice(0, 1000), accessedAt: new Date().toISOString(),
+        url: url.href, locator: row.locator, excerpt: row.text, accessedAt: new Date().toISOString(),
         type: response.kind, usage: item.usage || 'Public educational resource. Consult publisher terms before reusing.',
         availability: 'retrieved',
       }));

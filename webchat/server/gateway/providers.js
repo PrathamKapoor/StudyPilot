@@ -89,7 +89,7 @@ export function makeProviders(env, fetcher = fetch) {
 }
 const headers = key => ({ Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' });
 
-export async function readCompletion(response, onText, signal, expectedModel, onUsage, requireModel = false) {
+export async function readCompletion(response, onText, signal, expectedModel, onUsage, requireModel = false, byteLimit = CEILING) {
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
     if (response.status === 429) throw new GatewayError('provider_quota', 'The model is at quota. Try later.', { status: 429, recoverable: true, failover: true });
@@ -145,7 +145,7 @@ export async function readCompletion(response, onText, signal, expectedModel, on
       const { value, done } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > CEILING) throw incomplete('The model stream was too large.');
+      if (size > byteLimit) throw incomplete('The model stream was too large.');
       buffer += decoder.decode(value, { stream: true });
       let end;
       while (!ended && (end = buffer.indexOf('\n')) !== -1) {
@@ -184,7 +184,8 @@ export function createInference(providers, { now = Date.now, deadlineMs = 44_000
           attempt.throwIfAborted();
           const response = await provider.request(messages, maxTokens, attempt, structured);
           text = await readCompletion(response, chunk => { published = true; onText(chunk); }, attempt, provider.model,
-            usage => { if (provider.meter) neurons = provider.meter.usageNeurons(usage); }, !!provider.meter);
+            usage => { if (provider.meter) neurons = provider.meter.usageNeurons(usage); }, !!provider.meter,
+            provider.meter ? Math.min(2_500_000, 24_000 + maxTokens*768) : CEILING);
         } finally {
           if (reservation && neurons !== null) await meter.reconcile(reservation,neurons).catch(()=>{});
         }

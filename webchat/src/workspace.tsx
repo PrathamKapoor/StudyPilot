@@ -144,6 +144,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
     request.current = controller;
     setBusy(true);
     setError('');
+    setProgress('Requesting online outline…');
     try {
       const { events, result } = await studentInference('outline', intent, { signal: controller.signal });
       const outline = events.find(event => event.type === 'outline')?.data.draft;
@@ -154,10 +155,14 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
       if(outline.modules.every((row: {id?:string})=>typeof row.id==='string')) setHosted({intent,outline,modules:[]});
       setAdvanced(true);
       setOnline(false);
-      setError(result.provider ? 'Online outline added. Review it before building your course.' :
+      setProgress(result.provider ? 'Online outline added. Review it before building your course.' :
         'StudyPilot library outline added. Review it before building your course.');
     } catch (problem) {
-      if (!controller.signal.aborted) setError((problem as Error).message);
+      if (controller.signal.aborted) setProgress('Outline request stopped.');
+      else {
+        setProgress('');
+        setError((problem as Error).message);
+      }
     } finally {
       request.current = null;
       setBusy(false);
@@ -228,6 +233,8 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   async function approve() {
     if (!draft?.course.title.trim()) return;
     const approvedDraft=draft;
+    setProgress('Opening approved course…');
+    setError('');
     try {
       if(remember)checkRevision();
       const id=crypto.randomUUID();
@@ -255,6 +262,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
       const ready='studypilot:ready-'+id;
       const timer=setTimeout(()=>{
         window.removeEventListener(ready,receive);
+        setProgress('');
         setError('Course did not open. Your draft remains here.');
       },30000);
       function receive(event:Event){
@@ -265,12 +273,12 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
         window.removeEventListener(ready,receive);
         const detail={...approvedDraft,remember,sources:approvedDraft.sources??selected,accepted:false,error:''};
         child.document.dispatchEvent(new CustomEvent('studypilot:transfer',{detail}));
-        if(!detail.accepted){child.close();setError(detail.error||'Course transfer failed. Review the draft.');return}
+        if(!detail.accepted){child.close();setProgress('');setError(detail.error||'Course transfer failed. Review the draft.');return}
         if(remember)try{removeSaved()}catch{setError('Could not remove the saved draft.')}
         onClose();
       }
       window.addEventListener(ready,receive);
-    } catch { setError('This browser blocked the course handoff.'); }
+    } catch { setProgress(''); setError('This browser blocked the course handoff.'); }
   }
   const fields = [
     <label key="topic">Learning topic<input aria-label="Learning topic" value={answers.topic} maxLength={100} onChange={e => edit({ topic: e.target.value })} /></label>,
@@ -326,7 +334,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
           {!nextModule && <button className="primary" disabled={!valid} onClick={reviewHosted}>Review complete online course</button>}
           <button className="quiet" disabled={busy} onClick={()=>{setHosted(undefined);setProgress('')}}>Discard online generation</button>
         </fieldset>}
-        {progress && <p role="status">{progress}</p>}
+        <p className="planner-live-status" role="status" aria-live="polite" aria-atomic="true">{progress}</p>
         {sources.length>0 && <fieldset><legend>Attach {selected.length} of {sources.length} local materials</legend>
           {sources.map((source,i)=><label key={i}><input type="checkbox" checked={chosen.includes(i)} onChange={e=>choose(e.target.checked?[...chosen,i]:chosen.filter(x=>x!==i))}/>{source.label}</label>)}
         </fieldset>}
@@ -338,7 +346,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
           save(answers, step, enabled);setRemember(enabled);if(enabled)setPriorTopic('');
         }} /> Save this draft, approved course and selected extracts for 7 days since last save. Otherwise kept in memory until exit.</label>
       </>}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert" aria-atomic="true">{error}</p>}
     </div>
   </section>;
 }

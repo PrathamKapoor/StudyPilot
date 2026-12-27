@@ -74,3 +74,13 @@ test('exhaustion and cancellation never dispatch a fallback or reconcile a missi
  assert.equal(calls,1);
  assert.equal(settled,0);
 });
+
+test('large Cloudflare framing fits its generation allowance without raising the generic byte limit',async()=>{
+ const rows = Array.from({length:200},()=>({model:CLOUDFLARE_MODEL, metadata:'x'.repeat(1000), choices:[{delta:{content:'a'}}]}));
+ rows.push({model:CLOUDFLARE_MODEL, choices:[{finish_reason:'stop'}]});
+ const infer = createInference(makeProviders(env,async()=>sse(...rows)));
+ const meter={reserve:async()=> 'lease',reconcile:async()=>{}};
+ assert.equal((await infer({...input(),maxTokens:500,meter})).text,'a'.repeat(200));
+ const generic=createInference([{name:'fixture',model:CLOUDFLARE_MODEL,request:async()=>sse(...rows)}]);
+ await assert.rejects(generic({...input(),maxTokens:500}),/stream was too large/);
+});

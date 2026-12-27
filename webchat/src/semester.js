@@ -23,13 +23,12 @@ export function availability(text){
   return {date,...interval(start,end)};
  });
 }
-function dueAt(deadline,today,firstMinute){
+function dueAt(deadline){
  if(!deadline)return null;
  const [date,time,...extra]=deadline.split('T');
  validDay(date);
  if(extra.length)throw Error('Enter a valid local deadline.');
  const end=time===undefined?1440:minute(time);
- if(date<today||(date===today&&end<firstMinute))throw Error('Target is in the past.');
  // Use a wall-clock minute index so end of day and next midnight compare equally.
  return {date,end,order:Date.parse(date+'T00:00:00Z')/60000+end};
 }
@@ -40,14 +39,16 @@ function beforeDeadline(date,end,due){
 const byDeadline=(a,b)=>(a.due?.order??Infinity)-(b.due?.order??Infinity)
  ||Number(!!b.task.review)-Number(!!a.task.review);
 
-function prepare({windows,busy,cap,tasks,pinned=[]},now){
+function prepare({windows,busy,cap,tasks,pinned=[]},now,{allowExpired=false}={}){
  if(!Number.isInteger(cap)||cap<1||cap>1440)throw Error('Invalid daily limit.');
  if(windows.length>366||busy.length>2000||tasks.length>500||pinned.length>2000)throw Error('Split large calendars before planning.');
  const today=localDate(now),slots=new Map();
  const firstMinute=now.getHours()*60+now.getMinutes()+Number(!!(now.getSeconds()||now.getMilliseconds()));
  const work=tasks.map(task=>{
   if(!Number.isInteger(task.minutes)||task.minutes<=0)throw Error('Enter positive whole minutes.');
-  return {task,due:dueAt(task.deadline,today,firstMinute)};
+  const due=dueAt(task.deadline);
+  if(!allowExpired&&!beforeDeadline(today,firstMinute,due))throw Error('Target is in the past.');
+  return {task,due};
  });
  const dueById=new Map(work.map(({task,due})=>[task.id,due]));
  for(const {date,start,end} of windows){
@@ -86,7 +87,7 @@ function prepare({windows,busy,cap,tasks,pinned=[]},now){
   item.requested=Math.max(0,task.minutes-credit);
   if(credit)pinnedPerTask.set(task.id,Math.max(0,credit-task.minutes));
  }
- return {work,free,fixed,today,firstMinute};
+ return {work,free,fixed};
 }
 
 function place(work,free,fixed){
@@ -117,11 +118,12 @@ const topicKey=topic=>String(topic??'').trim().replace(/\s+/g,' ').toLowerCase()
 
 export function propose(plan,attempt,now=new Date()){
  if(attempt.correct||plan.tasks.some(t=>t.id===attempt.id))return null;
- const {work,free,fixed,today,firstMinute}=prepare(plan,now);
+ // Saved deadlines can expire between proposals, leaving no eligible minutes for that work.
+ const {work,free,fixed}=prepare(plan,now,{allowExpired:true});
  const misses=attempt.misses||1;
  const desired=plan.reviewPolicy?.minutes??Math.min(30,15+5*Math.max(0,misses-1));
  if(!Number.isInteger(desired)||desired<1||desired>60)throw Error('Review duration must be 1 to 60 whole minutes.');
- const due=dueAt(attempt.deadline,today,firstMinute);
+ const due=dueAt(attempt.deadline);
  const order=deadline=>deadline?.order??Infinity;
  const cutoffs=new Map([...work.map(item=>item.due),due,null].map(deadline=>[order(deadline),deadline]));
  const slack=[],index=new Map();

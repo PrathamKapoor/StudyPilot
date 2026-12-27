@@ -93,3 +93,18 @@ Two fresh Codex review sessions and an Antigravity review of supplied code excer
 | 23, 24, 29 | Partial | Loading, writing, stopped, interrupted and completed states expose status text. The browser exercised the controls in a narrow viewport. Manual screen-reader and mobile keyboard runs are open. |
 
 The next continuation corrected outline consent to display any reviewed public URLs, discarded generated modules after planning edits, and added a fifth-choice grading regression. The legacy branch exclusion of smoke.py skipped the whole landing and chat journey because it included video playback. The smoke case now retains the existing navigation, import, review, chat, recall, keyboard and idle erasure checks and runs on the repair branch. Video assertions are outside this campaign. Live provider and identity findings remain open pending the separately authorized test account.
+
+## Cloudflare commissioning and local regression evidence
+
+The web unit suite passed 115 tests, desktop passed 36, Python passed 65, and the original diagnostic passed 7 of 7.
+
+| Findings | Status | Evidence and gap |
+| --- | --- | --- |
+| 04 | Partial | The isolated browser stale-save regression and Chrome account-isolation suite passed. Atomic deletion across every storage writer remains unverified. |
+| 10 | Partial | Live network retrieval found passages in all five subject fixtures. A live thermal conduction module and assessment passed curriculum validation. Independent grading and the full five-subject course journeys remain open. |
+| 11, 12 | Partial | Expired saved tasks are reported as shortfalls while feasible dated work continues. The corrected-exam Chrome test retained evidence, conflict handling, undo and restart. Native and complete semester parity still require acceptance. |
+| 16, 17, 26 | Partial | Workers AI returned a progressive reply with a verified citation, and structured outline, module and assessment passed on the local production-mode gateway with a synthetic learner. Development Neon quotas passed a rollback-isolated check. These checks did not exercise a signed-in protected Preview learner. |
+| 19 | Blocked | Complete Google callback, email verification and packaged Windows return remain dependent on a personal learner session. |
+| 23, 24, 29 | Partial | The hosted planner has persistent polite status and visible keyboard focus. Manual assistive technology verification remains open. |
+
+The existing finding statuses remain in effect. The revision does not carry a stable release approval.
