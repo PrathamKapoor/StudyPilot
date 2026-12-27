@@ -14,6 +14,15 @@ test('sync requires explicit approval and rejects account IDs, private files and
  assert.equal(approvedSnapshot({...input,profile:{name:'C:\\Users\\private.pdf'}}),null);
  assert.equal(approvedSnapshot({...input,memories:[input.memories[0],input.memories[0]]}),null);
 });
+test('sync rejects unpaired surrogates while accepting valid supplementary characters', () => {
+ for (const malformed of ['\ud800', '\udc00', 'a\ud800b']) {
+   assert.equal(approvedSnapshot({...input, profile:{name:malformed}}), null);
+   assert.equal(approvedSnapshot({...input, memories:[{...input.memories[0], topic:malformed}]}), null);
+   assert.equal(approvedSnapshot({...input, memories:[{...input.memories[0], value:malformed}]}), null);
+ }
+ assert.ok(approvedSnapshot({...input, profile:{name:'Learner 😀'},
+   memories:[{...input.memories[0], topic:'Trees 🌳', value:'Practised 😀'}]}));
+});
 test('task relevance separates topical and role-specific memories', () => {
  const snapshot = approvedSnapshot(input);
  assert.deepEqual(relevantMemories(snapshot,'revision','AVL tree deletion'),[input.memories[0]]);

@@ -6,6 +6,7 @@ import { neon } from '@neondatabase/serverless';
 const profileFields = { name: 100, language: 40, timezone: 80, university: 100, degree: 100, semester: 30, goal: 160, dailyMinutes: 3 };
 const memoryKinds = new Set(['prior-knowledge', 'difficulty', 'study-preference', 'goal']);
 const text = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.length <= max &&
+  !/[\ud800-\udfff]/u.test(value) &&
   !/[\u0000-\u001f\u007f]|https?:\/\/|(?:^|\s)[a-z]:\\|(?:^|\s)\/(?:Users|home)\//i.test(value);
 const validRevision = value => Number.isInteger(value) && value >= 0 && value < 2147483647;
 const bad = () => ({ status: 400, error: 'Review the selected profile fields before saving.' });
