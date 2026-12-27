@@ -140,3 +140,18 @@ test('an attached chapter provides a traceable optional reading without creating
  const ambiguous=makeCourseDraft({...request,sources:[...request.sources,{label:'Another book',text:request.sources[0].text}]}).course.modules[0].lessons[0];
  assert.match(ambiguous.body,/Outline only/);
 });
+
+test('imported reading spans page markers and does not mistake a bullet outline for prose',()=>{
+ const topic='Network congestion control';
+ const passage='A sender adjusts its sending window after receiving signals about network conditions and estimates the risk of packet loss.';
+ const lessonFor=text=>makeCourseDraft({topic,level:'Starting out',minutes:25,
+  sources:[{label:'Textbook',text}]}).course.modules[0].lessons[0];
+ const chapter=lessonFor('[Page 3]\n1. '+topic+'\nCongestion changes delivery.\n[Page 4]\n'+passage+'\n2. Network addresses\nUnrelated passage.');
+ assert.match(chapter.body,/Congestion changes delivery/);
+ assert.ok(chapter.body.includes(passage));
+ assert.doesNotMatch(chapter.body,/Unrelated|\[Page/);
+ assert.equal(chapter.citation,'Textbook · pages 3–4');
+ assert.ok(chapter.ungraded);
+ const outline=lessonFor('1. '+topic+'\n- Analyze factors influencing changes to network throughput and delay over time.\n- Compare different transport mechanisms and limitations under congestion in real networks.');
+ assert.match(outline.body,/Outline only/);
+});

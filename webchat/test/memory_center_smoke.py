@@ -97,9 +97,23 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=PUBLI
     page.get_by_role('checkbox', name='Worked examples').check()
     page.get_by_role('button', name='Save selected memories').click()
     expect(page.locator('#chat-status')).to_have_text('Selected learning memories saved.')
+    preference = next(item for item in profile['memories'] if item['topic'] == 'Explanation style')
+    preference.update(scope='course', scopeId='ds')
+    page.goto(origin + '/course.html')
+    expect(page.locator('#example-order')).to_contain_text('approved explanation preference')
+    page.evaluate(""" record => {
+        const key = 'studypilot-approved-context-v1';
+        const current = JSON.parse(sessionStorage.getItem(key));
+        sessionStorage.setItem(key, JSON.stringify({...current, record}));
+        document.dispatchEvent(new Event('studypilot:learner-context-changed'));
+    } """, profile)
     page.goto(origin + '/course.html')
     expect(page.locator('#example-order')).to_contain_text('approved explanation preference')
     assert page.locator('#lesson-example').bounding_box()['y'] < page.locator('#lesson-body').bounding_box()['y']
+    page.get_by_role('button', name='Python programming', exact=True).click()
+    expect(page.locator('#example-order')).to_be_empty()
+    page.get_by_role('button', name='Data structures & algorithms', exact=True).click()
+    expect(page.locator('#example-order')).to_contain_text('approved explanation preference')
     second_tab = context.new_page()
     second_tab.goto(origin + '/style.css')
     second_tab.evaluate("(revision) => localStorage.setItem('studypilot-context-revision:account-memory-browser', String(revision))", profile['revision'] + 1)

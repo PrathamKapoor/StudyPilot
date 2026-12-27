@@ -157,7 +157,7 @@ const calendar=mountCalendar($('calendar-fields'),stats,course,()=>budget,save,(
  return courseWork(course(),library.custom||[],{...library.progress,[active]:stats()});
 });
 function applyLessonPreference(){
- const preference=relevantMemories(localLearnerContext(),'tutor','Explanation style')
+ const preference=relevantMemories(localLearnerContext(),'tutor','Explanation style',{courseId:course().id})
    .find(memory=>memory.kind==='study-preference');
  const example=$('lesson-example').parentElement;
  if(preference && /^(?:worked examples?|examples? first)$/i.test(preference.value.trim())){

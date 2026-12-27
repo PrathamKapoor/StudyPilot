@@ -217,26 +217,37 @@ export function grounded(topic,sources,entries){
 
 // Only an explicit matching heading can supply a reading. Preserve the learner's
 // actual words and locator instead of treating a keyword hit as a verified lesson.
+const readingHeading=/^\s*(?:#{1,6}\s+|\d+[.)]\s+)(.+?)\s*$/;
+const readingPage=/^\[Page (\d+)\]$/;
+
 function importedReading(topic, sources) {
- const heading=/^\s*(?:#{1,6}\s+|\d+[.)]\s+)(.+?)\s*$/;
  const wanted=normalize(topic);
  const readings=[];
  for(const source of sources){
   const lines=source.text.split(/\r?\n/);
+  let firstPage;
   for(let index=0;index<lines.length;index++){
-   const match=heading.exec(lines[index]);
+   firstPage=readingPage.exec(lines[index].trim())?.[1] ?? firstPage;
+   const match=readingHeading.exec(lines[index]);
    if(!match || normalize(match[1])!==wanted)continue;
    const passage=[];
+   let page=firstPage,lastPage=firstPage;
    for(let next=index+1;next<lines.length && next<=index+18;next++){
-    if(heading.test(lines[next]) || /^\[Page \d+\]$/.test(lines[next].trim()))break;
-    if(lines[next].trim())passage.push(lines[next].trim());
+    const line=lines[next].trim();
+    if(readingHeading.test(line))break;
+    const marker=readingPage.exec(line);
+    if(marker)page=marker[1];
+    else if(line){passage.push(line);lastPage=page;}
    }
    const body=passage.join('\n');
-   if(body.length<120 || body.length>2200 || body.split(/\s+/).length<20)continue;
+   const prose=passage.filter(line=>!/^[-*•]\s|^[^.!?]{1,50}:$/.test(line)).join(' ');
+   const sentences=prose.match(/[^.!?]+[.!?](?=\s|$)/g) ?? [];
+   if(body.length<120 || body.length>2200 || !sentences.some(sentence=>sentence.trim().split(/\s+/).length>=12))continue;
+   const pages=firstPage&&lastPage?firstPage===lastPage?'page '+firstPage:'pages '+firstPage+'–'+lastPage:'';
    readings.push({title:topic,minutes:15,ungraded:true,
     objective:'Explain the main idea in the imported reading.',
     body,example:'Select a claim from this reading. Explain it in your own words and give an example or a counterexample.',
-    citation:source.label+' · line '+(index+1),
+    citation:source.label+' · '+(pages || 'line '+(index+1)),
     quiz:{question:'Self-check · Can you explain the main claim and support it with the reading?',
      choices:['I can explain it with evidence','I can explain part of it','I need to reread it'],correct:0,
      explanation:'Compare your explanation with the passage. This self-check does not earn mastery.'},

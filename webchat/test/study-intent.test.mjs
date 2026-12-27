@@ -175,3 +175,9 @@ test('explicit commands take precedence when their subjects mention doubts', () 
     assert.equal(result.explicit, true);
   }
 });
+
+test('asking for help creating a course still starts planning',()=>{
+ const result=interpretStudyRequest('I need help creating a course on physics');
+ assert.equal(result.type,'create_course');
+ assert.equal(result.topic,'physics');
+});

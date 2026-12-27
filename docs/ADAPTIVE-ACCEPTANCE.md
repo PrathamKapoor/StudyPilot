@@ -27,3 +27,7 @@ Five candidate responses matched both expected course intent and topic. Tensor p
 - The development hosted gateway held all 100 rolling-window reservations at the check. Its earliest observed expiry was 2026-12-28 11:28:11 UTC. Live generation, streaming, educational quality review and provider recovery remain open for this revision.
 - The documented web sign-in paths are Google and email. GitHub learner authentication, authenticated follow-through on the new deployment, cross-device learning progress and independent agent identities remain open.
 - The 22-case evaluator records path and output, with persistence verified separately in rendered smokes. Twenty full unseen-topic journeys, an independently sealed holdout, and longitudinal reassessment across devices remain open.
+
+## Review follow-through
+
+On candidate `a52dc794`, Sol reproduced bullet-only readings and truncated chapters at page breaks. Terra reproduced missing course scope in tutor personalization and a course-help request misrouted to doubt chat. The follow-up adds an imported PDF browser regression, course-specific preference checks, and focused unit tests for both routing and reading.

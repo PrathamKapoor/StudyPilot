@@ -2,11 +2,13 @@
 from datetime import datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 import os
 from pathlib import Path
 from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
+from reportlab.pdfgen.canvas import Canvas
 
 PUBLIC = Path(__file__).resolve().parents[1] / 'public'
 cases = [
@@ -79,20 +81,29 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
     paragraph = ('A sender adjusts its sending window after receiving signals about network conditions. '
                  'A growing queue increases delay and can eventually cause loss. '
                  'Compare observations across several round trips before drawing a conclusion.')
-    page.set_input_files('#chat-upload', {'name':'network-notes.txt','mimeType':'text/plain',
-        'buffer': ('1. Network congestion control\n' + paragraph).encode()})
+    buffer = BytesIO()
+    document = Canvas(buffer)
+    document.drawString(55, 760, '1. Network congestion control')
+    document.drawString(55, 735, 'Packet delay fluctuates with queue size.')
+    document.showPage()
+    for offset, sentence in enumerate(paragraph.split('. ')):
+        document.drawString(55, 760 - 25 * offset, sentence.rstrip('.') + '.')
+    document.save()
+    page.set_input_files('#chat-upload', {'name':'network-notes.pdf','mimeType':'application/pdf',
+        'buffer': buffer.getvalue()})
     expect(page.locator('#import-results')).to_contain_text('1 of 1')
     page.locator('#chat-question').fill('Plan a course on network congestion control.')
     page.locator('#chat-review').click()
     page.get_by_role('button', name='Advanced settings').click()
-    page.get_by_role('checkbox', name='network-notes.txt', exact=False).check()
+    page.get_by_role('checkbox', name='network-notes.pdf', exact=False).check()
     page.get_by_role('button', name='Review course draft').click()
     expect(page.get_by_text('Your imported readings are ready.', exact=False)).to_be_visible()
     with page.expect_popup() as popup:
         page.get_by_role('button', name='Approve course in new tab').click()
     course=popup.value
-    expect(course.locator('#lesson-body')).to_contain_text(paragraph)
-    expect(course.locator('#lesson-body')).to_contain_text('network-notes.txt · line 1')
+    expect(course.locator('#lesson-body')).to_contain_text('Packet delay fluctuates with queue size.')
+    expect(course.locator('#lesson-body')).to_contain_text('A growing queue increases delay')
+    expect(course.locator('#lesson-body')).to_contain_text('network-notes.pdf · pages 1–2')
     expect(course.locator('#progress-text')).to_have_text('0%')
     print('PASS unfamiliar network congestion chapter preserved with source and optional self-check',flush=True)
     browser.close()

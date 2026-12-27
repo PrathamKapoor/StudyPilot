@@ -95,6 +95,7 @@ const norm = vector => Math.hypot(...[...vector].map(([key,value]) => value*idf(
 for (const prototype of prototypes) prototype.norm = norm(prototype.vector);
 
 const doubtLead = /^(?:(?:can|could|would) you\s+)?(?:i(?:(?:\s+am|['’]m) (?:stuck|confused)\b| (?:have (?:a doubt|a question|trouble)\b|(?:don['’]t|do not) get\b|(?:need|want) help\b))|(?:help me|walk me through)\b)/i;
+const courseHelp = /^(?:with\s+)?(?:creating|planning|building|designing|preparing)\s+(?:a\s+)?(?:course|study plan)\s+(?:for|in|on|about)\s+(.+)$/i;
 const exerciseLead = /^(?:(?:with|on|by|about|through)\s+)?(?:(?:a|an|the|this|that|my|our)\s+)?(?:(?:homework|practice|quiz|exam)\s+)?(?:question|exercise|problem|equation)\b/i;
 const mistakeLead = /^where did i (?:go wrong|make a mistake)\b/i;
 const roadmapRequest = /^i (?:need|want|would like|could use)\s+(?:(?:a|an)\s+)?(?:structured\s+)?(?:study roadmap|learning plan)\s+(?:for|in|on|about)\s+(.+)$/i;
@@ -105,6 +106,8 @@ export function studyLanguageCue(text, {codeLike = false} = {}) {
   const doubt = doubtLead.exec(request);
   if (doubt) {
     const remainder = request.slice(doubt[0].length).trim();
+    const requestedCourse = !codeLike && courseHelp.exec(remainder);
+    if (requestedCourse) return {type: 'create_course', topic: requestedCourse[1]};
     return {type: exerciseLead.test(remainder) ? 'solve_question' : 'explain_concept'};
   }
   if (mistakeLead.test(request)) return {type: 'solve_question'};
