@@ -1,3 +1,4 @@
+import {memorySourceLabels, validMemoryPermissions} from '../src/memory-permissions.js';
 
 import { createHmac } from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
@@ -19,13 +20,16 @@ export function approvedSnapshot(value) {
   if (minutes !== undefined && (typeof minutes !== 'string' || !/^\d{1,3}$/.test(minutes) || Number(minutes) < 5 || Number(minutes) > 120)) return null;
   if (entries.some(([key, entry]) => !Object.hasOwn(profileFields, key) || !text(entry, profileFields[key]))) return null;
   if (value.memories.some(row => !row || !memoryKinds.has(row.kind) || !text(row.topic, 80) || !text(row.value, 160) ||
-      Object.keys(row).length !== 3)) return null;
+      Object.keys(row).some(key => !['kind','topic','value','roles','source'].includes(key)) ||
+      (row.roles !== undefined && !validMemoryPermissions(row.roles)) ||
+      (row.source !== undefined && (typeof row.source !== 'string' || !Object.hasOwn(memorySourceLabels, row.source))))) return null;
   const keys = value.memories.map(row => row.kind + ':' + row.topic.trim().toLowerCase());
   if (new Set(keys).size !== keys.length) return null;
   return {
     revision: value.revision,
     profile: Object.fromEntries(entries.map(([key, entry]) => [key,entry.trim()])),
-    memories: value.memories.map(row => ({ kind: row.kind, topic: row.topic.trim(), value: row.value.trim() })),
+    memories: value.memories.map(row => ({ kind: row.kind, topic: row.topic.trim(), value: row.value.trim(),
+      ...(row.roles !== undefined ? {roles:row.roles} : {}), ...(row.source !== undefined ? {source:row.source} : {}) })),
   };
 }
 

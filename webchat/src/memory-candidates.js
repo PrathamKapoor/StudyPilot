@@ -17,6 +17,16 @@ export function suggestStudyMemories(text) {
 
 export function applyReviewedMemories(existing, approved) {
   const keys = new Set(approved.map(memory => academicTopicKey(memory.topic)));
-  return [...existing.filter(memory => !['prior-knowledge','difficulty'].includes(memory.kind) ||
-    !keys.has(academicTopicKey(memory.topic))), ...approved];
+  const isMastery = memory => ['prior-knowledge','difficulty'].includes(memory.kind);
+  const retained = existing.filter(memory => !isMastery(memory) || !keys.has(academicTopicKey(memory.topic)));
+  const reviewed = approved.map(memory => {
+    const key = academicTopicKey(memory.topic);
+    const restrictions = existing.filter(previous => isMastery(previous) &&
+      academicTopicKey(previous.topic) === key && Array.isArray(previous.roles));
+    if (!restrictions.length) return memory;
+    // Correcting a fact must not widen any of its existing permissions.
+    return { ...memory, roles: restrictions[0].roles.filter(role =>
+      restrictions.every(previous => previous.roles.includes(role))) };
+  });
+  return [...retained, ...reviewed];
 }

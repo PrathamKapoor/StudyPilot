@@ -1,0 +1,77 @@
+"""Verify learning-memory consent and revocation in Chromium with a local fixture."""
+from copy import deepcopy
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+
+PUBLIC = Path(__file__).resolve().parents[1] / 'public'
+profile = {'revision': 1, 'profile': {'dailyMinutes': '35'}, 'memories': [
+    {'kind': 'difficulty', 'topic': 'AVL deletion',
+     'value': 'Needs guided practice', 'source': 'conversation'},
+]}
+
+
+def learner(route):
+    body = route.request.post_data_json
+    assert body.pop('expectedAccount') == 'memory-browser'
+    operation = body.pop('operation')
+    if operation == 'save':
+        assert body.pop('approved') is True
+        assert body.pop('revision') == profile['revision']
+        profile.update(deepcopy(body), revision=profile['revision'] + 1)
+    else:
+        assert operation == 'read'
+    route.fulfill(json=profile)
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=PUBLIC)) as server, sync_playwright() as pw:
+    Thread(target=server.serve_forever, daemon=True).start()
+    browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'))
+    context = browser.new_context()
+    context.route('**/api/web-auth?action=session', lambda route: route.fulfill(json={
+        'user': {'id': 'memory-browser', 'name': 'Synthetic learner'},
+    }))
+    context.route('**/api/web-auth?action=learner', learner)
+    page = context.new_page()
+    origin = f'http://127.0.0.1:{server.server_port}'
+    page.goto(origin + '/auth.html?account=1')
+    page.get_by_text('Learning profile and memory', exact=True).click()
+    expect(page.get_by_role('heading', name='Memory Center')).to_be_visible()
+    page.get_by_text('Who can use AVL deletion?', exact=True).click()
+    expect(page.get_by_text('Approved from a conversation')).to_be_visible()
+    page.get_by_role('checkbox', name='Course Planner').uncheck()
+    page.get_by_role('checkbox', name='Sync this reviewed profile and these memories').check()
+    page.get_by_role('button', name='Save synced learning profile').click()
+    expect(page.locator('#sync-status')).to_have_text('Learning profile synchronized.')
+    assert 'planner' not in profile['memories'][0]['roles']
+    assert 'tutor' in profile['memories'][0]['roles']
+
+    page.get_by_role('button', name='Save and open workspace').click()
+    page.wait_for_url('**/study.html')
+    request = 'plan a cource for me to lean DSA especially AV;L and RB treees'
+    page.locator('#chat-question').fill(request)
+    page.locator('#chat-review').click()
+    expect(page.get_by_label('Learning topic')).to_have_value('Data Structures and Algorithms especially AVL and Red-Black trees')
+    assert 'Guided practice with AVL deletion' not in page.get_by_label('Syllabus outline').input_value()
+    page.get_by_role('button', name='Find related learning memories').click()
+    expect(page.get_by_text('No related approved memories found.')).to_be_visible()
+
+    page.goto(origin + '/auth.html?account=1')
+    page.get_by_text('Learning profile and memory', exact=True).click()
+    page.get_by_role('checkbox', name='Keep AVL deletion').uncheck()
+    page.get_by_role('checkbox', name='Sync this reviewed profile and these memories').check()
+    page.get_by_role('button', name='Save synced learning profile').click()
+    expect(page.locator('#sync-status')).to_have_text('Learning profile synchronized.')
+    assert not profile['memories']
+    print('PASS Memory Center provenance, consent, planner revocation and individual removal (fixture)')
+    browser.close()
+    server.shutdown()

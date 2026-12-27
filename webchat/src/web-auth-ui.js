@@ -1,3 +1,4 @@
+import {learningMemoryRoles, memorySourceLabels} from './memory-permissions.js';
 import {selectLearner,signOut,legacyExport} from './learner.js';
 import {cacheLearnerContext, learnerContextKey} from './learner-context.js';
 import { endGuest, guestSession, startGuest } from './guest-session.js';
@@ -307,7 +308,24 @@ function renderSync(record) {
     keep.checked = true;
     keep.name = 'keep-memory';
     label.append(keep, ' Keep ' + memory.topic + ' · ' + memory.value);
-    memoryList.append(label);
+    const settings = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Who can use ' + memory.topic + '?';
+    const provenance = document.createElement('p');
+    provenance.textContent = memorySourceLabels[memory.source] || 'Approved before source tracking was available';
+    settings.append(summary, provenance);
+    for (const [role, name] of Object.entries(learningMemoryRoles)) {
+      const access = document.createElement('input');
+      access.type = 'checkbox';
+      access.dataset.memoryRole = role;
+      access.checked = memory.roles?.includes(role) ?? true;
+      const agent = document.createElement('label');
+      agent.append(access, ' ' + name);
+      settings.append(agent);
+    }
+    const row = document.createElement('div');
+    row.append(label, settings);
+    memoryList.append(row);
   }
   syncForm.hidden = false;
 }
@@ -338,13 +356,19 @@ syncForm.onsubmit = event => {
   const data = new FormData(syncForm);
   const profile = Object.fromEntries(['name','university','degree','semester','language','goal','dailyMinutes']
     .map(name => [name,String(data.get(name)||'').trim()]).filter(([,value]) => value));
-  const memories = syncState.memories.filter((_,index) => memoryList.querySelectorAll('input')[index].checked);
+  const memories = syncState.memories.flatMap((memory, index) => {
+    const row = memoryList.children[index];
+    if (!row.querySelector('[name="keep-memory"]').checked) return [];
+    const roles = [...row.querySelectorAll('[data-memory-role]:checked')].map(input => input.dataset.memoryRole);
+    if (!memory.roles && roles.length === Object.keys(learningMemoryRoles).length) return [memory];
+    return [{...memory, roles}];
+  });
   const topic = String(data.get('topic')||'').trim();
   const value = String(data.get('difficulty')||'').trim();
   if (Boolean(topic) !== Boolean(value)) { syncStatus.textContent = 'Enter both a topic and its learning difficulty.'; return; }
   if (topic) {
     const index = memories.findIndex(row => row.kind==='difficulty' && row.topic.toLowerCase()===topic.toLowerCase());
-    const next = { kind:'difficulty', topic, value };
+    const next = { ...memories[index], kind:'difficulty', topic, value, source:'profile' };
     if (index < 0) memories.push(next);
     else memories[index] = next;
   }

@@ -62,7 +62,7 @@ export function reviewStudyMemories(text, status, continueAsChat) {
   form.onsubmit = async event => {
     event.preventDefault();
     const selected = fields.filter(row => row.checked.checked && row.topic.value.trim())
-      .map(row => ({...row.candidate,topic:row.topic.value.trim()}));
+      .map(row => ({...row.candidate,topic:row.topic.value.trim(),source:'conversation'}));
     if (!selected.length) { feedback.textContent = 'Select at least one fact to save.'; return; }
     const keys = selected.map(row => academicTopicKey(row.topic));
     if (keys.some(key => !key) || new Set(keys).size !== keys.length) {

@@ -20,3 +20,30 @@ test('task relevance separates topical and role-specific memories', () => {
  assert.deepEqual(relevantMemories(snapshot,'assessment','History essay'),[]);
  assert.deepEqual(relevantMemories(snapshot,'unknown','AVL'),[]);
 });
+
+test('learner-approved scopes preserve legacy records and reject forged metadata', () => {
+ const limited = {...input.memories[0], roles:['planner'], source:'conversation'};
+ const snapshot = approvedSnapshot({...input, memories:[limited]});
+ assert.deepEqual(snapshot.memories, [limited]);
+ assert.deepEqual(relevantMemories(snapshot, 'tutor', 'AVL deletion'), []);
+ assert.deepEqual(relevantMemories(snapshot, 'planner', 'AVL deletion'), [limited]);
+ for (const invalid of [{roles:['admin']},{roles:['planner','planner']},{source:'external transcript'}, {owner:'other'}]) {
+   assert.equal(approvedSnapshot({...input, memories:[{...limited,...invalid}]}), null);
+ }
+ assert.deepEqual(relevantMemories(approvedSnapshot({...input,memories:[{...limited,roles:[]}]}),
+   'planner','AVL deletion'), []);
+});
+
+test('correcting an approved fact keeps its revoked recipients revoked', async () => {
+ const {applyReviewedMemories} = await import('../src/memory-candidates.js');
+ const previous = [
+   {...input.memories[0], roles:['tutor','planner']},
+   {...input.memories[0], kind:'prior-knowledge', roles:['tutor']},
+ ];
+ const next = applyReviewedMemories(previous, [
+   {kind:'prior-knowledge', topic:'AVL node removal', value:'Practised successfully', source:'conversation'},
+ ]);
+ assert.equal(next.length, 1);
+ assert.deepEqual(next[0].roles, ['tutor']);
+ assert.deepEqual(relevantMemories({memories:next}, 'planner', 'AVL deletion'), []);
+});
