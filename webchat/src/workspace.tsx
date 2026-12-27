@@ -179,6 +179,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
       setHosted({...hosted,modules:[...hosted.modules,{draft:generated,sources}]});
       setProgress('Module ready for review.');
     }catch(problem){
+      if (controller.signal.reason === 'preferences-changed') return;
       setProgress(controller.signal.aborted?'Generation stopped. Completed modules are still here.':'');
       if(!controller.signal.aborted)setError((problem as Error).message);
     }finally{request.current=null;setBusy(false)}
@@ -206,7 +207,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   }
   function edit(patch: Partial<Answers>, fromOnlineOutline = false) {
     if (!fromOnlineOutline && Object.entries(patch).some(([key,value])=>answers[key as keyof Answers] !== value)) {
-      request.current?.abort();
+      request.current?.abort('preferences-changed');
       if (hosted) {
         setHosted(undefined);
         setProgress('Planning preferences changed. Request a new online outline before generating modules.');
