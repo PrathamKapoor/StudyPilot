@@ -154,4 +154,9 @@ test('imported reading spans page markers and does not mistake a bullet outline 
  assert.ok(chapter.ungraded);
  const outline=lessonFor('1. '+topic+'\n- Analyze factors influencing changes to network throughput and delay over time.\n- Compare different transport mechanisms and limitations under congestion in real networks.');
  assert.match(outline.body,/Outline only/);
+ const shortSentences='Queues grow when input exceeds output capacity. Rising delay can indicate a growing queue. A sender observes feedback and adjusts its window. Compare results across multiple round trips.';
+ const bounded=lessonFor('[Page 3]\n1. '+topic+'\n'+shortSentences+'\n[Page 4]\n'+(passage+' ').repeat(50));
+ assert.ok(bounded.body.startsWith(shortSentences));
+ assert.ok(bounded.body.length<=2200);
+ assert.match(bounded.citation,/pages 3–4/);
 });

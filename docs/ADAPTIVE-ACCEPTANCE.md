@@ -31,3 +31,5 @@ Five candidate responses matched both expected course intent and topic. Tensor p
 ## Review follow-through
 
 On candidate `a52dc794`, Sol reproduced bullet-only readings and truncated chapters at page breaks. Terra reproduced missing course scope in tutor personalization and a course-help request misrouted to doubt chat. The follow-up adds an imported PDF browser regression, course-specific preference checks, and focused unit tests for both routing and reading.
+
+The next scoped review on `0e7d1d82` found that short, complete sentences and a lengthy second page could still hide valid source material. The reading now keeps complete sentences within its excerpt limit and accepts explanatory paragraphs made up of shorter sentences.

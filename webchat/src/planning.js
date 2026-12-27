@@ -231,18 +231,25 @@ function importedReading(topic, sources) {
    const match=readingHeading.exec(lines[index]);
    if(!match || normalize(match[1])!==wanted)continue;
    const passage=[];
-   let page=firstPage,lastPage=firstPage;
+   let page=firstPage,lastPage=firstPage,length=0;
    for(let next=index+1;next<lines.length && next<=index+18;next++){
     const line=lines[next].trim();
     if(readingHeading.test(line))break;
     const marker=readingPage.exec(line);
     if(marker)page=marker[1];
-    else if(line){passage.push(line);lastPage=page;}
+    else if(line){
+     const space=2200-length-(passage.length?1:0);
+     if(space<=0)break;
+     const excerpt=line.length<=space?line:line.slice(0,space).replace(/\s+\S*$/u,'').replace(/[^.!?]+$/u,'').trim();
+     if(excerpt){passage.push(excerpt);lastPage=page;length+=excerpt.length+Number(passage.length>1);}
+     if(line.length>space)break;
+    }
    }
    const body=passage.join('\n');
    const prose=passage.filter(line=>!/^[-*•]\s|^[^.!?]{1,50}:$/.test(line)).join(' ');
    const sentences=prose.match(/[^.!?]+[.!?](?=\s|$)/g) ?? [];
-   if(body.length<120 || body.length>2200 || !sentences.some(sentence=>sentence.trim().split(/\s+/).length>=12))continue;
+   const proseWords=sentences.map(sentence=>sentence.trim().split(/\s+/).length).filter(count=>count>=4);
+   if(body.length<120 || (!proseWords.some(count=>count>=12) && proseWords.reduce((total,count)=>total+count,0)<20))continue;
    const pages=firstPage&&lastPage?firstPage===lastPage?'page '+firstPage:'pages '+firstPage+'–'+lastPage:'';
    readings.push({title:topic,minutes:15,ungraded:true,
     objective:'Explain the main idea in the imported reading.',
