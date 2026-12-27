@@ -48,9 +48,12 @@ function evidence(){const query=$('chat-question').value.trim()||$('chat-search'
   }
   status(embedded?'Local evidence only. Saved courses retain confirmed evidence until removal.':'Local evidence only. These choices last for this session.');return;
  }
- const hits=rank(query,materials,rankModel,3);
+ const localLesson=links.filter(link=>link.label.startsWith('Lesson · '));
+ const hits=rank(query,[...localLesson,...materials],rankModel,3);
  root.append(el('strong',hits.length?'Suggested passages · local ranking':'No strong passage found. Add a relevant source or ask a general question.'),button('Close',()=>{root.hidden=true},'quiet'));
  for(const hit of hits){const row=el('div',undefined,'chat-link-card');row.append(el('strong',hit.label),el('p',hit.text.slice(0,220)),button('Link passage',()=>addLink(hit.label,hit.text),'quiet'));root.append(row)}
+ const worked=hits.some(hit=>hit.index<localLesson.length)?localLesson[0]?.example:null;
+ if(worked){root.append(el('strong','Worked example from this lesson'),el('p',worked));}
  status('Suggestions are not sent until you link and review them.');}
 $('study-evidence').onclick=()=>run(evidence);$('study-practice').onclick=()=>run(practice);
 $('practice-reveal').onclick=()=>{$('practice-reference').hidden=false;$('practice-grade').hidden=false;$('practice-reveal').hidden=true};
@@ -297,9 +300,9 @@ background.onchange=()=>{savePreference('studypilot-background',background.value
 document.addEventListener('visibilitychange',showBackdrop);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]'))pane('chat');if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){event.preventDefault();pane('history');requestAnimationFrame(()=>$('thread-search')?.focus())}});
 document.addEventListener('studypilot:scope',()=>{resetThread();threadId=crypto.randomUUID();drawHistory();resumeThread()});
-document.addEventListener('studypilot:lesson-context',event=>{run(()=>{const {title,body,publicSources}=event.detail;
+document.addEventListener('studypilot:lesson-context',event=>{run(()=>{const {title,body,example,publicSources}=event.detail;
  publicLessonUrls=Array.isArray(publicSources)?publicSources.map(publicSourceUrl).filter(Boolean).slice(0,3):[];
- links=links.filter(link=>!link.label.startsWith('Lesson · '));addLink('Lesson · '+title,body);$('chat-question').value='Help me understand '+title+'.';pane('chat');$('chat-question').focus()})});
+ links=links.filter(link=>!link.label.startsWith('Lesson · '));addLink('Lesson · '+title,body);if(typeof example==='string')links.at(-1).example=example.slice(0,1800);$('chat-question').value='Help me understand '+title+'.';pane('chat');$('chat-question').focus()})});
 controls();renderMaterials();renderLinks();drawHistory();
 function resumeThread(){
  const [recent]=scopedArchive();

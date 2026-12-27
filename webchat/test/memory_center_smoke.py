@@ -92,6 +92,19 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=PUBLI
     page.get_by_role('button', name='Forget AVL deletion · I would like more practice with this topic.').click()
     expect(page.locator('#chat-status')).to_have_text('Memory removed.')
     assert {item['topic'] for item in profile['memories']} == {'BSTs', 'Red-Black rotations', 'Study availability'}
+    page.locator('#chat-question').fill('I prefer worked examples over theoretical explanations.')
+    page.locator('#chat-review').click()
+    page.get_by_role('checkbox', name='Worked examples').check()
+    page.get_by_role('button', name='Save selected memories').click()
+    expect(page.locator('#chat-status')).to_have_text('Selected learning memories saved.')
+    page.goto(origin + '/course.html')
+    expect(page.locator('#example-order')).to_contain_text('approved explanation preference')
+    assert page.locator('#lesson-example').bounding_box()['y'] < page.locator('#lesson-body').bounding_box()['y']
+    second_tab = context.new_page()
+    second_tab.goto(origin + '/style.css')
+    second_tab.evaluate("(revision) => localStorage.setItem('studypilot-context-revision:account-memory-browser', String(revision))", profile['revision'] + 1)
+    expect(page.locator('#example-order')).to_be_empty()
+    assert page.locator('#lesson-example').bounding_box()['y'] > page.locator('#lesson-body').bounding_box()['y']
     print('PASS Memory Center provenance, consent, planner revocation and individual removal (fixture)')
     browser.close()
     server.shutdown()

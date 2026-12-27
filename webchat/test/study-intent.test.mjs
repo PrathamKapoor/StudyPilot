@@ -119,3 +119,59 @@ test('semantic evidence can resolve an implicit request while explicit commands 
   });
   assert.equal(lexical.type, 'create_course');
 });
+
+test('implicit requests for a course retain the entire subject', () => {
+  for (const [input, topic] of [
+    ['I need a study roadmap for linear algebra', 'linear algebra'],
+    ['Can we start from the basics of heat transfer in buildings?', 'heat transfer in buildings'],
+    ['I want a structured learning plan for organic chemistry', 'organic chemistry'],
+  ]) {
+    const result = interpretStudyRequest(input, {topic: 'calculus'});
+    assert.equal(result.type, 'create_course', input);
+    assert.equal(result.topic, topic, input);
+    assert.equal(result.original, input);
+    assert.equal(result.explicit, false);
+  }
+});
+
+test('a study roadmap mention alone does not request a course', () => {
+  assert.equal(interpretStudyRequest('I saw a structured learning plan for organic chemistry').type, 'general_conversation');
+  assert.equal(interpretStudyRequest('What is a study roadmap for linear algebra?').type, 'explain_concept');
+});
+
+test('doubts stay in chat when course and quiz wording suggests another route', () => {
+  for (const [input, type] of [
+    ['I need help with a question from my beginner curriculum in statistics.', 'solve_question'],
+    ['I have a doubt about how to set up a course with weekly lessons in the portal.', 'explain_concept'],
+    ['I don’t get how the answer key got 12.', 'explain_concept'],
+    ['Where did I go wrong in question 7 from the quiz we just studied?', 'solve_question'],
+  ]) {
+    assert.equal(interpretStudyRequest(input).type, type, input);
+    for (const suggested of ['create_course', 'generate_quiz']) {
+      const result = interpretStudyRequest(input, {semanticIntent: {type: suggested, score: .8, margin: .4}});
+      assert.equal(result.type, type, input);
+      assert.equal(result.original, input);
+      assert.equal(result.explicit, false);
+    }
+  }
+});
+
+test('a doubt about an equation preserves technical syntax', () => {
+  const input = 'I am stuck on this equation: 2x + 3 = 9';
+  const result = interpretStudyRequest(input, {semanticIntent: 'create_course'});
+  assert.equal(result.type, 'solve_question');
+  assert.equal(result.codeLike, true);
+  assert.equal(result.topic, input);
+});
+
+test('explicit commands take precedence when their subjects mention doubts', () => {
+  for (const [input, type] of [
+    ['Create a course on how to help students who are stuck on a problem', 'create_course'],
+    ['Quiz me on this material because I have a doubt about matrix rank', 'generate_quiz'],
+    ['Solve this question from my study roadmap for linear algebra', 'solve_question'],
+  ]) {
+    const result = interpretStudyRequest(input);
+    assert.equal(result.type, type, input);
+    assert.equal(result.explicit, true);
+  }
+});

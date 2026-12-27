@@ -124,3 +124,7 @@ Expired targets are disclosed but no longer treated as schedulable deadlines. Pr
 ### D-030. Use locally evaluated language inference
 
 Use a pinned browser embedding model for uncertain study requests and opt-in related-memory lookup. Check public model assets at build time and keep the deterministic path available offline. Apply record permissions and exclusions before ranking. Keep the shared frozen evaluation fixture intact and report local model measurements separately from product acceptance.
+
+## Local source-backed readings
+
+Use a uniquely matched imported section as an optional reading. Preserve its source locator and separate self-checks from graded mastery. Reject outline-only hosted lesson bodies and retain the draft for recovery.

@@ -206,7 +206,12 @@ export function rankAcademicMemories(snapshot, role, topic, options = {}) {
   const {eligible, queries, context} = state;
   const lexical = makeAcademicLexicalRanker(eligible.map(({subject}) => lexicalTerms(subject.terms)));
   return eligible.flatMap(({row,subject,updated}) => {
-    const related = Math.max(0,...queries.map(query => relation(query,subject,lexical)));
+    const related = Math.max(0,...queries.map(query => {
+      const direct=relation(query,subject,lexical);
+      const prerequisite=row.kind==='prior-knowledge' && query.focus.some(wanted=>
+        subject.focus.some(known=>parents(wanted).includes(known)));
+      return Math.max(direct,prerequisite?61:0);
+    }));
     const semantic = semanticCandidate(queries, subject) ? options.semanticScores?.get(row.topic) : null;
     const relevance = related >= 60 ? related : Number.isFinite(semantic) && semantic >= .5 ? 52 + semantic * 7 : 0;
     if (!relevance) return [];
@@ -224,8 +229,11 @@ export function academicMemoryPacket(snapshot, role, objective, options) {
   if (!Number.isInteger(dailyMinutes) && role === 'planner') {
     const candidates = academicContext(snapshot, role, objective, options ?? {})?.eligible
       .filter(({row}) => row.kind === 'study-preference' && row.topic.toLowerCase() === 'study availability') ?? [];
-    if (candidates.length === 1) {
-      const match = /^(\d{1,3}) minutes every (?:day|evening|morning)$/i.exec(candidates[0].row.value);
+    const scopeOrder=['long-term','semester','course','session','interaction'];
+    const highest=Math.max(0,...candidates.map(({row})=>scopeOrder.indexOf(row.scope||'long-term')));
+    const preferred=candidates.filter(({row})=>scopeOrder.indexOf(row.scope||'long-term')===highest);
+    if (preferred.length === 1) {
+      const match = /^(\d{1,3}) minutes every (?:day|evening|morning)$/i.exec(preferred[0].row.value);
       if (match) dailyMinutes = Number(match[1]);
     }
   }

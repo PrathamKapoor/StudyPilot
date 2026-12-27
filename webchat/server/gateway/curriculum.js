@@ -134,6 +134,17 @@ function verifyCitations(rows, sources) {
   });
 }
 
+function checkLessonBody(body) {
+  if (!publicText(body, 5500) || body.trim().length < 120) throw invalid('Each lesson needs at least 120 characters of explanation.');
+  const lines = body.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const outlineOnly = lines.length > 1 && lines.every(line => {
+    if (/^#{1,6}\s+/.test(line)) return true;
+    const text = line.replace(/^(?:[-*+]\s+|\d+[.)]\s+)/, '');
+    return text.length < 100 && !/[.!?](?:\s|$)/.test(text);
+  });
+  if (outlineOnly) throw invalid('Each lesson needs explanation, not just outline headings.');
+}
+
 export function cleanModule(value, outline, moduleId, sources) {
   const target = cleanOutline(outline).modules.find(module => module.id === moduleId);
   if (!target || !exact(value, 'lessons,moduleId') || value.moduleId !== moduleId || !Array.isArray(value.lessons)
@@ -143,7 +154,7 @@ export function cleanModule(value, outline, moduleId, sources) {
   if (ordered.some(row => !row)) throw invalid('The draft must include each exact requested lesson ID once.');
   for (const lesson of ordered) {
     if (!exact(lesson, 'assessment,body,citations,example,id')) throw invalid('A lesson does not match the required fields.');
-    if (!publicText(lesson.body, 5500) || lesson.body.trim().length < 120) throw invalid('Each lesson needs at least 120 characters of explanation.');
+    checkLessonBody(lesson.body);
     example(lesson.example);
     assessment(lesson.assessment);
     lesson.citations = verifyCitations(lesson.citations, sources);
@@ -173,9 +184,10 @@ export function coverage(outline, modules) {
     seen.add(item.moduleId);
     for (const [index, lesson] of item.lessons.entries()) {
       if (!exact(lesson, 'assessment,body,citations,example,id') || lesson.id !== definition.lessons[index].id
-        || !publicText(lesson.body, 5500) || lesson.body.trim().length < 120 || !bounded(lesson.citations, 4)) {
+        || !bounded(lesson.citations, 4)) {
         throw invalid('Lesson coverage does not match the outline.');
       }
+      checkLessonBody(lesson.body);
       example(lesson.example);
       assessment(lesson.assessment);
       calculations += Number(!!lesson.example.calculation) + Number(!!lesson.assessment.calculation);

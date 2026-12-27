@@ -214,6 +214,37 @@ export function grounded(topic,sources,entries){
  return {title:topic,minutes:25,objective:check.objective,body:check.body+'\n'+citation,example:check.example,citation,
   quiz:{question:check.question,choices:[...check.choices],correct:check.correct,explanation:check.explanation}};
 }
+
+// Only an explicit matching heading can supply a reading. Preserve the learner's
+// actual words and locator instead of treating a keyword hit as a verified lesson.
+function importedReading(topic, sources) {
+ const heading=/^\s*(?:#{1,6}\s+|\d+[.)]\s+)(.+?)\s*$/;
+ const wanted=normalize(topic);
+ const readings=[];
+ for(const source of sources){
+  const lines=source.text.split(/\r?\n/);
+  for(let index=0;index<lines.length;index++){
+   const match=heading.exec(lines[index]);
+   if(!match || normalize(match[1])!==wanted)continue;
+   const passage=[];
+   for(let next=index+1;next<lines.length && next<=index+18;next++){
+    if(heading.test(lines[next]) || /^\[Page \d+\]$/.test(lines[next].trim()))break;
+    if(lines[next].trim())passage.push(lines[next].trim());
+   }
+   const body=passage.join('\n');
+   if(body.length<120 || body.length>2200 || body.split(/\s+/).length<20)continue;
+   readings.push({title:topic,minutes:15,ungraded:true,
+    objective:'Explain the main idea in the imported reading.',
+    body,example:'Select a claim from this reading. Explain it in your own words and give an example or a counterexample.',
+    citation:source.label+' · line '+(index+1),
+    quiz:{question:'Self-check · Can you explain the main claim and support it with the reading?',
+     choices:['I can explain it with evidence','I can explain part of it','I need to reread it'],correct:0,
+     explanation:'Compare your explanation with the passage. This self-check does not earn mastery.'},
+   });
+  }
+ }
+ return readings.length===1?readings[0]:undefined;
+}
 export function makeCourseDraft(answers) {
  const title=answers.topic.trim(),sources=answers.sources||[];
  if(!title||title.length>100)throw Error('Enter a topic of up to 100 characters.');
@@ -261,6 +292,8 @@ export function makeCourseDraft(answers) {
   const related=focusedLessons(topic,existing).map(row=>row.lesson);
   const lesson=grounded(topic,sources,entries);
   if(lesson||related.length){add(topic,lesson?[lesson]:related);continue;}
+  const reading=importedReading(topic,sources);
+  if(reading){planned.push({title:topic,lessons:[reading]});continue;}
   planned.push({title:topic,lessons:[{
    title:topic,minutes:25,ungraded:true,objective:'Add a source for '+topic+'.',
    body:'Outline only. This unit needs supporting material before it can be assessed.',

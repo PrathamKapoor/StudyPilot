@@ -1,4 +1,4 @@
-import { classifyStudyLanguage } from './intent-language.js';
+import { classifyStudyLanguage, studyLanguageCue } from './intent-language.js';
 
 const corrections = {
   cource: 'course', corse: 'course', cors: 'course', lean: 'learn', lern: 'learn',
@@ -67,13 +67,18 @@ export function interpretStudyRequest(original, { topic: currentTopic = '', sema
       subject = request.replace(/^(?:explain|describe|define|compare|contrast|solve|calculate|revise|review|what is|what are)\s+/i, '');
     }
   }
+  const explicit = type !== 'general_conversation';
+  const cue = explicit ? null : studyLanguageCue(plain, {codeLike});
+  if (cue) {
+    type = cue.type;
+    subject = cue.topic || input;
+  }
   const classified = !codeLike && type === 'general_conversation'
     ? classifyStudyLanguage(request, {topic:currentTopic}) : null;
-  const explicit = type !== 'general_conversation';
   const lexicalType = classified?.type;
   const semanticType = typeof semanticIntent === 'string' ? semanticIntent : semanticIntent?.type;
   let interpretedType = lexicalType;
-  if (!codeLike && !explicit && semanticType && lexicalType !== semanticType) {
+  if (!codeLike && !explicit && !cue && semanticType && lexicalType !== semanticType) {
     if (!lexicalType || (semanticIntent?.margin >= .12 && classified.margin < .05)) interpretedType = semanticType;
     else if (classified.margin < .06) interpretedType = null;
   }

@@ -22,6 +22,9 @@ export function suggestStudyMemories(text) {
     candidates.push({kind:'study-preference', topic:'Study availability',
       value:`${Number(availability[1])} minutes every ${availability[2].toLowerCase()}`});
   }
+  if (/^\s*i prefer (?:worked )?examples(?: (?:first|over (?:theory|theoretical explanations)))?[.!]?\s*$/i.test(text)) {
+    candidates.push({kind:'study-preference',topic:'Explanation style',value:'Worked examples'});
+  }
   return candidates;
 }
 

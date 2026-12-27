@@ -398,19 +398,19 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
     <button className="quiet" onClick={onClose}>Back to chat</button>
     {answers.topic && <p className="planning-response"><small>You</small>{original || answers.topic}</p>}
     <div className="web-plan-turn"><span className="planning-pip">Pip</span>
-      {draft ? <><h2>Review your curriculum</h2><p>{draft.course.modules.length} {draft.course.modules.length === 1 ? "module" : "modules"} · {draft.budget} minutes per day</p><p className="hint">{draft.sources ? 'Online lessons and checkpoints. Inspect every explanation and citation before approval.' : draft.hasAuthoredLessons ? 'Ready to study. Planned entries are optional and do not count toward completion.' : 'No lesson is available for this topic yet. Edit answers to attach source material, or try the course library.'}</p>
+      {draft ? <><h2>Review your curriculum</h2><p>{draft.course.modules.length} {draft.course.modules.length === 1 ? "module" : "modules"} · {draft.budget} minutes per day</p><p className="hint">{draft.sources ? 'Online lessons and checkpoints. Inspect every explanation and citation before approval.' : draft.hasAuthoredLessons ? 'Ready to study. Planned entries and ungraded readings are optional.' : draft.course.modules.some(module=>module.lessons.some(lesson=>lesson.citation)) ? 'Your imported readings are ready. Self-checks on these readings do not earn mastery.' : 'No lesson is available for this topic yet. Edit answers to attach source material, or try the course library.'}</p>
         {draft.unavailableFocus?.length ? <p className="hint">Attach a source to cover {draft.unavailableFocus.join(', ')}.</p> : null}
         <label>Course title<input value={draft.course.title} maxLength={100} onChange={e => setDraft({ ...draft, course: { ...draft.course, title: e.target.value } })} /></label>
         {draft.course.modules.map((module, i) => <details key={i} open={i === 0}><summary>{module.title}</summary>
           <label>Module title<input value={module.title} maxLength={100} onChange={e => {
             const copy = structuredClone(draft); copy.course.modules[i].title = e.target.value; setDraft(copy);
-          }} /></label>{module.lessons.map((lesson, j) => <div key={j}><label>Lesson {j + 1} · {lesson.ungraded?"Planned":lesson.citation||"Library"}<input value={lesson.title} maxLength={100} onChange={e => {
+          }} /></label>{module.lessons.map((lesson, j) => <div key={j}><label>Lesson {j + 1} · {lesson.ungraded?(lesson.citation?"Imported reading":"Planned"):lesson.citation||"Library"}<input value={lesson.title} maxLength={100} onChange={e => {
             const copy = structuredClone(draft); copy.course.modules[i].lessons[j].title = e.target.value; setDraft(copy);
-          }} /></label>{draft.sources && <div><p>{lesson.body}</p><p>{lesson.example}</p>
-          <p>{lesson.quiz?.question}</p><ol>{lesson.quiz?.choices.map((choice,k)=><li key={k}>{choice}{k===lesson.quiz?.correct?' (answer)':''}</li>)}</ol>
+          }} /></label>{(draft.sources || lesson.ungraded && lesson.citation) && <div><p>{lesson.body}</p><p>{lesson.example}</p>
+          <p>{lesson.quiz?.question}</p><ol>{lesson.quiz?.choices.map((choice,k)=><li key={k}>{choice}{!lesson.ungraded&&k===lesson.quiz?.correct?' (answer)':''}</li>)}</ol>
           <p>{lesson.quiz?.explanation}</p><ul>{lesson.bodyCitations?.map(cite=><li key={cite}>{cite}</li>)}</ul></div>}</div>)}</details>)}
         <footer><button className="secondary" onClick={() => setDraft(undefined)}>Edit answers</button>
-          {quickOutline && !draft.sources && <button className="primary" onClick={() => {
+          {!draft.sources && (quickOutline || !draft.hasAuthoredLessons) && <button className="primary" onClick={() => {
             setDraft(undefined);setPublicTopic(answers.topic);setOnline(true);
           }}>Generate complete course</button>}
           <button className={quickOutline && !draft.sources ? "secondary" : "primary"} disabled={!draft.course.title.trim() || draft.course.modules.some(module => !module.title.trim() || module.lessons.some(lesson => !lesson.title.trim()))} onClick={approve}>Approve course in new tab <ArrowRight size={15} /></button></footer>

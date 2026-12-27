@@ -178,3 +178,7 @@ The course request accepts a reviewed subject and preserves the original message
 Desktop streaming waits for a clean end before accepting completion. The current lesson checkpoint can be opened from a conversational quiz request. See the associated unit and rendered smoke checks for synthetic coverage.
 
 Live hosted course generation is currently constrained by the development gateway's rolling request cap. A real Cloudflare outline succeeded, while the next module request was rejected at that cap. The separately metered Cloudflare allocation still had capacity. The capped requests remain in place. Google sign-in was reported by the owner, while callback, account session and cross-device restoration have not been independently verified in the current browser environment. Exact-revision independent reviews and the full student journey remain open.
+
+## Adaptive learning handoff
+
+See [adaptive learning acceptance](docs/ADAPTIVE-ACCEPTANCE.md) for reproduction commands and current evidence. Hosted generation needs a free rolling-cap slot. Publish only a protected development Preview.

@@ -118,3 +118,7 @@ For an unfamiliar subject, provide four distinct definitions in one source, one 
 ## Review a learning memory
 
 Open Account, expand Learning profile and memory, and inspect the Memory Center. Expand a memory to see its origin and which learning tools can use it. Approve and save permission changes. Uncheck Keep and save to remove one memory. The planner can look up related approved topics locally. The study request and memory embeddings stay in the browser.
+
+## Adaptive learning verification
+
+The [adaptive learning report](docs/ADAPTIVE-ACCEPTANCE.md) records the frozen baseline, rendered remediation journey, and remaining release gates.

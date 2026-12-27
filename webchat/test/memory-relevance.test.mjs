@@ -211,3 +211,28 @@ test('a two-item except list keeps its final item excluded', () => {
   const memories = ['AVL deletion','AVL insertion'].map(topic => memory(topic));
   assert.deepEqual(retrieve('DSA except AVL deletion, and AVL insertion', memories), []);
 });
+
+test('prerequisite knowledge generalizes to a specific dependent topic', () => {
+  const prerequisite = {kind:'prior-knowledge',topic:'Binary trees',value:'Already understand',roles:['planner']};
+  const unrelated = {kind:'prior-knowledge',topic:'Genetics',value:'Already understand',roles:['planner']};
+  assert.deepEqual(retrieve('AVL deletion',[prerequisite,unrelated]), ['Binary trees']);
+});
+
+test('a scoped preference correction overrides the long-term value in its active context', () => {
+  const memories = [
+    {kind:'study-preference',topic:'Study availability',value:'30 minutes every day',roles:['planner']},
+    {kind:'study-preference',topic:'Study availability',value:'45 minutes every evening',roles:['planner'],scope:'course',scopeId:'course-1'},
+  ];
+  const packet = academicMemoryPacket({profile:{},memories},'planner','AVL',{courseId:'course-1'});
+  assert.deepEqual(packet.preferences,{dailyMinutes:45});
+});
+
+test('an explicit example preference can be reviewed, corrected and restricted', async () => {
+ const {suggestStudyMemories,applyReviewedMemories}=await import('../src/memory-candidates.js');
+ const candidate=suggestStudyMemories('I prefer worked examples over theoretical explanations.')[0];
+ assert.deepEqual(candidate,{kind:'study-preference',topic:'Explanation style',value:'Worked examples'});
+ assert.deepEqual(suggestStudyMemories('I do not prefer worked examples.'),[]);
+ const corrected=applyReviewedMemories([{...candidate,value:'Theory first',roles:['planner']}],[candidate]);
+ assert.deepEqual(retrieve('Explanation style',corrected),['Explanation style']);
+ assert.deepEqual(relevantMemories({memories:corrected},'tutor','Explanation style'),[]);
+});

@@ -6,6 +6,7 @@ import {scopedKey} from './learner.js';
 import {mountCalendar} from './calendar-view.js';
 import {mountCompanion} from './companion.js';
 import {catalog,flatten,makeSchedule,validateCourse,grade} from './curriculum.js';
+import {localLearnerContext,relevantMemories} from './learner-context.js';
 const consent=new Set();
 const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n},btn=(text,fn,cls)=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b};
 const KEY=scopedKey('studypilot-courses-v1'),EXPIRY=7*86400000;let courses=structuredClone(catalog),active=catalog[0].id,progress={},budget=45,lessonId='0:0',view='learn',tab='lesson',saved=false,lastTouch=Date.now(),lastTick=Date.now(),lessonSeconds=0,teacherCounter=0,quizAnswered=false;
@@ -155,9 +156,28 @@ const calendar=mountCalendar($('calendar-fields'),stats,course,()=>budget,save,(
  try{library=JSON.parse(localStorage.getItem(KEY)||'{}')}catch{}
  return courseWork(course(),library.custom||[],{...library.progress,[active]:stats()});
 });
-function renderLesson(){scope();calendar.refresh();document.dispatchEvent(new Event('studypilot:scope'));const l=current();$('lesson-module').textContent=l.module;$('lesson-title').textContent=l.title;$('lesson-duration').textContent=l.minutes+' min';$('lesson-objective').textContent=l.objective;$('lesson-body').textContent=l.body+(l.bodyCitations?.length?'\n\n'+l.bodyCitations.join('\n'):'');$('lesson-example').textContent=l.example;$('ask-lesson').href='/study.html?topic='+encodeURIComponent(l.title);$('quiz-view').hidden=true;$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;quizAnswered=false;renderOutline()}
+function applyLessonPreference(){
+ const preference=relevantMemories(localLearnerContext(),'tutor','Explanation style')
+   .find(memory=>memory.kind==='study-preference');
+ const example=$('lesson-example').parentElement;
+ if(preference && /^(?:worked examples?|examples? first)$/i.test(preference.value.trim())){
+  $('lesson-body').before(example);
+  $('example-order').textContent='Worked example first, from your approved explanation preference.';
+ }else{
+  $('lesson-body').after(example);
+  $('example-order').textContent='';
+ }
+}
+document.addEventListener('studypilot:learner-context-changed',applyLessonPreference);
+window.addEventListener('storage',event=>{
+ if(event.key===null||event.key==='studypilot-current-learner'||event.key.startsWith('studypilot-context-revision:'))applyLessonPreference();
+});
+function renderLesson(){scope();calendar.refresh();document.dispatchEvent(new Event('studypilot:scope'));const l=current();$('lesson-module').textContent=l.module;$('lesson-title').textContent=l.title;$('lesson-duration').textContent=l.minutes+' min';$('lesson-objective').textContent=l.objective;$('lesson-body').textContent=l.body+(l.bodyCitations?.length?'\n\n'+l.bodyCitations.join('\n'):l.ungraded&&l.citation?'\n\n'+l.citation:'');$('lesson-example').textContent=l.example;$('ask-lesson').href='/study.html?topic='+encodeURIComponent(l.title);$('quiz-view').hidden=true;$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;quizAnswered=false;applyLessonPreference();renderOutline()}
 let attemptId;
-function showQuiz(){attemptId=crypto.randomUUID();const q=current().quiz;$('quiz-view').hidden=false;$('quiz-question').textContent=q.question;$('quiz-options').replaceChildren(...q.choices.map((choice,i)=>{const label=el('label'),input=el('input');input.type='radio';input.name='answer';input.value=i;input.required=true;label.append(input,el('span',choice));return label}));
+function showQuiz(){attemptId=crypto.randomUUID();const lesson=current(),q=lesson.quiz;$('quiz-view').hidden=false;$('quiz-question').textContent=q.question;$('quiz-options').replaceChildren(...q.choices.map((choice,i)=>{const label=el('label'),input=el('input');input.type='radio';input.name='answer';input.value=i;input.required=true;label.append(input,el('span',choice));return label}));
+ const misses=stats().lessons[lesson.id]?.wrong||0;
+ $('retry-guidance').hidden=lesson.ungraded||misses<2;
+ $('retry-example').textContent=lesson.example;
  if(current().citation&&stats().lessons[current().id]?.attempts){
   const choices=$('quiz-options');choices.append(choices.firstElementChild);
  }$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;$('submit-answer').disabled=false;quizAnswered=false;emotion('listening','You’ve got this.');$('quiz-view').scrollIntoView({block:'nearest',behavior:'smooth'})}
@@ -311,7 +331,7 @@ $('ask-lesson').onclick=event=>{
   event.preventDefault();
   if(matchMedia('(max-width:850px)').matches)mobilePane('pip');
   const lesson=current();
-  document.dispatchEvent(new CustomEvent('studypilot:lesson-context',{detail:{title:lesson.title,publicSources:lesson.publicSources,body:`${lesson.objective}\n${lesson.body}`}}));
+  document.dispatchEvent(new CustomEvent('studypilot:lesson-context',{detail:{title:lesson.title,publicSources:lesson.publicSources,example:lesson.example,body:[lesson.objective,lesson.example,lesson.body].join('\n')}}));
 };
 for(const [id,property,initial,min,max,direction] of [['resize-index','--index',14,12,23,1],['resize-pip','--pip',30,24,40,-1]]){
   const handle=$(id);let value=initial,start=null;

@@ -127,3 +127,16 @@ test('focused courses start with authored lessons and do not append unrelated co
   [['Functions',false],['A topic from my notes',true]]);
  assert.ok(draft('Python for machine learning').every(l=>l.ungraded));
 });
+
+test('an attached chapter provides a traceable optional reading without creating a graded claim',()=>{
+ const topic='Network congestion control';
+ const prose='A sender adjusts its sending window after receiving signals about network conditions. A growing queue increases delay and can eventually cause loss. Compare the observations across several round trips before drawing a conclusion.';
+ const request={topic,level:'Starting out',minutes:25,sources:[{label:'Private textbook',text:'1. '+topic+'\n'+prose+'\n2. Address translation\nUnrelated chapter.'}]};
+ const lesson=makeCourseDraft(request).course.modules[0].lessons[0];
+ assert.equal(lesson.body,prose);
+ assert.equal(lesson.citation,'Private textbook · line 1');
+ assert.ok(lesson.ungraded);
+ assert.match(lesson.quiz.explanation,/does not earn mastery/);
+ const ambiguous=makeCourseDraft({...request,sources:[...request.sources,{label:'Another book',text:request.sources[0].text}]}).course.modules[0].lessons[0];
+ assert.match(ambiguous.body,/Outline only/);
+});

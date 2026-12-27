@@ -94,6 +94,25 @@ const idf = key => Math.log(1 + (prototypes.length+1)/((frequencies.get(key) ?? 
 const norm = vector => Math.hypot(...[...vector].map(([key,value]) => value*idf(key)));
 for (const prototype of prototypes) prototype.norm = norm(prototype.vector);
 
+const doubtLead = /^(?:(?:can|could|would) you\s+)?(?:i(?:(?:\s+am|['’]m) (?:stuck|confused)\b| (?:have (?:a doubt|a question|trouble)\b|(?:don['’]t|do not) get\b|(?:need|want) help\b))|(?:help me|walk me through)\b)/i;
+const exerciseLead = /^(?:(?:with|on|by|about|through)\s+)?(?:(?:a|an|the|this|that|my|our)\s+)?(?:(?:homework|practice|quiz|exam)\s+)?(?:question|exercise|problem|equation)\b/i;
+const mistakeLead = /^where did i (?:go wrong|make a mistake)\b/i;
+const roadmapRequest = /^i (?:need|want|would like|could use)\s+(?:(?:a|an)\s+)?(?:structured\s+)?(?:study roadmap|learning plan)\s+(?:for|in|on|about)\s+(.+)$/i;
+const basicsRequest = /^(?:can we|could we|let['’]s|i (?:want|need|would like) to)\s+start (?:with|from|at) the (?:basics|fundamentals) of\s+(.+)$/i;
+
+export function studyLanguageCue(text, {codeLike = false} = {}) {
+  const request = text.replace(/^please\s+/i, '');
+  const doubt = doubtLead.exec(request);
+  if (doubt) {
+    const remainder = request.slice(doubt[0].length).trim();
+    return {type: exerciseLead.test(remainder) ? 'solve_question' : 'explain_concept'};
+  }
+  if (mistakeLead.test(request)) return {type: 'solve_question'};
+
+  const course = !codeLike && (roadmapRequest.exec(request) || basicsRequest.exec(request));
+  return course ? {type: 'create_course', topic: course[1]} : null;
+}
+
 export function classifyStudyLanguage(text, {topic = ''} = {}) {
   const query = features(text);
   const length = norm(query);
