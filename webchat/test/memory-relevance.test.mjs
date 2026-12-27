@@ -201,3 +201,8 @@ test('comma-separated exclusions are not reintroduced as positive topics', () =>
   assert.ok(!result.includes('AVL insertion'));
   assert.ok(result.includes('Red-Black insertion'));
 });
+
+test('the final item in a comma-separated exclusion list remains excluded', () => {
+  const memories = ['AVL deletion','AVL insertion','Red-Black insertion'].map(topic => memory(topic));
+  assert.deepEqual(retrieve('DSA except AVL deletion, AVL insertion, and Red-Black insertion', memories), []);
+});

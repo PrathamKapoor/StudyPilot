@@ -57,20 +57,32 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=PUBLI
 
     page.get_by_role('button', name='Save and open workspace').click()
     page.wait_for_url('**/study.html')
+    page.locator('#chat-question').fill('I understand BSTs but struggle with AVL deletion and Red-Black rotations.')
+    page.locator('#chat-review').click()
+    expect(page.get_by_role('heading', name='Review what Pip remembers')).to_be_visible()
+    page.get_by_role('checkbox', name='Already know').check()
+    for checkbox in page.get_by_role('checkbox', name='Practise').all():
+        checkbox.check()
+    page.get_by_role('button', name='Save selected memories').click()
+    expect(page.locator('#chat-status')).to_have_text('Selected learning memories saved.')
+    assert {item['topic'] for item in profile['memories']} == {'BSTs', 'AVL deletion', 'Red-Black rotations'}
+    avl = next(item for item in profile['memories'] if item['topic'] == 'AVL deletion')
+    assert 'planner' not in avl['roles']
     request = 'plan a cource for me to lean DSA especially AV;L and RB treees'
     page.locator('#chat-question').fill(request)
     page.locator('#chat-review').click()
     expect(page.get_by_label('Learning topic')).to_have_value('Data Structures and Algorithms especially AVL and Red-Black trees')
     assert 'Guided practice with AVL deletion' not in page.get_by_label('Syllabus outline').input_value()
     page.get_by_role('button', name='Find related learning memories').click()
-    expect(page.get_by_text('No related approved memories found.')).to_be_visible()
+    expect(page.get_by_text('Related approved memories', exact=True)).to_be_visible()
+    expect(page.get_by_text('Red-Black rotations', exact=True)).to_be_visible()
 
     page.get_by_role('button', name='Back to chat').click()
     page.locator('#chat-question').fill('Forget my AVL deletion')
     page.locator('#chat-review').click()
-    page.get_by_role('button', name='Forget AVL deletion · Needs guided practice').click()
+    page.get_by_role('button', name='Forget AVL deletion · I would like more practice with this topic.').click()
     expect(page.locator('#chat-status')).to_have_text('Memory removed.')
-    assert not profile['memories']
+    assert {item['topic'] for item in profile['memories']} == {'BSTs', 'Red-Black rotations'}
     print('PASS Memory Center provenance, consent, planner revocation and individual removal (fixture)')
     browser.close()
     server.shutdown()
