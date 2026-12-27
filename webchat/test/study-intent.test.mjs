@@ -91,3 +91,11 @@ test('course cards retain the requested subject and instructor', () => {
   assert.equal(result.topic, 'Introductory Marine Ecology with Professor Alvarez.');
   assert.equal(result.needsClarification, false);
 });
+
+test('a beginner course keeps its subject while retaining the original request', () => {
+  const input = 'Teach me thermodynamics from scratch.';
+  const result = interpretStudyRequest(input);
+  assert.equal(result.type, 'create_course');
+  assert.equal(result.topic, 'thermodynamics.');
+  assert.equal(result.original, input);
+});
