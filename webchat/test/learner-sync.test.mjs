@@ -54,3 +54,8 @@ test('correcting study availability preserves its existing recipient restriction
  const updated = {kind:'study-preference', topic:'Study availability', value:'45 minutes every evening', source:'conversation'};
  assert.deepEqual(applyReviewedMemories([previous],[updated]), [{...updated,roles:['planner']}]);
 });
+
+test('availability with an excluded day is not silently generalized', async () => {
+ const {suggestStudyMemories} = await import('../src/memory-candidates.js');
+ assert.equal(suggestStudyMemories('I have 45 minutes every evening except Wednesday.').length, 0);
+});

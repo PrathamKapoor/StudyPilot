@@ -17,7 +17,8 @@ export function suggestStudyMemories(text) {
     });
   });
   const availability = /\bi\s+have\s+(\d{1,3})\s+minutes?\s+(?:each|every)\s+(day|evening|morning)\b/i.exec(text);
-  if (availability && Number(availability[1]) >= 5 && Number(availability[1]) <= 120) {
+  if (availability && !/\b(?:except|but not|other than)\b/i.test(text) &&
+      Number(availability[1]) >= 5 && Number(availability[1]) <= 120) {
     candidates.push({kind:'study-preference', topic:'Study availability',
       value:`${Number(availability[1])} minutes every ${availability[2].toLowerCase()}`});
   }
