@@ -179,7 +179,9 @@ export function createGateway(env = process.env, services = {}) {
           let terminal;
           try {
             emit('start', { operation: operation.type });
-            const result = await execute(operation, { identity, signal, emit, infer, retrieve: services.retrieve || research });
+            const result = await execute(operation, { identity, signal, emit,
+              infer: options=>infer({...options,meter:quota.meter?.(identity.subject,operation.type)}),
+              retrieve: services.retrieve || research });
             signal.throwIfAborted();
             terminal = ['complete', result];
           } catch (error) {

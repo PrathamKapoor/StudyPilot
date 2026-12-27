@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose';
 import { neon } from '@neondatabase/serverless';
 import { GatewayError } from './providers.js';
@@ -96,6 +96,24 @@ export function createQuota(env) {
     catch { throw unavailable(); }
   };
   return {
+    meter(subject, operation) {
+      const subjectKey = subjectHash(subject);
+      return {
+        async reserve(reserved) {
+          const id = randomUUID();
+          const [row] = await execute('select studypilot_gateway.reserve_cloudflare($1, $2::uuid, $3::integer, $4) as result',
+            [subjectKey,id,reserved,operation]);
+          if (row?.result === 'limited') {
+            throw new GatewayError('provider_quota', 'Online study has reached its daily allocation. Local study is still available.', {status:429,recoverable:true});
+          }
+          if (row?.result !== 'ok') throw unavailable();
+          return id;
+        },
+        async reconcile(id, estimate) {
+          await execute('select studypilot_gateway.reconcile_cloudflare($1, $2::uuid, $3::integer)', [subjectKey,id,estimate]);
+        },
+      };
+    },
     async reserve(subject, id) {
       const [row] = await execute('select studypilot_gateway.reserve($1, $2::uuid) as result', [subjectHash(subject), id]);
       checkResult(row?.result);

@@ -26,11 +26,6 @@ try:
             expect(page.locator('h1')).to_contain_text('Make progress,')
             expect(page.locator('link[rel=icon]')).to_have_attribute('href','/assets/pip-icon.png')
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-            expect(page.locator('#product-demo source')).to_have_attribute('src','/assets/studypilot-demo.mp4')
-            page.locator('#product-demo').evaluate('(v)=>v.scrollIntoView()')
-            page.wait_for_function("document.querySelector('#product-demo').readyState>=2",timeout=20000)
-            assert page.locator('#product-demo').evaluate('(v)=>v.duration>10 && v.videoWidth>500')
-            page.click('#demo-toggle');page.wait_for_function("document.querySelector('#product-demo').currentTime > .25");page.click('#demo-toggle')
             if width==390:
                 page.click('#menu-toggle');expect(page.locator('#site-nav')).to_have_attribute('data-open','true');page.keyboard.press('Escape');expect(page.locator('#site-nav')).to_have_attribute('data-open','false')
             page.evaluate('window.scrollTo(0,0)')

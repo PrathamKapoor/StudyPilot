@@ -1,3 +1,4 @@
+import { cloudflareProvider } from './cloudflare.js';
 import { NVIDIA_MODEL, OPENROUTER_MODEL } from '../openrouter-planner.js';
 
 const GPU = 'https://integrate.api.nvidia.com/v1/chat/completions';
@@ -40,6 +41,10 @@ async function readLimited(response, limit) {
 }
 
 export function makeProviders(env, fetcher = fetch) {
+  if (env.STUDYPILOT_STUDENT_PROVIDER === 'cloudflare') {
+    const provider = cloudflareProvider(env, fetcher);
+    return provider ? [provider] : [];
+  }
   const list = [];
   if (env.STUDYPILOT_GATEWAY_MODE === 'development' && env.NVIDIA_API_KEY) {
     list.push({ name: 'nvidia', model: NVIDIA_MODEL,
@@ -84,7 +89,7 @@ export function makeProviders(env, fetcher = fetch) {
 }
 const headers = key => ({ Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' });
 
-export async function readCompletion(response, onText, signal, expectedModel) {
+export async function readCompletion(response, onText, signal, expectedModel, onUsage, requireModel = false) {
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
     if (response.status === 429) throw new GatewayError('provider_quota', 'The model is at quota. Try later.', { status: 429, recoverable: true, failover: true });
@@ -96,7 +101,7 @@ export async function readCompletion(response, onText, signal, expectedModel) {
     throw upstream('provider_protocol', 'The model did not return a stream.');
   }
   const reader = response.body.getReader(), decoder = new TextDecoder('utf-8', { fatal: true });
-  let buffer = '', frame = [], output = '', finish = null, ended = false, size = 0;
+  let buffer = '', frame = [], output = '', finish = null, ended = false, size = 0, modelSeen = false, usage;
   const acceptedModels = new Set([expectedModel, expectedModel?.replace(/:free$/, '')]);
   // The development endpoint returned this exact internal ID for the pinned NVIDIA request.
   if (expectedModel === NVIDIA_MODEL) acceptedModels.add('private/nvidia/nemotron-3.5-super-120b-a12b');
@@ -116,6 +121,8 @@ export async function readCompletion(response, onText, signal, expectedModel) {
     if (message.model && expectedModel && !acceptedModels.has(message.model)) {
       throw new GatewayError('provider_model_changed', 'The service returned a different model.');
     }
+    if (message.model === expectedModel && expectedModel) modelSeen = true;
+    if (message.usage) usage = message.usage;
     const choice = message.choices?.[0];
     if (!choice) return;
     if (choice.finish_reason != null) {
@@ -126,6 +133,7 @@ export async function readCompletion(response, onText, signal, expectedModel) {
     if (choice.delta?.tool_calls || choice.delta?.function_call) throw incomplete('The model attempted an unsupported action.');
     const text = choice.delta?.content;
     if (typeof text === 'string' && text.length) {
+      if (requireModel && !modelSeen) throw incomplete('The service did not identify the pinned model.');
       output += text;
       if (output.length > 32_000) throw incomplete('The model response was too large.');
       onText(text);
@@ -148,13 +156,15 @@ export async function readCompletion(response, onText, signal, expectedModel) {
       }
     }
     if (!ended || finish !== 'stop' || !output.trim()) throw incomplete('The model connection ended before the answer finished.');
+    if (requireModel && !modelSeen) throw incomplete('The service did not identify the pinned model.');
+    onUsage?.(usage);
     return output;
   } finally { await reader.cancel().catch(() => {}); }
 }
 
 export function createInference(providers, { now = Date.now, deadlineMs = 44_000, attemptMs = 20_000 } = {}) {
   const health = new Map(providers.map(({ name }) => [name, { failures: 0, until: 0, probing: false }]));
-  return async ({ messages, maxTokens, signal, structured = false, onText = () => {} }) => {
+  return async ({ messages, maxTokens, signal, structured = false, onText = () => {}, meter }) => {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(deadlineMs)]);
     let last, published = false;
     for (const provider of providers.slice(0, 2)) {
@@ -164,8 +174,20 @@ export function createInference(providers, { now = Date.now, deadlineMs = 44_000
       try {
         const timeLimit = structured ? Math.min(deadlineMs, attemptMs + 16_000) : attemptMs;
         const attempt = AbortSignal.any([deadline, AbortSignal.timeout(timeLimit)]);
-        const response = await provider.request(messages, maxTokens, attempt, structured);
-        const text = await readCompletion(response, chunk => { published = true; onText(chunk); }, attempt, provider.model);
+        let reservation, neurons = null;
+        if (provider.meter) {
+          if (!meter) throw new GatewayError('quota_unavailable', 'Online study capacity could not be checked.', { status:503, recoverable:true });
+          reservation = await meter.reserve(provider.meter.reserveNeurons(messages,maxTokens));
+        }
+        let text;
+        try {
+          attempt.throwIfAborted();
+          const response = await provider.request(messages, maxTokens, attempt, structured);
+          text = await readCompletion(response, chunk => { published = true; onText(chunk); }, attempt, provider.model,
+            usage => { if (provider.meter) neurons = provider.meter.usageNeurons(usage); }, !!provider.meter);
+        } finally {
+          if (reservation && neurons !== null) await meter.reconcile(reservation,neurons).catch(()=>{});
+        }
         Object.assign(state, { failures: 0, until: 0 });
         return { text, provider: provider.name, model: provider.model };
       } catch (error) {

@@ -96,9 +96,18 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=PUBLIC)) as s
     page.get_by_role('button',name='Advanced settings').click()
     page.get_by_label('Learning topic').fill('Watershed hydrology')
     page.get_by_role('button',name='Suggest an outline online').click()
+    page.get_by_label('Public educational URLs (optional)').fill(source['url'])
+    expect(page.get_by_label('Outbound outline details')).to_contain_text(source['url'])
     page.get_by_role('button',name='Send reviewed topic').click()
     page.get_by_text('Review exact module input').click()
     expect(page.get_by_text('Water into soil',exact=False).first).to_be_visible()
+    page.get_by_role('button',name='Generate reviewed module').click()
+    expect(page.get_by_role('button',name='Review complete online course')).to_be_visible()
+    page.get_by_label('Syllabus outline',exact=True).fill('Edited plan')
+    expect(page.get_by_role('button',name='Review complete online course')).to_have_count(0)
+    expect(page.get_by_role('status').filter(has_text='Planning preferences changed')).to_be_visible()
+    page.get_by_role('button',name='Suggest an outline online').click()
+    page.get_by_role('button',name='Send reviewed topic').click()
     page.get_by_role('button',name='Generate reviewed module').click()
     page.get_by_role('button',name='Review complete online course').click()
     expect(page.get_by_text('Which movement describes infiltration?')).to_be_visible()
@@ -123,7 +132,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=PUBLIC)) as s
     course.locator('#chat-question').fill('How does this process work?')
     course.locator('#chat-review').click()
     expect(course.locator('#chat-public-sources')).to_be_hidden()
-    assert [row['type'] for row in sent] == ['chat','chat','outline','module','chat']
+    assert [row['type'] for row in sent] == ['chat','chat','outline','module','outline','module','chat']
+    assert sent[2]['input']=={'topic':'Watershed hydrology','level':'beginner','sourceUrls':[source['url']]}
     browser.close()
     server.shutdown()
 print('PASS progressive reply, stop, reviewed retry, citations, online module and assessment')

@@ -131,26 +131,27 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   const nextModule=hosted?.outline.modules[hosted.modules.length];
   const moduleInput=hosted&&nextModule?{...hosted.intent,moduleId:nextModule.id,outline:hosted.outline}:null;
 
+  const level = answers.level === 'Reviewing' ? 'review' : answers.level === 'Some experience' ? 'intermediate' : 'beginner';
+  const urls = publicUrls.trim().split(/\s+/).filter(Boolean);
+  const outlineInput: PublicIntent = {topic:publicTopic.trim(),level,...(urls.length ? {sourceUrls:urls} : {})};
+  const levelLabel = {review:'Reviewing',intermediate:'Some experience',beginner:'Starting out'}[level];
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
   async function onlineOutline() {
-    const topic = publicTopic.trim();
-    if (busy || !topic) return;
+    if (busy || !outlineInput.topic || urls.length > 3) return;
+    const intent = outlineInput;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
     setError('');
     try {
-      const level = answers.level === 'Reviewing' ? 'review' : answers.level === 'Some experience' ? 'intermediate' : 'beginner';
-      const urls=publicUrls.trim().split(/\s+/).filter(Boolean);
-      const intent:PublicIntent={topic,level,...(urls.length?{sourceUrls:urls}:{})};
       const { events, result } = await studentInference('outline', intent, { signal: controller.signal });
       const outline = events.find(event => event.type === 'outline')?.data.draft;
       if (controller.signal.aborted) return;
       if (!outline?.modules?.length) throw Error('No complete outline was received.');
       const titles: string[] = outline.modules.flatMap((module: { lessons: { title: string }[] }) => module.lessons.map(lesson => lesson.title));
+      edit({ syllabus: titles.join('\n') }, true);
       if(outline.modules.every((row: {id?:string})=>typeof row.id==='string')) setHosted({intent,outline,modules:[]});
-      edit({ syllabus: titles.join('\n') });
       setAdvanced(true);
       setOnline(false);
       setError(result.provider ? 'Online outline added. Review it before building your course.' :
@@ -203,7 +204,14 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
       } else if(remember) removeSaved();
     } catch { setError('The browser could not save this draft.'); }
   }
-  function edit(patch: Partial<Answers>) {
+  function edit(patch: Partial<Answers>, fromOnlineOutline = false) {
+    if (!fromOnlineOutline && Object.entries(patch).some(([key,value])=>answers[key as keyof Answers] !== value)) {
+      request.current?.abort();
+      if (hosted) {
+        setHosted(undefined);
+        setProgress('Planning preferences changed. Request a new online outline before generating modules.');
+      }
+    }
     const next = { ...answers, ...patch };
     setAnswers(next);
     if(remember && resume && patch.topic!==undefined && next.topic!==stored?.answers.topic){
@@ -292,13 +300,18 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
             frame={false} width="100%" accentColor="#FF6B00" completeButtonText="Review course draft" nextButtonProps={{ disabled: !valid }}>
             {fields.map((field, index) => <Step key={labels[index]} title={labels[index]}>{field}</Step>)}
           </Stepper>}
-        {!answers.syllabus && <button className="secondary" type="button" onClick={() => { setPublicTopic(answers.topic); setOnline(!online); }}>Suggest an outline online</button>}
+        {!hosted && <button className="secondary" type="button" onClick={() => { setPublicTopic(answers.topic); setOnline(!online); }}>Suggest an outline online</button>}
         {online && <fieldset><legend>Review public topic</legend>
-          <p>Only the topic and experience level are sent. Your syllabus and files stay on this device.</p>
+          <p>StudyPilot sends the public topic, experience level and any public URLs listed below. It retrieves those URLs as possible sources. Your syllabus text and private files stay on this device.</p>
           <label>Public topic<input value={publicTopic} maxLength={100} disabled={busy} onChange={e=>setPublicTopic(e.target.value)} /></label>
           <label>Public educational URLs (optional)<textarea rows={2} maxLength={2000} value={publicUrls} disabled={busy} onChange={e=>setPublicUrls(e.target.value)} /></label>
-          <p>Experience · {answers.level}</p>
-          <button className="secondary" disabled={busy || !publicTopic.trim()} onClick={onlineOutline}>Send reviewed topic</button>
+          <div aria-label="Outbound outline details">
+            <p>Topic · {outlineInput.topic || 'Enter a topic'}</p>
+            <p>Experience · {levelLabel}</p>
+            {urls.length ? <ul>{urls.map((url,index)=><li className="gateway-input" key={index}>{url}</li>)}</ul> : <p>No public URLs included.</p>}
+            {urls.length > 3 && <p role="alert">Choose up to three public URLs.</p>}
+          </div>
+          <button className="secondary" disabled={busy || !outlineInput.topic || urls.length > 3} onClick={onlineOutline}>Send reviewed topic</button>
           {busy && <button className="secondary" onClick={() => request.current?.abort()}>Stop outline request</button>}
         </fieldset>}
         {hosted && <fieldset><legend>Generate lessons from the public outline</legend>
@@ -311,8 +324,8 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
           </>}
           {!nextModule && <button className="primary" disabled={!valid} onClick={reviewHosted}>Review complete online course</button>}
           <button className="quiet" disabled={busy} onClick={()=>{setHosted(undefined);setProgress('')}}>Discard online generation</button>
-          <p role="status">{progress}</p>
         </fieldset>}
+        {progress && <p role="status">{progress}</p>}
         {sources.length>0 && <fieldset><legend>Attach {selected.length} of {sources.length} local materials</legend>
           {sources.map((source,i)=><label key={i}><input type="checkbox" checked={chosen.includes(i)} onChange={e=>choose(e.target.checked?[...chosen,i]:chosen.filter(x=>x!==i))}/>{source.label}</label>)}
         </fieldset>}

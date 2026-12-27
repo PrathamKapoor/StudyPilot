@@ -1,0 +1,43 @@
+export const CLOUDFLARE_MODEL = '@cf/openai/gpt-oss-20b';
+
+// Published Workers AI rates per million input and output tokens. These are estimates,
+// including when the token counts are supplied by the provider.
+export function estimateNeurons(inputTokens, outputTokens) {
+  return Math.max(1, Math.ceil((inputTokens * 18182 + outputTokens * 27273) / 1_000_000));
+}
+
+export function reserveNeurons(messages, maxTokens) {
+  // UTF-8 bytes are a conservative proxy for tokenization. Reserve prompt framing
+  // and the full completion allowance, including reasoning, before the call.
+  const bytes = Buffer.byteLength(JSON.stringify(messages), 'utf8');
+  return estimateNeurons(bytes + 256, maxTokens);
+}
+
+export function usageNeurons(usage) {
+  const input = usage?.prompt_tokens, output = usage?.completion_tokens;
+  if (![input,output].every(value=>Number.isSafeInteger(value) && value>=0 && value<=250000) ||
+      input === 0 || output === 0) return null;
+  if (usage.total_tokens != null && usage.total_tokens !== input + output) return null;
+  return estimateNeurons(input,output);
+}
+
+export function cloudflareProvider(env, fetcher) {
+  if (env.STUDYPILOT_GATEWAY_MODE !== 'production' || env.VERCEL_ENV === 'production' ||
+      env.STUDYPILOT_CLOUDFLARE_FREE_CONFIRMED !== '1' || env.CLOUDFLARE_AI_MODEL !== CLOUDFLARE_MODEL ||
+      !/^[0-9a-f]{32}$/.test(env.CLOUDFLARE_ACCOUNT_ID ?? '') ||
+      !/^[A-Za-z0-9_-]{20,128}$/.test(env.CLOUDFLARE_API_TOKEN ?? '')) return null;
+
+  const endpoint = 'https://api.cloudflare.com/client/v4/accounts/' + env.CLOUDFLARE_ACCOUNT_ID + '/ai/v1/chat/completions';
+  return {
+    name:'cloudflare', model:CLOUDFLARE_MODEL, meter:{reserveNeurons,usageNeurons},
+    request(messages,maxTokens,signal,structured) {
+      return fetcher(endpoint,{
+        method:'POST',redirect:'error',signal,
+        headers:{ Authorization:'Bearer '+env.CLOUDFLARE_API_TOKEN,'Content-Type':'application/json' },
+        body:JSON.stringify({model:CLOUDFLARE_MODEL,messages,max_tokens:maxTokens,stream:true,
+          stream_options:{include_usage:true},reasoning_effort:'low',
+          ...(structured ? {response_format:{type:'json_object'}} : {})}),
+      });
+    },
+  };
+}

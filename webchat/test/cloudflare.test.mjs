@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeProviders, createInference } from '../server/gateway/providers.js';
+import { CLOUDFLARE_MODEL, estimateNeurons, usageNeurons } from '../server/gateway/cloudflare.js';
+
+const env = {
+  STUDYPILOT_STUDENT_PROVIDER:'cloudflare',
+  STUDYPILOT_GATEWAY_MODE:'production',
+  STUDYPILOT_CLOUDFLARE_FREE_CONFIRMED:'1',
+  VERCEL_ENV:'preview',
+  CLOUDFLARE_ACCOUNT_ID:'a'.repeat(32),
+  CLOUDFLARE_API_TOKEN:'b'.repeat(32),
+  CLOUDFLARE_AI_MODEL:CLOUDFLARE_MODEL,
+  OPENROUTER_API_KEY:'other-route',
+  STUDYPILOT_OPENROUTER_FREE_ENDPOINT:'example',
+};
+const sse = (...rows) => new Response(rows.map(row=>'data: '+JSON.stringify(row)+'\n\n').join('')+'data: [DONE]\n\n',{
+ headers:{'content-type':'text/event-stream'},
+});
+const input = () => ({messages:[{role:'user',content:'Synthetic arithmetic example.'}],maxTokens:330,
+ signal:new AbortController().signal});
+const answer = (model) => ({model, choices:[{delta:{content:'Example.'},finish_reason:'stop'}]});
+
+test('selection requires confirmed Free, exact model, production auth and excludes deployment production and fallback',()=>{
+ for (const overrides of [
+  {STUDYPILOT_CLOUDFLARE_FREE_CONFIRMED:undefined},{CLOUDFLARE_AI_MODEL:'other'},
+  {STUDYPILOT_GATEWAY_MODE:'development'},{VERCEL_ENV:'production'},{CLOUDFLARE_ACCOUNT_ID:'abc?other'},
+ ]) assert.deepEqual(makeProviders({...env,...overrides}),[]);
+ assert.deepEqual(makeProviders(env).map(x=>x.name),['cloudflare']);
+});
+
+test('holds estimated capacity before dispatch and reconciles usage on a verified completion',async()=>{
+ const log=[];
+ const infer = createInference(makeProviders(env,async(url,request)=>{
+  assert.match(url,/^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/a{32}\/ai\/v1\/chat\/completions$/);
+  assert.equal(request.redirect,'error');
+  const data=JSON.parse(request.body);
+  assert.deepEqual(data.response_format,{type:'json_object'});
+  assert.equal(data.model,CLOUDFLARE_MODEL);
+  assert.equal(data.stream_options.include_usage,true);
+  log.push('call');
+  return sse(answer(CLOUDFLARE_MODEL),{model:CLOUDFLARE_MODEL,choices:[],usage:{prompt_tokens:120,completion_tokens:65,total_tokens:185}});
+ }));
+ const result=await infer({...input(),structured:true,meter:{
+  async reserve(amount){log.push('reserve');assert.ok(amount>estimateNeurons(120,65));return 'lease';},
+  async reconcile(lease,amount){assert.equal(lease,'lease');assert.equal(amount,4);log.push('reconcile');},
+ }});
+ assert.equal(result.text,'Example.');
+ assert.deepEqual(log,['reserve','call','reconcile']);
+});
+
+test('no provider calls without a durable admission; failures retain the estimate and never fall back',async()=>{
+ let calls=0,settled=0,partials=0;
+ const infer=createInference(makeProviders(env,async()=>{calls++;return sse(answer(undefined));}));
+ await assert.rejects(infer(input()),/capacity/);
+ const meter={async reserve(){return 'lease';},async reconcile(){settled++;}};
+ await assert.rejects(infer({...input(),meter:{...meter,async reserve(){throw Error('refused');}}}));
+ assert.equal(calls,0);
+ await assert.rejects(infer({...input(),meter,onText(){partials++;}}),/pinned model/);
+ assert.equal(calls,1);
+ assert.equal(partials,0);
+ assert.equal(settled,0);
+ assert.equal(usageNeurons({prompt_tokens:3,completion_tokens:8,total_tokens:2}),null);
+});
+
+test('exhaustion and cancellation never dispatch a fallback or reconcile a missing measurement',async()=>{
+ let calls=0,settled=0;
+ const infer=createInference(makeProviders(env,async()=>{calls++;return new Response(null,{status:429});}));
+ const meter={async reserve(){return 'lease';},async reconcile(){settled++;}};
+ await assert.rejects(infer({...input(),meter}),{code:'provider_quota'});
+ const controller=new AbortController();
+ controller.abort();
+ await assert.rejects(infer({...input(),meter,signal:controller.signal}),{code:'cancelled'});
+ assert.equal(calls,1);
+ assert.equal(settled,0);
+});

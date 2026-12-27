@@ -16,3 +16,11 @@ test('long lessons keep their identity and fit the daily budget across sessions'
   assert.equal(lessons[1].minutes, 45);
 });
 test('invalid teacher course rejects unsafe or incomplete content shapes',()=>{const c=structuredClone(catalog[0]);c.modules[0].lessons[0].quiz.correct=4;assert.throws(()=>validateCourse(c));assert.throws(()=>validateCourse({title:'bad',description:'',modules:[]}));assert.throws(()=>grade(flatten(catalog[0])[0],null));});
+
+test('grade accepts a correct fifth answer and rejects indices beyond the available choices',()=>{
+ const lesson={quiz:{choices:['A','B','C','D','E'],correct:4}};
+ assert.equal(grade(lesson,4).passed,true);
+ assert.equal(grade(lesson,2).passed,false);
+ assert.throws(()=>grade(lesson,5),/Choose an answer/);
+ assert.throws(()=>grade({quiz:{choices:['A','B'],correct:1}},2),/Choose an answer/);
+});
