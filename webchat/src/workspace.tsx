@@ -300,7 +300,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
             frame={false} width="100%" accentColor="#FF6B00" completeButtonText="Review course draft" nextButtonProps={{ disabled: !valid }}>
             {fields.map((field, index) => <Step key={labels[index]} title={labels[index]}>{field}</Step>)}
           </Stepper>}
-        {!hosted && <button className="secondary" type="button" onClick={() => { setPublicTopic(answers.topic); setOnline(!online); }}>Suggest an outline online</button>}
+        {!hosted && <button className="secondary" type="button" disabled={busy} onClick={() => { setPublicTopic(answers.topic); setOnline(!online); }}>Suggest an outline online</button>}
         {online && <fieldset><legend>Review public topic</legend>
           <p>StudyPilot sends the public topic, experience level and any public URLs listed below. It retrieves those URLs as possible sources. Your syllabus text and private files stay on this device.</p>
           <label>Public topic<input value={publicTopic} maxLength={100} disabled={busy} onChange={e=>setPublicTopic(e.target.value)} /></label>

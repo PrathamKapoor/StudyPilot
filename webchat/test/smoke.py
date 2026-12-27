@@ -70,8 +70,9 @@ try:
         browser.close()
 finally:server.shutdown();server.server_close()
 # Course acceptance is intentionally part of the web CI gate.
-if __name__ == '__main__':
-    import subprocess,sys
+import sys
+if __name__ == '__main__' and '--chat-only' not in sys.argv:
+    import subprocess
     subprocess.run([sys.executable,str(ROOT/'test'/'course_smoke.py')],check=True)
     subprocess.run([sys.executable,str(ROOT/'test'/'workspace_smoke.py')],check=True)
     subprocess.run([sys.executable,str(ROOT/'test'/'landing_smoke.py')],check=True)

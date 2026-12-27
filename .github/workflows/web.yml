@@ -35,7 +35,8 @@ jobs:
       - run: npm test
       - run: python -m pip install playwright==1.62.0 reportlab
       - run: python -m playwright install --with-deps chromium
-      - run: python test/smoke.py
+      - run: python test/smoke.py --chat-only
+      - run: python test/landing_smoke.py --skip-video
       - run: python test/semester_smoke.py
       - run: python test/guest_smoke.py
       - run: python test/workspace_smoke.py

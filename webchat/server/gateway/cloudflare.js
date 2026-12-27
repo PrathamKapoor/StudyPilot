@@ -31,10 +31,15 @@ export function cloudflareProvider(env, fetcher) {
   return {
     name:'cloudflare', model:CLOUDFLARE_MODEL, meter:{reserveNeurons,usageNeurons},
     request(messages,maxTokens,signal,structured) {
+      // JSON mode requires the response to end at the JSON value. The legacy
+      // gateway prompt's text sentinel is used by a different upstream route.
+      const cloudflareMessages=structured?messages.map(message=>message.role==='system'
+        ?{...message,content:message.content.replace(/ After the closing brace, write a newline and END_DRAFT, then stop\.$/,'')}
+        :message):messages;
       return fetcher(endpoint,{
         method:'POST',redirect:'error',signal,
         headers:{ Authorization:'Bearer '+env.CLOUDFLARE_API_TOKEN,'Content-Type':'application/json' },
-        body:JSON.stringify({model:CLOUDFLARE_MODEL,messages,max_tokens:maxTokens,stream:true,
+        body:JSON.stringify({model:CLOUDFLARE_MODEL,messages:cloudflareMessages,max_tokens:maxTokens,stream:true,
           stream_options:{include_usage:true},reasoning_effort:'low',
           ...(structured ? {response_format:{type:'json_object'}} : {})}),
       });

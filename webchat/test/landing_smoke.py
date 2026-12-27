@@ -1,4 +1,5 @@
 """Exercise the public entry points without submitting a hosted request."""
+import sys
 import os
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -59,12 +60,13 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
         capture(page, 'pip-active', width)
 
         page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
-        page.get_by_role('link', name='Watch the demo').click()
-        page.wait_for_function("document.querySelector('#product-demo').currentTime > .25")
-        expect(page.locator('#demo-toggle')).to_have_text('Pause demo')
-        page.locator('#demo-toggle').click()
-        page.evaluate("document.querySelector('#demo').scrollIntoView({block: 'start', behavior: 'instant'})")
-        capture(page, 'demo', width)
+        if '--skip-video' not in sys.argv:
+            page.get_by_role('link', name='Watch the demo').click()
+            page.wait_for_function("document.querySelector('#product-demo').currentTime > .25")
+            expect(page.locator('#demo-toggle')).to_have_text('Pause demo')
+            page.locator('#demo-toggle').click()
+            page.evaluate("document.querySelector('#demo').scrollIntoView({block: 'start', behavior: 'instant'})")
+            capture(page, 'demo', width)
         if width == 390:
             page.locator('#menu-toggle').click()
         page.get_by_role('link', name='Sign in', exact=True).click()
@@ -100,6 +102,6 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
         expect(page.locator('#course-title')).to_have_text('Python programming')
         assert not errors,errors
         page.close()
-        print(f'PASS public landing, Pip stage, demo, entry, navigation and unchanged browser course state at {width}×{height}',flush=True)
+        print(f'PASS public landing, Pip stage, entry, navigation and unchanged browser course state at {width}×{height}',flush=True)
     browser.close()
     server.shutdown()

@@ -103,6 +103,13 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=PUBLIC)) as s
     expect(page.get_by_text('Water into soil',exact=False).first).to_be_visible()
     page.get_by_role('button',name='Generate reviewed module').click()
     expect(page.get_by_role('button',name='Review complete online course')).to_be_visible()
+    page.get_by_label('Experience',exact=True).select_option('Reviewing')
+    expect(page.get_by_role('button',name='Review complete online course')).to_have_count(0)
+    page.get_by_role('button',name='Suggest an outline online').click()
+    expect(page.get_by_label('Outbound outline details')).to_contain_text('Reviewing')
+    page.get_by_role('button',name='Send reviewed topic').click()
+    page.get_by_role('button',name='Generate reviewed module').click()
+    expect(page.get_by_role('button',name='Review complete online course')).to_be_visible()
     page.get_by_label('Syllabus outline',exact=True).fill('Edited plan')
     expect(page.get_by_role('button',name='Review complete online course')).to_have_count(0)
     expect(page.get_by_role('status').filter(has_text='Planning preferences changed')).to_be_visible()
@@ -132,7 +139,9 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=PUBLIC)) as s
     course.locator('#chat-question').fill('How does this process work?')
     course.locator('#chat-review').click()
     expect(course.locator('#chat-public-sources')).to_be_hidden()
-    assert [row['type'] for row in sent] == ['chat','chat','outline','module','outline','module','chat']
+    assert [row['type'] for row in sent] == ['chat','chat','outline','module','outline','module','outline','module','chat']
+    assert sent[4]['input']['level']=='review'
+    assert sent[6]['input']['level']=='review'
     assert sent[2]['input']=={'topic':'Watershed hydrology','level':'beginner','sourceUrls':[source['url']]}
     browser.close()
     server.shutdown()
