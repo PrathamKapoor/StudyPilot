@@ -158,7 +158,7 @@ if __name__ == "__main__":
             page.get_by_role("button", name="Review course draft").click()
             expect(page.get_by_role("heading", name="Review your curriculum")).to_be_visible()
             screenshot(page, "misspelled-course-request")
-            navigate(page, "Chats")
+            navigate(page, "Home")
             page.fill("#question", "I want to learn AVL trees")
             page.locator("#question").press("Enter")
             expect(page.get_by_role('heading', name='How much experience do you have?')).to_be_visible()
