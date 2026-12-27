@@ -1534,6 +1534,21 @@ function memoryDialog() {
     }), button('Delete memory', async () => { await update('memory-remove', { id: row.id }); memoryDialog(); }));
   modal('Academic memory', section);
 }
+// Round-robin across courses so one large backlog cannot hide every other subject.
+function reviewQueue(courses) {
+  const now = Date.now();
+  const groups = courses.map(course => rows(course).flatMap(lesson => {
+    const progress = course.progress[lesson.id];
+    const missed = progress?.attempts?.at(-1)?.correct === false;
+    const due = progress?.complete && progress.reviewAt && progress.reviewAt <= now;
+    return missed || due ? [{ course, lesson, missed, dueAt: progress.reviewAt || now }] : [];
+  }).sort((a,b)=>Number(b.missed)-Number(a.missed) || a.dueAt-b.dueAt)).filter(group=>group.length);
+  const pool = [];
+  for (let i=0; pool.length<8 && groups.some(group=>group[i]); i++) {
+    for (const group of groups) if (group[i] && pool.length<8) pool.push(group[i]);
+  }
+  return pool;
+}
 function sessionEditor(mode, current) {
   const titles = { 'one-time': 'One-time learning', revision: 'Quick revision', exam: 'Exam preparation' };
   if (mode === 'focus') { focusDialog(); return; }
@@ -1542,13 +1557,10 @@ function sessionEditor(mode, current) {
   const note = area(current?.notes || '', 4000, 5);
   const content = make('section');
   if (mode === 'revision' || mode === 'exam') {
-    const pool = data.courses.flatMap(course => rows(course).filter(lesson => {
-      const progress = course.progress[lesson.id];
-      return progress?.attempts?.at(-1)?.correct === false || (progress?.complete && progress.reviewAt <= Date.now());
-    }).map(lesson => ({ course, lesson }))).slice(0, 8);
+    const pool = reviewQueue(data.courses);
     if (pool.length) content.append(make('h3', 'Review from your learning history'));
     else content.append(make('p', 'Missed checkpoints and due lessons will appear here as you study.', 'muted'));
-    for (const { course, lesson } of pool) content.append(button(lesson.title, async () => {
+    for (const { course, lesson, missed } of pool) content.append(button(course.title + " · " + lesson.title + (missed ? " · Missed checkpoint" : " · Due"), async () => {
       await update('navigate', { courseId: course.id, lessonId: lesson.id }); $('dialog').close(); openView('workspace');
     }));
   }
@@ -1570,12 +1582,20 @@ for (const event of ['keydown', 'pointerdown', 'wheel', 'focusin']) {
 }
 function focusDialog() {
   if (focus) { showFocus(); return; }
-  const title = input(activeLesson()?.title || 'Independent study', 'text', 120), minutes = input('25', 'number');
+  const currentLesson = activeLesson(), course = activeCourse();
+  const last = currentLesson && course.progress[currentLesson.id]?.attempts?.at(-1);
+  const retry = last?.correct === false;
+  const suggested = currentLesson ? Math.min(course.minutes, retry ? 15 : currentLesson.minutes) : 25;
+  const title = input(currentLesson?.title || 'Independent study', 'text', 120), minutes = input(String(suggested), 'number');
+  const guidance = retry ? 'Revisit the missed checkpoint. Explain the key idea from memory before checking the lesson.'
+    : currentLesson ? 'This suggestion fits the lesson and your daily course budget.' : 'Choose one goal for this session.';
+  const goal = data.academic?.learner?.goals;
+  const advice = make('p', guidance + (goal ? ' Your goal · ' + goal : ''), 'muted');
   minutes.min = '1'; minutes.max = '180';
   const breaks = input('5', 'number'); breaks.min = '0'; breaks.max = '60';
   const idle = select([['30', '30 seconds'], ['60', '1 minute'], ['120', '2 minutes'], ['300', '5 minutes']], '120');
   const readingMode = make('input'); readingMode.type = 'checkbox'; readingMode.checked = !!activeLesson();
-  modal('Start a focus session', field('Study topic', title), field('Focus minutes', minutes), field('Optional break minutes', breaks),
+  modal('Start a focus session', advice, field('Study topic', title), field('Focus minutes', minutes), field('Optional break minutes', breaks),
     field('Pause after inactivity', idle), field('Show lesson in the focus reader', readingMode),
     button('Start focus', async () => {
       if (!title.value.trim() || !minutes.checkValidity() || !breaks.checkValidity() || !minutes.value || !breaks.value) throw Error('Enter a title and supported durations.');

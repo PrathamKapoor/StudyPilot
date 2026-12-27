@@ -1,6 +1,6 @@
 'use strict';
 const { randomUUID } = require('node:crypto');
-const { matchLibrary } = require('../webchat/src/planning.js');
+const { matchLibrary, glossaryTopics, grounded } = require('../webchat/src/planning.js');
 const { recommendedMinutes } = require('./adaptive.cjs');
 const accessDate = '2026-12-25';
 const physics = 'https://openstax.org/books/university-physics-volume-2/pages/';
@@ -100,7 +100,11 @@ function buildDraft(input) {
     library?.modules.flatMap(module => module.lessons.map(item => ({
       ...item, type: 'Reading', sources: [], locator: library.title + ' · ' + module.title,
     })));
-  const sections = syllabusSections(syllabus);
+  const reading = [{label:input.syllabusName || 'Syllabus',text:syllabus}];
+  const topics = /^\s*(?:\d+[.)]\s+|#{1,4}\s+|(?:module|unit|week|chapter|lecture)\s+\d+\b)/im.test(syllabus)
+    ? [] : glossaryTopics(reading);
+  if (topics.length > 20) throw Error('Split this glossary into groups of up to 20 terms.');
+  const sections = topics.length ? topics.map(title=>({title,body:''})) : syllabusSections(syllabus);
   if (input.deadline) {
     const now = new Date();
     const today = new Date(+now - now.getTimezoneOffset() * 60000).toISOString().slice(0,10);
@@ -112,7 +116,7 @@ function buildDraft(input) {
     example: '', locator: section.locator || '', sources: [], quiz: null,
   }));
   for (const [index, section] of sections.entries()) {
-    const lesson = require('../webchat/src/planning.js').grounded(section.title,[{label:input.syllabusName || 'Syllabus',text:syllabus}]);
+    const lesson = grounded(section.title,reading);
     if (lesson) rows[index] = {...rows[index], ...lesson, locator:lesson.citation.slice(0,100)};
   }
   if (selected && sections.length) {

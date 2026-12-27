@@ -60,9 +60,79 @@ function evidence(topic,sentence){
  }
  return (relevant||positive)&&(negative||opposite||sentence.endsWith('?'))?-1:positive?1:0;
 }
-export function grounded(topic,sources){
+// Restrict automatic grading to an explicit, unique glossary relationship.
+// Distractors must be other definitions from the same local document.
+function glossaryEntries(sources){
+ const meanings=new Map(), terms=new Map(), warnings=[];
+ const definitions=[];
+ const uncertain=/\b(?:not|no|never|false|incorrect|myth|untrue|might|maybe|possibly|sometimes|disputed|wrong|misconception|if|unless|cannot|except|actually|rumou?r)\b/i;
+ for(const [index,source] of sources.entries()){
+  let page='',line=0,context='';
+  for(const m of source.text.matchAll(/[^\n]+|\n/g)){
+   if(m[0]==='\n'){line++;continue}
+   const text=m[0].trim();
+   if(!text)continue;
+   const marker=text.match(/^\[Page (\d+)\]$/i);
+   if(marker){page=marker[1];context='';continue}
+   const parts=text.match(/^([\p{L}][\p{L} '\u2019-]{1,69}?)\s+(?:is defined as|refers to|means|denotes|is the term for)\s+([^.!?;]{15,245})[.]$/iu);
+   const caution=uncertain.test(text)||uncertain.test(context);
+   context=text.endsWith(':')||uncertain.test(text)?text:'';
+   if(!parts||caution){
+    if(caution)warnings.push(' '+normalize(text)+' ');
+    continue;
+   }
+   const [,term,meaning]=parts,key=normalize(term),value=normalize(meaning);
+   if(!value||value.split(' ').length<4||(' '+value+' ').includes(' '+key+' '))continue;
+   if(!meanings.has(key))meanings.set(key,new Set());
+   meanings.get(key).add(value);
+   if(!terms.has(value))terms.set(value,new Set());
+   terms.get(value).add(key);
+   const start=m.index+m[0].indexOf(text);
+   definitions.push({key,term,meaning,value,index,text,span:{start,end:start+text.length},
+    location:source.label+(page?' · page '+page:' · line '+(line+1))});
+  }
+ }
+ const valid=definitions.filter(d=>meanings.get(d.key).size===1&&terms.get(d.value).size===1);
+ const eligible=new Set(valid.map(d=>d.key));
+ for(const line of warnings){
+  const words=line.trim().split(' ');
+  for(let i=0;i<words.length;i++){
+   let phrase='';
+   for(let j=i;j<words.length&&phrase.length<70;j++){
+    phrase+=(phrase?' ':'')+words[j];
+    eligible.delete(phrase);
+   }
+  }
+ }
+ return valid.filter(d=>eligible.has(d.key));
+}
+export function glossaryTopics(sources,entries=glossaryEntries(sources)){
+  const lines=[];
+  const bySource=new Map();
+  for(const {index,key,term} of entries){
+   if(!bySource.has(index))bySource.set(index,new Map());
+   bySource.get(index).set(key,term);
+  }
+  for(const terms of bySource.values())if(terms.size>=4)lines.push(...terms.values());
+  return [...new Set(lines)];
+}
+function glossary(topic,sources,entries){
+ const valid=entries??glossaryEntries(sources),wanted=normalize(topic);
+ const selected=valid.find(d=>d.key===wanted);
+ if(!selected)return;
+ const peers=new Map(valid.filter(d=>d.index===selected.index&&d.key!==wanted).map(d=>[d.key,d.term]));
+ if(peers.size<3)return;
+ const choices=[selected.term,...[...peers.values()].sort().slice(0,3)].sort();
+ const citation=selected.location+' · '+selected.text;
+ return {title:topic,minutes:15,span:selected.span,citation,kind:'source-definition',
+  objective:'Distinguish '+selected.term+' from related terms in the reading.',
+  body:citation,example:'Describe '+selected.term+' without naming it. Compare your description with the cited definition.',
+  quiz:{question:'Which term does the source define as “'+selected.meaning+'”?',choices,
+   correct:choices.indexOf(selected.term),explanation:selected.text+' See '+selected.location+'.'}};
+}
+export function grounded(topic,sources,entries){
  const check=checks.find(c=>c.topic===normalize(topic));
- if(!check)return;
+ if(!check)return glossary(topic,sources,entries);
  const hits=[];
  for(const source of sources){
   for(const match of source.text.matchAll(/[^.!?\n]+(?:[.!?]|(?=\n|$))/g)){
@@ -93,12 +163,16 @@ export function makeCourseDraft(answers) {
  (answers.level==='Starting out'?' · Start with a worked example.':' · Try a diagnostic first.');
  const outline=answers.syllabus||sources.map(s=>s.text.split(/\r?\n/).filter(x=>/^\s*\d+[.)]\s+/.test(x)).join('\n')).find(Boolean)||'';
  const lines=outline.split('\n').map(line=>line.replace(/^\s*(?:#+|[-*]|\d+[.)])\s*/,'').trim()).filter(Boolean);
+ const entries=glossaryEntries(sources);
+ if(!lines.length&&!matchLibrary(title)){
+  lines.push(...glossaryTopics(sources,entries));
+ }
  const sections=[...new Map(lines.map(t=>[normalize(t),t])).values()];
  if(sections.length>20||sections.some(x=>x.length>100))throw Error('Review your outline. Use at most 20 unique titles, each up to 100 characters. Nothing has been dropped.');
  const existing=matchLibrary(title);
  const modules=existing&&!sections.length?structuredClone(existing.modules):(sections.length?sections:[title]).map(topic=>{
   const related=existing?.modules.flatMap(m=>m.lessons).filter(l=>normalize(l.title).includes(normalize(topic)))||[];
-  const lesson=grounded(topic,sources);
+  const lesson=grounded(topic,sources,entries);
   return {title:topic,lessons:lesson?[lesson]:related.length?structuredClone(related):[{
    title:topic,minutes:25,ungraded:true,objective:'Add a source for '+topic+'.',
    body:'Outline only. This unit needs supporting material before it can be assessed.',

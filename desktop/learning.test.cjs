@@ -106,3 +106,18 @@ test('native planning preserves the authored library and all thirteen outline un
   assert.equal(buildDraft({topic:'C',syllabus}).modules[0].lessons.length,13);
   assert.throws(()=>buildDraft({topic:'C',deadline:'2001-01-01'}));
 });
+
+test('an unnumbered geology glossary retains page evidence in native assessments',()=>{
+ const syllabus = `[Page 8]
+Laccolith denotes a dome shaped intrusion of igneous rock.
+Batholith denotes a large body of intrusive igneous rock.
+Sill denotes a sheet intrusion parallel to surrounding layers.
+Dike denotes an intrusion cutting across existing rock layers.`;
+ const course=cleanCourse(buildDraft({topic:'Igneous geology',minutes:20,level:'Starting out',syllabus,syllabusName:'Field notes'}));
+ const lessons=course.modules.flatMap(m=>m.lessons);
+ assert.equal(lessons.length,4);
+ for(const l of lessons){
+  assert.equal(l.quiz.choices[l.quiz.correct],l.title);
+  assert.match(l.locator,/Field notes · page 8/);
+ }
+});
