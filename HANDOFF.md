@@ -154,3 +154,5 @@ For a new developer run use Node 24, npm ci at the root and in webchat, then run
 The sections above are historical. See docs/SEMESTER-REPAIR.md for current acceptance. In webchat run npm ci, npm run build, npm run check:workspace and npm test. Run test/account_isolation_smoke.py and test/course_revision_smoke.py with Playwright and Chrome. At root run npm ci, npm run build:renderer, npm run check:renderer, npm test and python -m unittest -q. Package with publishing disabled into a new directory. Keep live identity checks separate from simulated API tests.
 
 The owner confirmed the Neon origin for askpip-cqjrt2plp-hex-sembly.vercel.app and reached Google's account chooser. That deployment has no alias. A newly generated deployment hostname requires its own exact trust check. No wildcard, production setting or release was changed.
+
+Read the continuation evidence in docs/SEMESTER-REPAIR.md before using older counts. The final review and deployment records live outside Git under the local Hexsembly campaign directory.

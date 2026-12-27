@@ -56,7 +56,7 @@ Two separate read-only reviews of ab63854 used the same model family. Their scop
 
 ## Continuation evidence · 27 December 2026
 
-Retain the finding statuses above with these updates. The local suite now has 91 web, 34 desktop and 65 Python tests. The original diagnostic still passes all seven cases. Eight browser journeys passed against the built workspace. These results apply to the named scenarios only.
+Retain the finding statuses above with these updates. The local suite now has 92 web, 36 desktop and 65 Python tests. The original diagnostic still passes all seven cases. Eight browser journeys passed against the built workspace. These results apply to the named scenarios only.
 
 | Findings | Status | Additional evidence |
 | --- | --- | --- |
@@ -72,3 +72,13 @@ The remaining rows retain their earlier scope. No release approval follows from 
 ### Rechecking the desktop week
 
 The first read-only review of 0750963 questioned the single daily slot. Splitting a 50-minute lesson over two days with a 30-minute daily cap is correct. Two short lessons and an evening start exposed lost capacity and suggestions in the past. The new academic.test.cjs case covers a partially occupied evening, an elapsed start minute and the daily limit. The planner now consumes available gaps between classes. Additional glossary cases reject a following retraction and lists of incorrect claims. A separate 5,000-plan check verified minute conservation, excluded busy intervals, daily limits and deadline feasibility, including 1,323 initially feasible schedules.
+
+### Follow-up from 024dae0
+
+Two fresh Codex review sessions and an Antigravity review of supplied code excerpts found issues in scheduling, hosted drafts, validation and recovery. The first Antigravity harness attempts returned no usable text. Only the excerpt review counts. No personal or live-service data was included.
+
+* A hosted course suggestion now needs clean stream termination before display. course_smoke.py sends partial text and an error and checks that the draft is empty.
+* The learner can retry session verification without losing the selected page. The guest clock already rejects stored deadlines beyond two hours, so the proposed multi-week timer overflow was not reproducible.
+* An overdue course no longer blocks another course's timetable. Expired targets are reported separately. A changed daily budget prevents applying an outdated proposal. The native calendar recovers missed checkpoints recorded before availability.
+* Weekly planning supports custom start and end times and skips holidays and exam days. The native session form and the browser task editor check fields before committing.
+* A new local Chrome experiment used four phonology definitions. An incorrect answer for Apheresis cited seminar.txt line 1 and added a 17:00–17:15 review on 7 April 2031. Apply, undo, reapply, reload and source deletion passed. The glossary deliberately skips equivocal claims and still uses deterministic distractors.

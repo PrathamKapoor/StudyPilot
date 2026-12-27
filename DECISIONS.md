@@ -106,3 +106,5 @@ Use one CSV tokenizer, preserve physical source locations, and schedule by earli
 A broken stream could relay a successful terminal frame before a later error. The relay now validates bounded UTF-8 events and releases completion only at a clean end. Browser retries still require the reviewed text. Neither endpoint selection nor the public cutoff changed.
 
 For unfamiliar terms the planner uses explicit definitions and alternatives from the same reading. Ambiguous matches abstain. This supports recall, with no claim of semantic verification. The scheduler reserves deadline capacity before adding or moving reviews. It reports unfilled time. Revert the scoped runtime commits independently if required. Keep the existing local storage format and preserve learner exports.
+
+Expired targets are disclosed but no longer treated as schedulable deadlines. Preserve the work estimate. A learner must recommit an outdated daily limit before applying a revision. Keep the account page sealed during a failed initial check so an in-place retry is possible.
