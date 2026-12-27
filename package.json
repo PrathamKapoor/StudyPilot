@@ -39,6 +39,8 @@
       "web/**/*",
       "webchat/src/react-bits/LICENSE.md",
       "webchat/src/planning.js",
+      "webchat/src/study-intent.js",
+      "webchat/src/intent-language.js",
       "webchat/src/curriculum.js",
       "webchat/src/semester.js",
       "webchat/src/timetable.js",

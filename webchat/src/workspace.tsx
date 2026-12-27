@@ -329,9 +329,10 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
     personalizeOutline.current = false;
     try {
       const lines=answers.syllabus.split('\n').filter(line=>!practiceLines.current.includes(line));
-      const generatedOutline=quickOutline && lines.join('\n')===(planningOutline(answers.topic)||starterTopics(answers.topic));
+      const syllabus=lines.join('\n');
+      const generatedOutline=quickOutline && (syllabus===planningOutline(answers.topic)||syllabus===starterTopics(answers.topic));
       const difficulties=practiceLines.current.map(line=>line.slice('Guided practice with '.length));
-      setDraft(makeCourseDraft({...answers,syllabus:lines.join('\n'),sources:selected,generatedOutline,difficulties}));
+      setDraft(makeCourseDraft({...answers,syllabus,sources:selected,generatedOutline,difficulties}));
       setError('');
     }
     catch (reason) { setError((reason as Error).message); }

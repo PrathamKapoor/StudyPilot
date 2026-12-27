@@ -1,5 +1,6 @@
 import {catalog,validateCourse} from './curriculum.js';
 import {localDate,validDay} from './semester.js';
+import {starterTopics} from './study-intent.js';
 
 export const PLANNED_COURSE_KEY='studypilot-approved-plan';
 const normalize=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -244,7 +245,8 @@ export function makeCourseDraft(answers) {
  }
  const requested=resolveLibrary(title,existing);
  const priorities=(answers.difficulties||[]).flatMap(topic=>focusedLessons(topic,existing)).map(row=>row.lesson.title);
- const explicit=sections.length && !answers.generatedOutline;
+ const generatedOutline=answers.generatedOutline ?? (answers.syllabus===starterTopics(title));
+ const explicit=sections.length && !generatedOutline;
  if(!explicit && requested.length){
   const ordered=[...requested].sort((a,b)=>Number(priorities.includes(b.lesson.title))-Number(priorities.includes(a.lesson.title)));
   for(const row of ordered){
@@ -255,7 +257,7 @@ export function makeCourseDraft(answers) {
    } else add(row.module.title,[row.lesson]);
   }
  }
- for(const topic of (explicit || !requested.length ? (sections.length && !answers.generatedOutline ? sections : [title]) : [])){
+ for(const topic of (explicit || !requested.length ? (explicit ? sections : [title]) : [])){
   const related=focusedLessons(topic,existing).map(row=>row.lesson);
   const lesson=grounded(topic,sources,entries);
   if(lesson||related.length){add(topic,lesson?[lesson]:related);continue;}

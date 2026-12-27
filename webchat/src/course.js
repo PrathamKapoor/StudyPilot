@@ -169,7 +169,7 @@ $('quiz-view').onsubmit=e=>{e.preventDefault();if(quizAnswered)return;const valu
 p.attempts++;s.attempts++;
 if(result.passed){p.passed=true;p.wrong=0;s.correct++}else{p.wrong++;p.passed=false}
 calendar.record({id:attemptId,correct:result.passed,topic:l.title,deadline:course().deadline,selected:q.choices[Number(value)],evidence:l.citation||l.title+' · '+q.explanation});p.last=Date.now();quizAnswered=true;$('submit-answer').disabled=true;for(const input of $('quiz-options').querySelectorAll('input'))input.disabled=true;const feedback=$('quiz-feedback');feedback.hidden=false;feedback.dataset.result=result.passed?'correct':'wrong';feedback.textContent=(result.passed?'Correct. ':'Not quite. ')+q.explanation;$('quiz-next-actions').hidden=false;$('next-lesson').hidden=!result.passed;$('retry-quiz').hidden=result.passed;emotion(result.passed?'happy':'concerned',result.passed?'Nicely done!':'Let’s revisit this.');metrics();renderOutline();save()};
-$('start-quiz').onclick=showQuiz;$('retry-quiz').onclick=showQuiz;$('next-lesson').onclick=()=>{const ls=lessons(),idx=ls.findIndex(l=>l.id===lessonId),next=ls[idx+1];if(next)openLesson(next.id);else{showTab('review');emotion('happy','You reached the end!')}};
+$('start-quiz').onclick=showQuiz;$('retry-quiz').onclick=showQuiz;$('next-lesson').onclick=()=>{const ls=lessons(),idx=ls.findIndex(l=>l.id===lessonId),next=ls.slice(idx+1).find(l=>!l.ungraded);if(next)openLesson(next.id);else{showTab('review');emotion('happy','You reached the end!')}};
 function renderSchedule() {
   const { lessons: progress } = stats();
   const pending = lessons().filter(lesson=>!lesson.ungraded);
