@@ -37,7 +37,10 @@ function beforeDeadline(date,end,due){
  return !due||date<due.date||(date===due.date&&end<=due.end);
 }
 
-export function allocate({windows,busy,cap,tasks,pinned=[]},now=new Date()){
+const byDeadline=(a,b)=>(a.due?.order??Infinity)-(b.due?.order??Infinity)
+ ||Number(!!b.task.review)-Number(!!a.task.review);
+
+function prepare({windows,busy,cap,tasks,pinned=[]},now){
  if(!Number.isInteger(cap)||cap<1||cap>1440)throw Error('Invalid daily limit.');
  if(windows.length>366||busy.length>2000||tasks.length>500||pinned.length>2000)throw Error('Split large calendars before planning.');
  const today=localDate(now),slots=new Map();
@@ -76,34 +79,132 @@ export function allocate({windows,busy,cap,tasks,pinned=[]},now=new Date()){
  // Earlier free minutes can serve every deadline a later minute could serve.
  const free=[...slots.keys()].sort().flatMap(date=>[...slots.get(date)].sort((a,b)=>a-b)
   .slice(0,cap-(pinnedPerDay.get(date)||0)).map(m=>({date,m})));
+ work.sort(byDeadline);
+ for(const item of work){
+  const {task}=item;
+  const credit=pinnedPerTask.get(task.id)||0;
+  item.requested=Math.max(0,task.minutes-credit);
+  if(credit)pinnedPerTask.set(task.id,Math.max(0,credit-task.minutes));
+ }
+ return {work,free,fixed,today,firstMinute};
+}
+
+function place(work,free,fixed){
  const blocks=[],missing=[];
  let cursor=0;
- work.sort((a,b)=>(a.due?.order??Infinity)-(b.due?.order??Infinity)
-  ||Number(!!b.task.review)-Number(!!a.task.review));
- for(const {task,due} of work){
-  const credit=pinnedPerTask.get(task.id)||0;
-  let left=Math.max(0,task.minutes-credit);
-  if(credit)pinnedPerTask.set(task.id,Math.max(0,credit-task.minutes));
+ for(const {task,due,requested,granted=requested} of work){
+  let left=granted;
   while(left&&cursor<free.length&&beforeDeadline(free[cursor].date,free[cursor].m+1,due)){
    const {date,m}=free[cursor++],last=blocks.at(-1);
    if(last?.id===task.id&&last.date===date&&last.end===m)last.end++;
    else blocks.push({id:task.id,label:task.label,date,start:m,end:m+1});
    left--;
   }
-  if(left)missing.push({id:task.id,label:task.label,minutes:left});
+  const short=requested-granted+left;
+  if(short)missing.push({id:task.id,label:task.label,minutes:short});
  }
  blocks.push(...fixed);
  blocks.sort((a,b)=>a.date.localeCompare(b.date)||a.start-b.start);
  return {blocks,missing,remaining:free.length-cursor};
 }
+
+export function allocate(plan,now=new Date()){
+ const {work,free,fixed}=prepare(plan,now);
+ return place(work,free,fixed);
+}
+
+const topicKey=topic=>String(topic??'').trim().replace(/\s+/g,' ').toLowerCase();
+
 export function propose(plan,attempt,now=new Date()){
  if(attempt.correct||plan.tasks.some(t=>t.id===attempt.id))return null;
- const capacity=allocate(plan,now).remaining;
- const need=Math.min(30,15+5*Math.max(0,(attempt.misses||1)-1));
- const minutes=plan.reviewPolicy?.minutes??Math.min(need,Math.max(5,capacity));
- if(!Number.isInteger(minutes)||minutes<1||minutes>60)throw Error('Review duration must be 1 to 60 whole minutes.');
- const tasks=[{id:attempt.id,label:'Review '+attempt.topic,review:true,minutes,deadline:attempt.deadline},...plan.tasks];
- return {...plan,tasks,reason:minutes+' min prerequisite review · '+(attempt.misses||1)+' missed · '+capacity+' min free before revision',result:allocate({...plan,tasks},now)};
+ const {work,free,fixed,today,firstMinute}=prepare(plan,now);
+ const misses=attempt.misses||1;
+ const desired=plan.reviewPolicy?.minutes??Math.min(30,15+5*Math.max(0,misses-1));
+ if(!Number.isInteger(desired)||desired<1||desired>60)throw Error('Review duration must be 1 to 60 whole minutes.');
+ const due=dueAt(attempt.deadline,today,firstMinute);
+ const order=deadline=>deadline?.order??Infinity;
+ const cutoffs=new Map([...work.map(item=>item.due),due,null].map(deadline=>[order(deadline),deadline]));
+ const slack=[],index=new Map();
+ let cursor=0;
+ for(const [key,deadline] of [...cutoffs].sort(([a],[b])=>a-b)){
+  while(cursor<free.length&&beforeDeadline(free[cursor].date,free[cursor].m+1,deadline))cursor++;
+  index.set(key,slack.length);
+  slack.push(cursor);
+ }
+ const limit=index.get(order(due));
+ const cutoff=slack[limit];
+ // A minute reserved at a deadline uses one minute of capacity at every later cutoff.
+ // Reserve hard deadlines first, then existing work in allocator order, then the proposal.
+ const hard=item=>!!item.due&&!item.task.review;
+ const priority=[...work].sort((a,b)=>Number(hard(b))-Number(hard(a)));
+ for(const item of priority){
+  const start=index.get(order(item.due));
+  item.granted=Math.min(item.requested,...slack.slice(start));
+  for(let i=start;i<slack.length;i++)slack[i]-=item.granted;
+ }
+
+ const topic=topicKey(attempt.topic);
+ const matching=work.filter(({task})=>task.review&&topic&&
+  topicKey(task.topic??String(task.label??'').trim().replace(/^Review\s+/i,''))===topic);
+ const sameIds=new Set(matching.map(({task})=>task.id));
+ const coverageEnd=block=>due&&block.date===due.date?Math.min(block.end,due.end):block.end;
+ const covers=block=>sameIds.has(block.id)&&(!due||block.date<=due.date)&&coverageEnd(block)>block.start;
+ const coveredBy=result=>result.blocks.filter(covers).reduce((total,block)=>total+coverageEnd(block)-block.start,0);
+ let tasks=plan.tasks;
+ let result=place(work,free,fixed);
+ let covered=coveredBy(result);
+ // Reuse a later review if its full duration can move up without losing any reserved work.
+ for(const item of matching){
+  if(covered>=desired)break;
+  const previous=index.get(order(item.due));
+  if(previous<=limit||!item.granted||item.granted!==item.requested||
+    item.granted>Math.min(...slack.slice(limit,previous))||
+    fixed.some(block=>block.id===item.task.id&&!beforeDeadline(block.date,block.end,due)))continue;
+  for(let i=limit;i<previous;i++)slack[i]-=item.granted;
+  const updated={...item.task,deadline:attempt.deadline};
+  tasks=tasks.map(task=>task===item.task?updated:task);
+  item.task=updated;
+  item.due=due;
+  work.sort(byDeadline);
+  result=place(work,free,fixed);
+  covered=coveredBy(result);
+ }
+
+ const pins=fixed.filter(block=>block.id===attempt.id);
+ const usablePins=pins.every(block=>beforeDeadline(block.date,block.end,due));
+ const credit=usablePins?pins.reduce((sum,block)=>sum+block.end-block.start,0):0;
+ const needed=Math.max(0,desired-covered);
+ let movable=Math.min(Math.max(0,needed-credit),...slack.slice(limit));
+ const fixedBlocks=new Set(fixed);
+ const lastCovered=result.blocks.findLast(block=>covers(block)&&!fixedBlocks.has(block));
+ // Extra review must add coverage. Keep already covered minutes ahead of the new slots.
+ while(movable&&lastCovered){
+  const {date,m}=free[cutoff-movable];
+  if(date>lastCovered.date||(date===lastCovered.date&&m>=coverageEnd(lastCovered)))break;
+  movable--;
+ }
+ const minutes=usablePins?Math.min(needed,credit+movable):0;
+ if(minutes){
+  if(tasks.length===500)throw Error('Split large calendars before planning.');
+  const task={id:attempt.id,label:'Review '+attempt.topic,topic:attempt.topic,review:true,minutes,deadline:attempt.deadline};
+  const item={task,due,requested:movable};
+  tasks=[task,...tasks];
+  const used=free.length-result.remaining;
+  if(!due&&result.remaining>needed){
+   result=place([item,...work].sort(byDeadline),free,fixed);
+  }else if(!movable||used+movable<=cutoff){
+   result=place([...work,item],free,fixed);
+  }else{
+   // Take the latest eligible slots so earlier commitments retain as many of their times as possible.
+   const start=cutoff-movable;
+   const review=place([item],free.slice(start,cutoff),[]);
+   result=place(work,[...free.slice(0,start),...free.slice(cutoff)],[...fixed,...review.blocks]);
+  }
+ }
+ const reason=(minutes?minutes+' min prerequisite review added':covered>=desired?
+  'Existing review covers this attempt':'No capacity for additional review before the deadline')+
+  ' · '+misses+' missed'+(minutes&&minutes<needed?' · '+(needed-minutes)+' min could not fit':'');
+ return {...plan,tasks,reason,result};
 }
 export function describe(result){
  return [...result.blocks.map(b=>b.date+' '+clock(b.start)+'–'+clock(b.end)+' · '+b.label),

@@ -32,7 +32,12 @@ export function mountCalendar(root,getState,course,budget,save,collect){
   const [date,time]=(task.deadline||'').split('T');
   const day=input(row,'Due date','date',date);
   const end=input(row,'Due time','time',time);
-  action('Remove task',()=>row.remove(),row);
+  action('Remove task',()=>{
+   const next=row.nextElementSibling?.querySelector('input')||row.previousElementSibling?.querySelector('input');
+   row.remove();
+   (next||editor.querySelector(':scope > button'))?.focus();
+   $('calendar-status').textContent='Task removed.';
+  },row);
   editor.append(row);
   rows.push(()=>row.isConnected?{id:task.id,label:label.value.trim(),minutes:Number(duration.value),
    deadline:day.value+(end.value?'T'+end.value:'')}:null);
@@ -50,9 +55,16 @@ export function mountCalendar(root,getState,course,budget,save,collect){
   action('Add window',()=>{
    const line=[date.value,start.value,end.value].join(' ');availability(line);
    windows.value=[windows.value,line].filter(Boolean).join('\n');
+   $('calendar-status').textContent='Study window added: '+line;
+   start.focus();
   },slot);
   editor.append(slot);
-  action('Add task',()=>taskRow({id:crypto.randomUUID(),minutes:20}),editor);
+  action('Add task',()=>{
+   taskRow({id:crypto.randomUUID(),minutes:20});
+   const fields=editor.querySelectorAll('fieldset');
+   fields[fields.length-1]?.querySelector('input')?.focus();
+   $('calendar-status').textContent='Task added. Enter a name and duration.';
+  },editor);
   const previous=calendar?.editable||[];
   for(const t of data.tasks)taskRow(previous.find(e=>e.id===t.id)||t);
   for(const t of previous.filter(t=>!t.id.startsWith('course-')))taskRow(t);
