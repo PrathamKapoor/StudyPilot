@@ -88,7 +88,8 @@ test('course cards retain the requested subject and instructor', () => {
   const input = 'Open up a new course card for Introductory Marine Ecology with Professor Alvarez.';
   const result = interpretStudyRequest(input);
   assert.equal(result.type, 'create_course');
-  assert.equal(result.topic, 'Introductory Marine Ecology with Professor Alvarez.');
+  assert.equal(result.topic, 'Introductory Marine Ecology');
+  assert.equal(result.instructor, 'Professor Alvarez');
   assert.equal(result.needsClarification, false);
 });
 

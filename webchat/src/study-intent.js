@@ -33,12 +33,17 @@ export function interpretStudyRequest(original, { topic: currentTopic = '', sema
   });
   const plain = words.trim();
   const request = plain.replace(/^(?:please |can you |could you |i (?:want to|wanna|need to|would like to) |help me )+/i, '');
-  let type = 'general_conversation', subject = '';
+  let type = 'general_conversation', subject = '', instructor = '';
   const courseCard = /\b(?:open|create|make|add|start)\b.*?\bcourse(?:\s+card)?\s+(?:for|on|about)\s+(.+)/i.exec(request);
   const course = /^(?:(?:plan|create|build|make|design|prepare)\s+(?:(?:a|me|for me)\s+)*(?:course|study plan)\b|(?:make|build|plan)\s+(?:me\s+)?(?:a\s+)?\d+\s*[- ]?day\s+plan\b|learn\b|study\b(?!\s+(?:tips|habits|skills|methods)\b)|teach me\b)/i.exec(request);
   if (courseCard) {
     type = 'create_course';
     subject = courseCard[1];
+    const teacher = /\s+with\s+((?:professor|prof\.?|dr\.?)\s+[\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*)*)[.!?]*$/iu.exec(subject);
+    if (teacher) {
+      instructor = teacher[1];
+      subject = subject.slice(0, teacher.index).trim();
+    }
   } else if (course) {
     type = 'create_course';
     subject = planningTopic(request.slice(course[0].length));
@@ -76,7 +81,7 @@ export function interpretStudyRequest(original, { topic: currentTopic = '', sema
   const normalized = codeLike ? subject : studyAliases.reduce((text, [pattern, label]) => text.replace(pattern, label), subject);
   const topic = normalized.replace(/[?!]+$/, '').trim();
   return {
-    type, original, topic, codeLike,
+    type, original, topic, codeLike, ...(instructor ? {instructor} : {}),
     ...(classified ? { classification: classified } : {}),
     needsClarification: type === 'create_course' && (!topic || /^[a-z]{2,3}$/i.test(topic) && !/^(AVL|SQL|HTML|CSS|DSA|TCP)$/i.test(topic)),
   };
