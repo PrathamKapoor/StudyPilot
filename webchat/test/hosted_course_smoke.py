@@ -11,6 +11,8 @@ PUBLIC = Path(__file__).resolve().parents[1] / 'public'
 sent = []
 allow_second_chunk = Event()
 first_chunk_written = Event()
+module_started = Event()
+release_first_module = Event()
 source = {'id':'s-hydrology','title':'Hydrology lab notes','url':'https://example.edu/watersheds',
           'locator':'Section 1','excerpt':'Infiltration is the movement of surface water into the soil.'}
 outline = {'title':'Watershed hydrology','modules':[{
@@ -55,6 +57,11 @@ class Handler(SimpleHTTPRequestHandler):
             elif kind == 'module':
                 assert envelope['input']['outline'] == outline
                 assert envelope['input']['moduleId'] == 'water'
+                if not module_started.is_set():
+                    module_started.set()
+                    if not release_first_module.wait(12):
+                        emit('failure', {'message':'Fixture timed out.'})
+                        return
                 emit('module', {'draft':module})
             elif kind == 'chat':
                 emit('chat_delta', {'text':'Water enters the soil'})
@@ -102,8 +109,11 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=PUBLIC)) as s
     page.get_by_text('Review exact module input').click()
     expect(page.get_by_text('Water into soil',exact=False).first).to_be_visible()
     page.get_by_role('button',name='Generate reviewed module').click()
-    expect(page.get_by_role('button',name='Review complete online course')).to_be_visible()
+    assert module_started.wait(5)
     page.get_by_label('Experience',exact=True).select_option('Reviewing')
+    release_first_module.set()
+    expect(page.get_by_role('status').filter(has_text='Planning preferences changed')).to_be_visible()
+    expect(page.get_by_role('button',name='Generate reviewed module')).to_have_count(0)
     expect(page.get_by_role('button',name='Review complete online course')).to_have_count(0)
     page.get_by_role('button',name='Suggest an outline online').click()
     expect(page.get_by_label('Outbound outline details')).to_contain_text('Reviewing')
