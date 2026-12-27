@@ -9,7 +9,7 @@ const trackedFiles = execFileSync('git', ['ls-files', '-z'], { cwd: root, maxBuf
   .toString('utf8').split('\0').filter(Boolean);
 const forbidden = trackedFiles.filter(file => {
   const parts = file.toLowerCase().split('/');
-  const name = parts.pop();
+  const name = parts.at(-1);
   return parts.some(part => privateDirectories.has(part)) || name === 'proprietary-audit.md';
 });
 
