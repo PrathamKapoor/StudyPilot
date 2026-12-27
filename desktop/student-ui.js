@@ -1799,10 +1799,13 @@ async function prepareQuestion() {
   if (working) return;
   const question = $('question').value.trim();
   if (!question) return;
-  const courseRequest = /^(?:please\s+)?(?:(?:i (?:want|would like|need) to|help me)\s+(?:learn|study)|(?:plan|create|build|make)\s+(?:me\s+)?(?:a\s+)?course\s+(?:on|about|for)|learn)\s+(.+)/i.exec(question);
-  if (view === 'conversation' && courseRequest) {
-    const topic = courseRequest[1].split('\n')[0].trim();
-    planning = { ...freshPlan(), topic: topic.slice(0, 100), goal: question.slice(0, 300) };
+  const courseRequest = visuals.interpretStudyRequest(question);
+  if (view === 'conversation' && courseRequest.type === 'create_course' && !courseRequest.codeLike) {
+    if (courseRequest.needsClarification) throw Error('Which subject should the course cover? Use its full name.');
+    const topic = courseRequest.topic.slice(0, 100);
+    const focused = /\b(?:especially|focusing on|focus on|with emphasis on)\b/i.test(topic);
+    planning = { ...freshPlan(), topic, goal: question.slice(0, 300),
+      syllabus: focused && !connected ? visuals.starterTopics(topic) : '' };
     draft = null;
     $('question').value = '';
     openView('planner');

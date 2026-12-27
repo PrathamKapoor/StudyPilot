@@ -1,3 +1,4 @@
+import { interpretStudyRequest, starterTopics } from '../webchat/src/study-intent.js';
 import { useEffect, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { ArrowRight, BookOpen, GraduationCap, MessageSquare, Paperclip, PanelLeft, Plus, Search, Settings, SlidersHorizontal } from 'lucide-react';
@@ -109,7 +110,7 @@ function ChatStart({ name, academic, lesson, due, today, exams, onContinue, onPl
 function Planner({ initial, onChange, onDraft, pickSyllabus }: PlannerProps) {
   const [answers, setAnswers] = useState(initial);
   const [step, setStep] = useState(initial.topic ? 2 : 1);
-  const [advanced, setAdvanced] = useState(false);
+  const [advanced, setAdvanced] = useState(Boolean(initial.syllabus && initial.goal && !initial.syllabusName));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const questions = ['What would you like to learn?', 'How much experience do you have?', 'How much time can you study each day?', 'Is there a deadline to work toward?', 'Do you have a syllabus to follow?'];
@@ -182,6 +183,7 @@ function unmount(element: HTMLElement) {
 const icons = { book: BookOpen, chat: MessageSquare, panel: PanelLeft, plus: Plus, settings: Settings, arrow: ArrowRight };
 Object.assign(window, {
   StudyVisuals: {
+    interpretStudyRequest, starterTopics,
     backdrop: (element: HTMLElement, variant: string) => mount(element, <Backdrop variant={variant} />),
     shelf: (element: HTMLElement, props: React.ComponentProps<typeof ConversationShelf>) => mount(element, <ConversationShelf {...props} />),
     start: (element: HTMLElement, props: React.ComponentProps<typeof ChatStart>) => mount(element, <ChatStart {...props} />),
