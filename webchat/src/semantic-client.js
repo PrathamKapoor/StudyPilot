@@ -1,36 +1,82 @@
 import { intentExamples } from './intent-language.js';
 
-let worker, prototypes, sequence = 0;
+let worker, prototypes, sequence = 0, epoch = 0;
+let status = 'idle';
+const listeners = new Set();
 const pending = new Map();
 
-function stop() {
+function setStatus(next) {
+  if (status === next) return;
+  status = next;
+  for (const listener of listeners) {
+    try { listener(status); } catch {}
+  }
+}
+
+export function getSemanticStatus() {
+  return status;
+}
+
+export function onSemanticStatus(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function stop(nextStatus = 'failed') {
+  epoch++;
   worker?.terminate();
   worker = undefined;
   prototypes = undefined;
-  for (const complete of pending.values()) complete(null);
+  for (const complete of [...pending.values()]) complete(null);
+  pending.clear();
+  setStatus(nextStatus);
 }
 
-export function localEmbeddings(texts) {
+export function resetSemanticWorker() {
+  stop('idle');
+}
+
+export function localEmbeddings(texts, { timeoutMs = 20000 } = {}) {
   if (typeof __STUDYPILOT_EMBEDDINGS__ === 'undefined' || !__STUDYPILOT_EMBEDDINGS__ ||
-      typeof Worker !== 'function') return Promise.resolve(null);
+      typeof Worker !== 'function') {
+    setStatus('unavailable');
+    return Promise.resolve(null);
+  }
   try {
     if (!worker) {
+      setStatus('loading');
+      const currentEpoch = epoch;
       worker = new Worker('/dist/semantic-worker.js', { type: 'module' });
-      worker.onmessage = ({ data }) => pending.get(data.id)?.(data.vectors);
-      worker.onerror = stop;
+      worker.onmessage = ({ data }) => {
+        if (currentEpoch !== epoch) return;
+        const complete = pending.get(data?.id);
+        if (!complete) return;
+        if (data.vectors) setStatus('ready');
+        complete(data.vectors ?? null);
+      };
+      worker.onerror = () => {
+        if (currentEpoch !== epoch) return;
+        stop('failed');
+      };
     }
     return new Promise(resolve => {
       const id = ++sequence;
-      const timeout = setTimeout(stop, 45000);
+      const currentEpoch = epoch;
+      const timeout = setTimeout(() => {
+        if (currentEpoch !== epoch) return;
+        const complete = pending.get(id);
+        if (complete) complete(null);
+        if (pending.size === 0 && status === 'loading') stop('timeout');
+      }, timeoutMs);
       pending.set(id, vectors => {
         clearTimeout(timeout);
         pending.delete(id);
         resolve(vectors);
       });
-      try { worker.postMessage({ id, texts }); } catch { stop(); }
+      try { worker.postMessage({ id, texts }); } catch { stop('failed'); }
     });
   } catch {
-    stop();
+    stop('failed');
     return Promise.resolve(null);
   }
 }

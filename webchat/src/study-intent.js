@@ -49,16 +49,16 @@ export function interpretStudyRequest(original, { topic: currentTopic = '', sema
     subject = planningTopic(request.slice(course[0].length));
   } else {
     const rules = [
-      ['modify_course', /^(?:skip|remove|expand|add)\s+(?:that |the |this )?(?:chapter|module|lesson|unit)\b|^skip\s+.+\bi already know\b|^make (?:it|this) (?:a |an )?\d+\b/i],
-      ['generate_quiz', /^(?:quiz|test)\s+me\b|^(?:create|generate|give me)\s+(?:a |some |harder |practice )?(?:quiz|questions|checkpoints?)\b/i],
-      ['reschedule_session', /^(?:reschedule|move|postpone)\b|^i only have \d+ minutes today\b/i],
-      ['create_timetable', /^(?:create|plan|make|build)\s+.*\b(?:timetable|schedule|calendar)\b/i],
-      ['analyse_syllabus', /^(?:analyse|analyze|review|summarize|read|import)\s+.*\b(?:syllabus|curriculum)\b/i],
-      ['find_resources', /^(?:find|recommend|show me|suggest)\s+.*\b(?:resources|books|references|sources|lectures)\b/i],
-      ['revise_topic', /^(?:revise|recap|review|refresh)\b/i],
-      ['compare_topics', /^(?:compare|contrast|what is the difference between|difference between)\b/i],
-      ['solve_question', /^(?:solve|calculate|compute|evaluate|derive|prove)\b/i],
-      ['explain_concept', /^(?:explain|describe|define|what (?:is|are)|how (?:does|do)|why (?:is|does)|i (?:don'?t|do not) understand)\b|\bsamjha\s+(?:de|do)\b/i],
+      ['modify_course', /^(?:skip|remove|drop|delete|expand|add|swap|replace|reorder|shorten|trim|extend|update|change|adjust|modify|revise)\s+(?:the |this |that |my |our |an |a )?(?:intro(?:ductory)?(?: material| unit| section| module)?|chapter|module|lesson|unit|section|course|curriculum|plan|outline)\b|^skip\s+.+\bi already know\b|^make (?:it|this|the course|my course|this course|the plan)\s+(?:a |an )?(?:\d+|harder|easier|shorter|longer|deeper|faster|slower|more advanced|more practical|simpler)\b|\b(?:from|in|to) (?:this|the|my) (?:course|plan|outline)\b/i],
+      ['generate_quiz', /^(?:quiz|test|drill|assess)\s+me\b|^(?:create|generate|give me|make|prepare|build|write)\s+(?:a |some |new |harder |quick |practice |mock )?(?:quiz|test|assessment|questions?|mcqs?|flashcards?|checkpoints?)\b|\bcheck my understanding\b/i],
+      ['reschedule_session', /^(?:reschedule|move|postpone|shift|push|bump|delay|swap|change|adjust)\s+(?:my |the |this |that )?(?:planned |scheduled |today'?s |tomorrow'?s )?(?:[a-z0-9 &/-]+\s+)?(?:session|revision|review|study|block|slot|class|practice)\b|^i (?:only have|can'?t make|cannot make|missed)\b/i],
+      ['create_timetable', /^(?:create|plan|make|build|organi[sz]e|set up|generate|draft|prepare|map out|arrange|block out|give me|put together)\s+.*\b(?:timetable|schedule|calendar|study plan|study routine|study slots?|study hours|weekly plan)\b|\bfit my (?:subjects|courses|classes)\b|\bwhen should i study\b/i],
+      ['analyse_syllabus', /^(?:analyse|analyze|review|summarize|summarise|read|import|break down|extract|check)\s+.*\b(?:syllabus|curriculum|course policy|grading policy|course outline)\b|\bwhat (?:does|is in) (?:my|the) syllabus\b/i],
+      ['find_resources', /^(?:find|recommend|show me|suggest|share|give me|point me to)\s+.*\b(?:resources?|books?|textbooks?|references?|sources?|lectures?|papers?|videos?|tutorials?|notes|readings?)\b|^where can i (?:read|find|learn|study)\b/i],
+      ['revise_topic', /^(?:revise|recap|review|refresh|brush up|go over|revisit)\b|\brevision plan\b|\bprepare for my\b.*\bexam\b/i],
+      ['compare_topics', /^(?:compare|contrast|what(?:'s| is) the difference between|difference between|how (?:does|do) .+ differ from|which is better)\b|\b(?:vs\.?|versus)\b/i],
+      ['solve_question', /^(?:solve|calculate|compute|evaluate|derive|prove|simplify|trace|work out|find the value)\b|\b(?:remove|delete|insert|balance)\s+(?:a |the )?(?:key|node|element)\s+(?:from|in|into)\b/i],
+      ['explain_concept', /^(?:explain|describe|define|what (?:is|are)|how (?:does|do)|why (?:is|does|are|do)|i (?:don'?t|do not) understand|walk me through)\b|\bsamjha\s+(?:de|do)\b/i],
     ];
     for (const [kind, pattern] of rules) {
       if (pattern.test(request)) { type = kind; break; }
