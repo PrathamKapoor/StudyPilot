@@ -174,7 +174,7 @@ export async function readCompletion(response, onText, signal, expectedModel, on
 
 export function createInference(providers, { now = Date.now, deadlineMs = 44_000, attemptMs = 20_000 } = {}) {
   const health = new Map(providers.map(({ name }) => [name, { failures: 0, until: 0, probing: false }]));
-  return async ({ messages, maxTokens, signal, structured = false, onText = () => {}, meter }) => {
+  return async ({ messages, maxTokens, signal, structured = false, schema, onText = () => {}, meter }) => {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(deadlineMs)]);
     let last, published = false;
     for (const provider of providers.slice(0, 2)) {
@@ -188,12 +188,12 @@ export function createInference(providers, { now = Date.now, deadlineMs = 44_000
         let reservation, neurons = null;
         if (provider.meter) {
           if (!meter) throw new GatewayError('quota_unavailable', 'Online study capacity could not be checked.', { status:503, recoverable:true });
-          reservation = await meter.reserve(provider.meter.reserveNeurons(messages,completionBudget));
+          reservation = await meter.reserve(provider.meter.reserveNeurons(messages,completionBudget,schema));
         }
         let text;
         try {
           attempt.throwIfAborted();
-          const response = await provider.request(messages, completionBudget, attempt, structured);
+          const response = await provider.request(messages, completionBudget, attempt, structured, schema);
           text = await readCompletion(response, chunk => { published = true; onText(chunk); }, attempt, provider.model,
             usage => { if (provider.meter) neurons = provider.meter.usageNeurons(usage); }, !!provider.meter,
             provider.meter ? Math.min(2_500_000, 24_000 + completionBudget*768) : CEILING);

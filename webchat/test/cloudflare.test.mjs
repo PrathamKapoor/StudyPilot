@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeProviders, createInference } from '../server/gateway/providers.js';
+import { curriculumSchema } from '../server/gateway/curriculum-schema.js';
 import { CLOUDFLARE_MODEL, estimateNeurons, reserveNeurons, usageNeurons } from '../server/gateway/cloudflare.js';
 
 const env = {
@@ -117,4 +118,31 @@ test('Workers AI can repeat an empty finish marker and cannot add content after 
  const infer=createInference(makeProviders(env,async()=>fixtures.shift()));
  assert.equal((await infer({...input(),meter})).text,'Example.');
  await assert.rejects(infer({...input(),meter}),/continued producing choices/);
+});
+
+test('Cloudflare pins structured fields and includes provider schema in its capacity reservation',async()=>{
+ const target={id:'m3',lessons:[{id:'m3-l7'},{id:'m3-l8'}]};
+ const schema=curriculumSchema('module',{module:target},[{id:'s-actual-source'}]);
+ const lesson=schema.properties.lessons.items;
+ assert.equal(schema.additionalProperties,false);
+ assert.deepEqual(schema.properties.moduleId.enum,['m3']);
+ assert.deepEqual(lesson.properties.id.enum,['m3-l7','m3-l8']);
+ assert.equal(schema.properties.lessons.minItems,2);
+ assert.deepEqual(lesson.properties.citations.items.properties.sourceId.enum,['s-actual-source']);
+ const options=input();
+ const infer=createInference(makeProviders(env,async(_url,request)=>{
+   const format=JSON.parse(request.body).response_format;
+   assert.equal(format.type,'json_schema');
+   assert.equal(format.json_schema.strict,true);
+   assert.deepEqual(format.json_schema.schema,schema);
+   return sse(answer(CLOUDFLARE_MODEL));
+ }));
+ const result=await infer({...options,schema,structured:true,meter:{
+   async reserve(amount){
+     assert.equal(amount,reserveNeurons(options.messages,413,schema));
+     assert.ok(amount>reserveNeurons(options.messages,413));
+     return 'lease';
+   },
+ }});
+ assert.equal(result.text,'Example.');
 });

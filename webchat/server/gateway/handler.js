@@ -2,6 +2,7 @@ import { createAuthenticator, createQuota, isRequestId } from './access.js';
 import { GatewayError, createInference, makeProviders, publicText } from './providers.js';
 import { avlOutline, cleanOutline, cleanModule, cleanQuestions, coverage, exact, parseGenerated, curriculumMessages, extractIntent } from './curriculum.js';
 import { educationalUrl, research } from './research.js';
+import { curriculumSchema } from './curriculum-schema.js';
 import { createHash } from 'node:crypto';
 
 const maximum = 32000;
@@ -134,7 +135,8 @@ async function execute({ type, fields }, { identity, signal, emit, infer, retrie
     .map(({ id, title, objective }) => ({ id, title, objective })) } : intent;
   const started = Date.now();
   const messages = curriculumMessages(type, detail, evidence.sources);
-  const options = { maxTokens: type === 'module' ? 3300 : type === 'outline' ? 1400 : 1550, signal, structured: true };
+  const options = { maxTokens: type === 'module' ? 3300 : type === 'outline' ? 1400 : 1550, signal, structured: true,
+    schema: curriculumSchema(type, detail, evidence.sources) };
   const validate = text => {
     const generated = parseGenerated(text);
     if (type === 'outline') return cleanOutline(generated);
