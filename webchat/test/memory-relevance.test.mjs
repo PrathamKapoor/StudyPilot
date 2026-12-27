@@ -185,3 +185,11 @@ test('an approved availability memory sets planning time only for an authorized 
   assert.equal(academicMemoryPacket({profile:{dailyMinutes:'20'},memories:[item]}, 'planner', 'Marine ecology').preferences.dailyMinutes, 20);
   assert.equal(academicMemoryPacket({profile:{},memories:[{...item,roles:['tutor']}]}, 'planner', 'Marine ecology').preferences.dailyMinutes, undefined);
 });
+
+test('a shared excluded subject applies to multiple operations without affecting other subjects', () => {
+  const memories = ['AVL deletion','AVL insertion','Red-Black insertion','Binary trees'].map(topic => memory(topic));
+  const result = retrieve('DSA except AVL deletion and insertion', memories);
+  assert.ok(!result.includes('AVL deletion'));
+  assert.ok(!result.includes('AVL insertion'));
+  assert.ok(result.includes('Red-Black insertion'));
+});

@@ -49,6 +49,18 @@ function splitStudyConcepts(clause) {
     .filter(Boolean);
 }
 
+function analyzeStudyConcepts(clauses) {
+  const parts = clauses.flatMap(splitStudyConcepts).map(analyze);
+  for (let i = 1; i < parts.length; i++) {
+    if (!parts[i].focus.length && parts[i].terms.length === 1 &&
+        operations.some(([operation]) => operation === parts[i].terms[0]) && parts[i - 1].focus.length === 1) {
+      parts[i].focus = [...parts[i - 1].focus];
+      parts[i].key = [...parts[i].focus, ...parts[i].terms].join(' ');
+    }
+  }
+  return parts;
+}
+
 function relation(query, memory, lexical = () => 0) {
   if (!query.key || !memory.key) return 0;
   const genericOperation = !query.focus.length && query.terms.length === 1 &&
@@ -122,19 +134,12 @@ function academicContext(snapshot, role, topic, options) {
   const context = {now:Date.now(), ...options};
   const { positive, negative } = academicClauses(topic);
   const combined = analyze(positive.join(' '));
-  const parts = positive.flatMap(splitStudyConcepts).map(analyze);
-  for (let i = 1; i < parts.length; i++) {
-    if (!parts[i].focus.length && parts[i].terms.length === 1 &&
-        operations.some(([operation]) => operation === parts[i].terms[0]) && parts[i - 1].focus.length === 1) {
-      parts[i].focus = [...parts[i - 1].focus];
-      parts[i].key = [...parts[i].focus, ...parts[i].terms].join(' ');
-    }
-  }
+  const parts = analyzeStudyConcepts(positive);
   const queries = parts.length > 1 && parts.every(part => part.focus.length || part.terms.length >= 2)
     ? parts : [analyze(splitStudyConcepts(positive.join(' ')).join(' '))];
   // The complete canonical phrase still covers names such as Data Structures and Algorithms.
   if (!combined.terms.length && combined.focus.length === 1) queries.push(combined);
-  const excluded = negative.flatMap(splitStudyConcepts).map(analyze);
+  const excluded = negative.flatMap(clause => analyzeStudyConcepts([clause]));
   const records = new Map();
   const versions = new Map();
   const legacy = [];
