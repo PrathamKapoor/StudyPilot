@@ -123,3 +123,19 @@ test('learner sync uses the authenticated owner and rejects a foreign origin bef
   assert.equal((await invoke(handler, 'action=learner', { method:'POST', body, cookie })).status, 200);
   assert.deepEqual(outcomes, [{ owner:'https://test.neon.tech:learner-a',payload:body }]);
 });
+
+test('learner sync rejects mistaken writes after the authenticated account changes', async () => {
+  let writes=0;
+  const handler=createWebAuth({
+    env:{NEON_AUTH_URL:neon,STUDYPILOT_WEB_AUTH_ORIGIN:origin},
+    fetcher:async()=>Response.json({user:{id:'learner-b'},session}),
+    learnerStore:async()=>{writes++;return {status:200,record:{revision:2}};},
+  });
+  const cookie='__Secure-neon-auth.session_token=synthetic';
+  const request=body=>invoke(handler,'action=learner',{method:'POST',body,cookie});
+  assert.equal((await request({operation:'clear',revision:1,expectedAccount:'learner-a'})).status,409);
+  assert.equal((await request({operation:'clear',revision:1})).status,409);
+  assert.equal(writes,0);
+  assert.equal((await request({operation:'clear',revision:1,expectedAccount:'learner-b'})).status,200);
+  assert.equal(writes,1);
+});

@@ -56,7 +56,8 @@ export function reviewStudyMemories(text, status, continueAsChat) {
   document.body.append(dialog);
   dialog.addEventListener('close',() => dialog.remove(),{once:true});
   // Read the revision at review time so a correction or deletion elsewhere wins.
-  const baseline = learnerRequest({operation:'read'}).catch(() => null);
+  const expectedAccount = decodeURIComponent(owner.slice('account-'.length));
+  const baseline = learnerRequest({operation:'read',expectedAccount}).catch(() => null);
   form.onsubmit = async event => {
     event.preventDefault();
     const selected = fields.filter(row => row.checked.checked && row.topic.value.trim())
@@ -71,7 +72,7 @@ export function reviewStudyMemories(text, status, continueAsChat) {
       if (!record) throw new Error('Could not read your profile. Reopen this review and try again.');
       const memories = applyReviewedMemories(record.memories,selected);
       if (memories.length > 20) throw new Error('Your memory list is full. Remove a memory in Account first.');
-      const result = await learnerRequest({operation:'save',revision:record.revision,approved:true,profile:record.profile,memories});
+      const result = await learnerRequest({operation:'save',expectedAccount,revision:record.revision,approved:true,profile:record.profile,memories});
       if (owner !== currentLearnerContextOwner()) return;
       cacheLearnerContext(owner,result);
       dialog.close();

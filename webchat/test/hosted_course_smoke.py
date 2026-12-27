@@ -180,6 +180,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=PUBLIC)) as s
     learner_calls=[]
     def sync_memory(route):
         body=route.request.post_data_json
+        assert body['expectedAccount']=='synthetic'
         learner_calls.append(body)
         if body['operation']=='save':
             assert body['revision']==memory_record['revision'] and body['approved']

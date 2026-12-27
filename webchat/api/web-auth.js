@@ -99,8 +99,12 @@ export function createWebAuth({ env = process.env, fetcher = fetch, streamInfere
           }
           const subject = base.origin + ':' + data.user.id;
           if (action === 'learner') {
+            const {expectedAccount, ...payload} = req.body || {};
+            if ((payload.operation !== 'read' || expectedAccount !== undefined) && expectedAccount !== data.user.id) {
+              return res.status(409).json({ error: 'Your signed-in learner changed. Open Account again.' });
+            }
             learner ||= createLearnerStore(env);
-            const result = await learner(subject, req.body);
+            const result = await learner(subject, payload);
             return res.status(result.status).json(result.status === 200 ? result.record : { error: result.error });
           }
           return await streamInference({ req, res, identity: { subject, mode: 'hosted' } });

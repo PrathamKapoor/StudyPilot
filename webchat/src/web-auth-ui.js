@@ -318,7 +318,7 @@ async function syncAction(payload) {
   const owner = user?.id;
   syncStatus.textContent = 'Checking your learning profile…';
   try {
-    const record = await call('learner', payload);
+    const record = await call('learner', { ...payload, expectedAccount:owner });
     if (user?.id !== owner) return;
     cacheLearnerContext('account-'+encodeURIComponent(owner),record);
     renderSync(record);
