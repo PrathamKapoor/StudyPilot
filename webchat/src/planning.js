@@ -67,21 +67,25 @@ function glossaryEntries(sources){
  const definitions=[];
  const uncertain=/\b(?:not|no|never|false|incorrect|myth|untrue|might|maybe|possibly|sometimes|disputed|wrong|misconception|if|unless|cannot|except|actually|rumou?r)\b/i;
  for(const [index,source] of sources.entries()){
-  let page='',line=0,context='';
+  let page='',line=0,context='',previous=null,deniedList=false;
   for(const m of source.text.matchAll(/[^\n]+|\n/g)){
    if(m[0]==='\n'){line++;continue}
    const text=m[0].trim();
    if(!text)continue;
    const marker=text.match(/^\[Page (\d+)\]$/i);
-   if(marker){page=marker[1];context='';continue}
+   if(marker){page=marker[1];context='';previous=null;deniedList=false;continue}
    const parts=text.match(/^([\p{L}][\p{L} '\u2019-]{1,69}?)\s+(?:is defined as|refers to|means|denotes|is the term for)\s+([^.!?;]{15,245})[.]$/iu);
-   const caution=uncertain.test(text)||uncertain.test(context);
+   if(text.endsWith(':'))deniedList=uncertain.test(text);
+   if(previous&&/^(?:this|that|the previous|the above)\b/i.test(text)&&uncertain.test(text))warnings.push(previous);
+   previous=null;
+   const caution=deniedList||uncertain.test(text)||uncertain.test(context);
    context=text.endsWith(':')||uncertain.test(text)?text:'';
    if(!parts||caution){
     if(caution)warnings.push(' '+normalize(text)+' ');
     continue;
    }
    const [,term,meaning]=parts,key=normalize(term),value=normalize(meaning);
+   previous=key;
    if(!value||value.split(' ').length<4||(' '+value+' ').includes(' '+key+' '))continue;
    if(!meanings.has(key))meanings.set(key,new Set());
    meanings.get(key).add(value);
@@ -118,7 +122,12 @@ export function glossaryTopics(sources,entries=glossaryEntries(sources)){
 }
 function glossary(topic,sources,entries){
  const valid=entries??glossaryEntries(sources),wanted=normalize(topic);
- const selected=valid.find(d=>d.key===wanted);
+ const counts=new Map();
+ for(const d of valid){
+  if(!counts.has(d.index))counts.set(d.index,new Set());
+  counts.get(d.index).add(d.key);
+ }
+ const selected=valid.find(d=>d.key===wanted&&counts.get(d.index).size>=4);
  if(!selected)return;
  const peers=new Map(valid.filter(d=>d.index===selected.index&&d.key!==wanted).map(d=>[d.key,d.term]));
  if(peers.size<3)return;

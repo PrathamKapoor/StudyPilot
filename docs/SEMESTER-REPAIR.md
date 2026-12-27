@@ -56,7 +56,7 @@ Two separate read-only reviews of ab63854 used the same model family. Their scop
 
 ## Continuation evidence · 27 December 2026
 
-Retain the finding statuses above with these updates. The local suite now has 90 web, 33 desktop and 65 Python tests. The original diagnostic still passes all seven cases. Eight browser journeys passed against the built workspace. These results apply to the named scenarios only.
+Retain the finding statuses above with these updates. The local suite now has 91 web, 34 desktop and 65 Python tests. The original diagnostic still passes all seven cases. Eight browser journeys passed against the built workspace. These results apply to the named scenarios only.
 
 | Findings | Status | Additional evidence |
 | --- | --- | --- |
@@ -68,3 +68,7 @@ Retain the finding statuses above with these updates. The local suite now has 90
 | 19 | Blocked | Owner reached the account chooser on the previously authorized Preview. Mock callback, cancellation, expiry and sign-out checks passed. Personal Google consent, email and desktop browser return remain unverified. |
 
 The remaining rows retain their earlier scope. No release approval follows from these checks.
+
+### Rechecking the desktop week
+
+The first read-only review of 0750963 questioned the single daily slot. Splitting a 50-minute lesson over two days with a 30-minute daily cap is correct. Two short lessons and an evening start exposed lost capacity and suggestions in the past. The new academic.test.cjs case covers a partially occupied evening, an elapsed start minute and the daily limit. The planner now consumes available gaps between classes. Additional glossary cases reject a following retraction and lists of incorrect claims. A separate 5,000-plan check verified minute conservation, excluded busy intervals, daily limits and deadline feasibility, including 1,323 initially feasible schedules.

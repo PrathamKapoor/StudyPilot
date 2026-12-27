@@ -209,13 +209,25 @@ function studyWeek(term, courses, minutes = 30, now = new Date()) {
     const day = days[(date.getDay() + 6) % 7];
     const busy = term.timetable.filter(row => row.day === day);
     const time = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
-    let slot = 17 * 60;
-    const topic = topics[0], duration = Math.min(minutes, topic?.minutes || minutes);
-    while (slot + duration <= 21 * 60 && busy.some(row => slot < time(row.end) && slot + duration > time(row.start))) slot += 15;
-    if (slot + duration > 21 * 60 || !topic) continue;
-    const hhmm = String(Math.floor(slot / 60)).padStart(2, '0') + ':' + String(slot % 60).padStart(2, '0');
-    blocks.push({ day, time: hhmm, minutes: duration, title: topic.title, reason: topic.reason });
-    topic.minutes -= duration; if (topic.minutes <= 0) topics.shift();
+    const elapsed = now.getHours()*60 + now.getMinutes() + Number(!!(now.getSeconds() || now.getMilliseconds()));
+    let slot = Math.max(17 * 60, i === 0 ? elapsed : 0);
+    let remaining = minutes;
+    const conflicts = busy.map(row => [time(row.start), time(row.end)]).sort((a,b)=>a[0]-b[0]);
+    // Walk free intervals once. A short lesson can share the daily allowance with another course.
+    for (const [from, until] of [...conflicts, [21*60, 21*60]]) {
+      const end = Math.min(from, 21*60);
+      while (topics.length && slot < end && remaining > 0) {
+        const topic = topics[0], duration = Math.min(remaining, topic.minutes, end-slot);
+        const hhmm = String(Math.floor(slot / 60)).padStart(2, '0') + ':' + String(slot % 60).padStart(2, '0');
+        blocks.push({ day, time: hhmm, minutes: duration, title: topic.title, reason: topic.reason });
+        topic.minutes -= duration;
+        if (topic.minutes <= 0) topics.shift();
+        remaining -= duration;
+        slot += duration;
+      }
+      slot = Math.max(slot, until);
+      if (!remaining || !topics.length || slot >= 21*60) break;
+    }
   }
   return blocks;
 }

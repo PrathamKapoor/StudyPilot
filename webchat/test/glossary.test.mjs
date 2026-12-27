@@ -40,3 +40,13 @@ test('a glossary produces assessable modules unless a learner specifies an outli
   assert.equal(makeCourseDraft({...request,syllabus:rows[0][0]}).course.modules.length,1);
  }
 });
+
+test('a retraction following a definition and a list of false claims cannot become answer keys',()=>{
+ const rows=[...sets[0],...sets[1]];
+ const src=notes(rows);
+ const retracted=src.text.replace('ice.', 'ice.\nThe previous statement is incorrect.');
+ assert.equal(grounded('Moraine',[{...src,text:retracted}]),undefined);
+ assert.equal(grounded('Esker',[{...src,text:'Incorrect claims:\n'+src.text.split('\n').slice(1).join('\n')}]),undefined);
+ const single=notes(rows.slice(0,1));
+ assert.equal(grounded('Moraine',[single,src]).quiz.choices.length,4);
+});

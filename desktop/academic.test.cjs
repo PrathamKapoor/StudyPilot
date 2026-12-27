@@ -40,3 +40,14 @@ test('only approved policy fields and retained local memory are searchable', () 
   academic(data).disabledMemory = true;
   assert.equal(searchAcademic(data, 'balanced').length, 0);
 });
+
+test('weekly suggestions use remaining gaps, respect the daily ceiling and never schedule elapsed time',()=>{
+ const term={deadlines:[],timetable:[{day:'Sunday',start:'18:22',end:'20:40'}]};
+ const course={title:'Phonetics',progress:{},modules:[{lessons:[10,50].map((minutes,i)=>({id:String(i),title:'Lab '+i,minutes,requires:[]}))}]};
+ const result=studyWeek(term,[course],30,new Date(2026,11,27,18,1,30));
+ assert.deepEqual(result.map(({day,time,minutes})=>[day,time,minutes]),[
+  ['Sunday','18:02',10],['Sunday','18:12',10],['Sunday','20:40',10],['Monday','17:00',30]]);
+ const evening=studyWeek(term,[course],30,new Date(2026,11,27,21,0));
+ assert.equal(evening[0].day,'Monday');
+ assert.equal(evening.filter(b=>b.day==='Monday').reduce((sum,b)=>sum+b.minutes,0),30);
+});
