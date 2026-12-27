@@ -47,3 +47,10 @@ test('correcting an approved fact keeps its revoked recipients revoked', async (
  assert.deepEqual(next[0].roles, ['tutor']);
  assert.deepEqual(relevantMemories({memories:next}, 'planner', 'AVL deletion'), []);
 });
+
+test('correcting study availability preserves its existing recipient restrictions', async () => {
+ const {applyReviewedMemories} = await import('../src/memory-candidates.js');
+ const previous = {kind:'study-preference', topic:'Study availability', value:'20 minutes every day', roles:['planner']};
+ const updated = {kind:'study-preference', topic:'Study availability', value:'45 minutes every evening', source:'conversation'};
+ assert.deepEqual(applyReviewedMemories([previous],[updated]), [{...updated,roles:['planner']}]);
+});

@@ -36,8 +36,11 @@ export function reviewStudyMemories(text, status, continueAsChat) {
     const topic = document.createElement('input');
     topic.value = candidate.topic;
     topic.maxLength = 80;
-    topic.setAttribute('aria-label',candidate.kind === 'difficulty' ? 'Topic to practise' : 'Topic you already know');
-    label.append(checked, candidate.kind === 'difficulty' ? 'Practise ' : 'Already know ');
+    const description = candidate.kind === 'difficulty' ? 'Practise ' :
+      candidate.kind === 'prior-knowledge' ? 'Already know ' : candidate.value + ' · ';
+    topic.setAttribute('aria-label',candidate.kind === 'difficulty' ? 'Topic to practise' :
+      candidate.kind === 'prior-knowledge' ? 'Topic you already know' : 'Preference topic');
+    label.append(checked, description);
     group.append(label,topic);
     return {group,checked,topic,candidate};
   });

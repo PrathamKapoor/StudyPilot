@@ -158,5 +158,6 @@ test('a learner can review separate strengths and weaknesses from a longer intro
   const request = 'I am a third-year IT student. I have 45 minutes every evening. I understand BSTs but struggle with AVL deletion and Red-Black rotations.';
   assert.deepEqual(suggestStudyMemories(request).map(({kind, topic}) => [kind, topic]), [
     ['prior-knowledge', 'BSTs'], ['difficulty', 'AVL deletion'], ['difficulty', 'Red-Black rotations'],
+    ['study-preference', 'Study availability'],
   ]);
 });

@@ -5,7 +5,7 @@ const statement = /^(?:i\s+)?(?:(already\s+(?:know|understand)|(?:know|understan
 export function suggestStudyMemories(text) {
   if (typeof text !== 'string' || text.length > 500 || !/^\s*i\s+/i.test(text) ||
       /[\r\n"“”<>]|https?:|@|\b(?:today|this session|temporarily|just for)\b/i.test(text)) return [];
-  return text.split(/(?:[.!?]\s+|\s+(?:but|and i)\s+)/i).slice(0,8).flatMap(clause => {
+  const candidates = text.split(/(?:[.!?]\s+|\s+(?:but|and i)\s+)/i).slice(0,8).flatMap(clause => {
     const match = statement.exec(clause.trim().replace(/[.!]$/,''));
     if (!match) return [];
     const topics = (match[2] || match[3]).replace(/\s+now$/i,'').split(/\s+and\s+/i);
@@ -16,16 +16,25 @@ export function suggestStudyMemories(text) {
         value:match[3] ? 'I would like more practice with this topic.' : 'I already understand this topic.'}];
     });
   });
+  const availability = /\bi\s+have\s+(\d{1,3})\s+minutes?\s+(?:each|every)\s+(day|evening|morning)\b/i.exec(text);
+  if (availability && Number(availability[1]) >= 5 && Number(availability[1]) <= 120) {
+    candidates.push({kind:'study-preference', topic:'Study availability',
+      value:`${Number(availability[1])} minutes every ${availability[2].toLowerCase()}`});
+  }
+  return candidates;
 }
 
 export function applyReviewedMemories(existing, approved) {
-  const keys = new Set(approved.map(memory => academicTopicKey(memory.topic)));
   const isMastery = memory => ['prior-knowledge','difficulty'].includes(memory.kind);
-  const retained = existing.filter(memory => !isMastery(memory) || !keys.has(academicTopicKey(memory.topic)));
+  const retained = existing.filter(memory => {
+    const matching = approved.some(next => academicTopicKey(next.topic) === academicTopicKey(memory.topic) &&
+      (next.kind === memory.kind || (isMastery(next) && isMastery(memory))));
+    return !matching;
+  });
   const reviewed = approved.map(memory => {
     const key = academicTopicKey(memory.topic);
-    const restrictions = existing.filter(previous => isMastery(previous) &&
-      academicTopicKey(previous.topic) === key && Array.isArray(previous.roles));
+    const restrictions = existing.filter(previous => (previous.kind === memory.kind ||
+      (isMastery(previous) && isMastery(memory))) && academicTopicKey(previous.topic) === key && Array.isArray(previous.roles));
     if (!restrictions.length) return memory;
     // Correcting a fact must not widen any of its existing permissions.
     return { ...memory, roles: restrictions[0].roles.filter(role =>
