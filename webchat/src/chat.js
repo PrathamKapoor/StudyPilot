@@ -131,12 +131,23 @@ function clearMaterials(){
 }
 import {interpretStudyRequest} from './study-intent.js';
 
-function review(offerMemory = true){
- if(working)throw Error('A request is running.');
+import {classifySemanticIntent} from './semantic-client.js';
+
+let pendingInterpretation;
+async function review(offerMemory = true){
+ if(working || pendingInterpretation===epoch)throw Error('A request is running.');
  const q=$('chat-question').value.trim();
  if(!q)throw Error('Enter a question.');
- if(offerMemory && !embedded && reviewStudyMemories(q,status,()=>review(false)))return;
- const plan=interpretStudyRequest(q);
+ if(offerMemory && !embedded && reviewStudyMemories(q,status,()=>run(()=>review(false))))return;
+ let plan=interpretStudyRequest(q);
+ if(!embedded && !plan.codeLike && plan.type==='general_conversation'){
+  const generation=epoch;
+  pendingInterpretation=generation;
+  const semantic=await classifySemanticIntent(q);
+  if(pendingInterpretation===generation)pendingInterpretation=undefined;
+  if(epoch!==generation || $('chat-question').value.trim()!==q)return;
+  if(semantic)plan=interpretStudyRequest(q,{semanticIntent:semantic.type});
+ }
  if(!embedded&&plan.type==='create_course'&&!plan.codeLike){
   if(plan.needsClarification){status('Which subject should the course cover? Add its full name to your request.');$('chat-question').focus();return}
   openPlanner(plan.topic.slice(0,100),plan.original);
@@ -221,7 +232,7 @@ $('chat-upload').onchange=()=>run(upload);$('syllabus-fetch').onclick=()=>run(sy
 $('chat-forget').onclick=clearMaterials;$('chat-new').onclick=()=>{if(working)return;if(remember||!messages.length||confirm('Clear this conversation and linked passages?')){resetThread();threadId=crypto.randomUUID();closePlanner();drawHistory();status('New conversation. Materials remain available.');pane('chat');$('chat-question').focus()}};
 $('chat-search-btn').onclick=()=>run(search);$('chat-link').onclick=()=>run(()=>{if(selected===null)return;const m=materials[selected],selection=window.getSelection(),pre=$('chat-file-text'),txt=selection&&pre.contains(selection.anchorNode)&&pre.contains(selection.focusNode)?selection.toString():'';addLink(m.label+(txt?' · selection':' · first passage'),txt||m.text)});
 $('chat-save').onclick=()=>{const blob=new Blob([messages.map(m=>m.role+':\n'+m.text).join('\n\n')],{type:'text/plain'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='StudyPilot-conversation.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),500)};
-$('chat-question').addEventListener('input',()=>{if(!working)emotion('listening','I’m listening.')});$('chat-review').onclick=()=>run(review);$('chat-stop').onclick=()=>activeRequest?.abort();$('chat-retry').onclick=()=>run(()=>{if(retry){$('chat-question').value=retry.question;review()}});$('chat-consent').onclose=()=>{if($('chat-consent').returnValue==='send')run(send);else pending=null};$('chat-outbound').oninput=updateCount;$('chat-question').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();run(review)}};
+$('chat-question').addEventListener('input',()=>{if(!working)emotion('listening','I’m listening.')});$('chat-review').onclick=()=>run(review);$('chat-stop').onclick=()=>activeRequest?.abort();$('chat-retry').onclick=()=>run(()=>{if(retry){$('chat-question').value=retry.question;return review()}});$('chat-consent').onclose=()=>{if($('chat-consent').returnValue==='send')run(send);else pending=null};$('chat-outbound').oninput=updateCount;$('chat-question').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();run(review)}};
 const archiveKey=scopedKey('studypilot-chat-history-v1');
 function latestArchive(){return JSON.parse(localStorage.getItem(archiveKey)||'[]').filter(e=>Date.now()-e.updated<idleLimit*60000)}
 function syncArchive(){

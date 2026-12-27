@@ -17,3 +17,4 @@ desktop/geist-license.txt
 hosted/sprite-worker/backend/state/
 *.gguf
 /webchat/public/
+/webchat/semantic-assets/

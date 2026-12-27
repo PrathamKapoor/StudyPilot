@@ -59,3 +59,27 @@ test('220 varied local benchmark utterances retain their subject and route safel
  assert.ok(correct/total >= 0.95, 'correct routes: '+correct+' / '+total);
  console.log('Locally authored benchmark: '+correct+' / '+total+' matching intents.');
 });
+
+test('local classifier recognizes indirect requests across unseen subjects without rewriting the message', () => {
+ for (const [type,query] of [
+  ['create_course','I would appreciate a beginner curriculum in marine ecology'],
+  ['generate_quiz','Could you put my knowledge of medieval textiles to the test?'],
+  ['modify_course','Could we drop the introductory unit from our current ceramics course?'],
+  ['analyse_syllabus','What does my printed syllabus expect me to cover?'],
+  ['explain_concept','Mujhe plate tectonics samjhao please'],
+ ]) {
+  const result=interpretStudyRequest(query);
+  assert.equal(result.type,type,query);
+  assert.equal(result.original,query);
+ }
+});
+
+test('a validated semantic intent can resolve a lexical abstention', () => {
+  const input = 'Can you organise a learning path on sediment transport?';
+  assert.equal(interpretStudyRequest(input).type, 'general_conversation');
+  const request = interpretStudyRequest(input, {semanticIntent:'create_course'});
+  assert.equal(request.type, 'create_course');
+  assert.equal(request.topic, 'sediment transport');
+  assert.equal(request.original, input);
+  assert.equal(interpretStudyRequest('x = sin(t)', {semanticIntent:'create_course'}).codeLike, true);
+});

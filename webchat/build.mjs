@@ -1,5 +1,6 @@
+import {checkSemanticAsset, semanticAssets} from './prepare-semantic-assets.mjs';
 import {build} from 'esbuild';
-import {mkdir,copyFile,readFile,writeFile} from 'node:fs/promises';
+import {mkdir,copyFile,readFile,writeFile,stat} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {buildLanding} from './build-landing.mjs';
 await mkdir('public/dist',{recursive:true});
@@ -17,7 +18,26 @@ await Promise.all([
   copyFile('node_modules/geist/LICENSE.txt','public/assets/geist-license.txt'),
   copyFile('src/react-bits/LICENSE.md','public/assets/react-bits-license.md'),
 ]);
-await build({entryPoints:['src/chat.js'],bundle:true,jsx:'automatic',format:'esm',outfile:'public/dist/chat.js',minify:true,target:'chrome120'});
-await build({entryPoints:['src/course.js'],bundle:true,format:'esm',outfile:'public/dist/course.js',minify:true,target:'chrome120'});
+const semantic = process.env.STUDYPILOT_LOCAL_EMBEDDINGS !== '0' && await stat('semantic-assets').then(info => info.isDirectory(), error => {
+  if (error.code === 'ENOENT') return false;
+  throw error;
+});
+const semanticDefine = {__STUDYPILOT_EMBEDDINGS__: JSON.stringify(semantic)};
+if (semantic) {
+  const destination = 'public/dist/semantic';
+  await mkdir(destination, {recursive: true});
+  for (const name of Object.keys(semanticAssets)) {
+    const bytes = await readFile('semantic-assets/' + name);
+    checkSemanticAsset(name, bytes);
+    await writeFile(destination + '/' + name, bytes);
+  }
+  for (const extension of ['mjs','wasm']) {
+    const name = 'ort-wasm-simd-threaded.' + extension;
+    await copyFile('node_modules/onnxruntime-web/dist/' + name, destination + '/' + name);
+  }
+  await build({entryPoints:['src/semantic-worker.js'],bundle:true,format:'esm',outfile:'public/dist/semantic-worker.js',minify:true,target:'chrome120'});
+}
+await build({entryPoints:['src/chat.js'],define:semanticDefine,bundle:true,jsx:'automatic',format:'esm',outfile:'public/dist/chat.js',minify:true,target:'chrome120'});
+await build({entryPoints:['src/course.js'],define:semanticDefine,bundle:true,format:'esm',outfile:'public/dist/course.js',minify:true,target:'chrome120'});
 await build({entryPoints:['src/entry.js','src/web-auth-ui.js','src/workspace-account.js'],bundle:true,format:'esm',outdir:'public/dist',minify:true,target:'chrome120'});
 await copyFile('node_modules/pdfjs-dist/build/pdf.worker.min.mjs','public/dist/pdf.worker.min.mjs');

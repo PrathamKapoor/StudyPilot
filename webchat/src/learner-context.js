@@ -17,6 +17,7 @@ export function cacheLearnerContext(owner, record) {
     if (revision > record.revision) return;
     localStorage.setItem(revisionKey(owner), String(record.revision));
     sessionStorage.setItem(learnerContextKey, JSON.stringify({owner,record}));
+    document.dispatchEvent(new Event('studypilot:learner-context-changed'));
   } catch { /* Sync works if the device cannot cache the record. */ }
 }
 

@@ -1,7 +1,7 @@
 name: Web learning workspace verification
 on:
   push:
-    branches: [main, desktop/student-course-player, repair/astra-semester]
+    branches: [main, desktop/student-course-player, feature/portable-learner-memory]
     paths: ['webchat/**', '.github/workflows/web.yml']
   pull_request:
     paths: ['webchat/**', '.github/workflows/web.yml']
@@ -46,3 +46,11 @@ jobs:
       - run: python test/catalog_sources_smoke.py
       - run: python test/guest_transfer_smoke.py
       - run: python test/hosted_course_smoke.py
+      - run: python test/memory_center_smoke.py
+      - uses: actions/cache@v4
+        with:
+          path: webchat/semantic-assets
+          key: semantic-assets-${{ hashFiles('webchat/prepare-semantic-assets.mjs') }}
+      - run: node prepare-semantic-assets.mjs
+      - run: npm run build
+      - run: python test/semantic_browser_smoke.py

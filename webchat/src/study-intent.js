@@ -1,3 +1,4 @@
+import { classifyStudyLanguage } from './intent-language.js';
 
 const corrections = {
   cource: 'course', corse: 'course', cors: 'course', lean: 'learn', lern: 'learn',
@@ -21,7 +22,7 @@ function planningTopic(text) {
 }
 
 /** Classify locally without sending the original or rewriting code and mathematical symbols. */
-export function interpretStudyRequest(original, { topic: currentTopic = '' } = {}) {
+export function interpretStudyRequest(original, { topic: currentTopic = '', semanticIntent = null } = {}) {
   const input = original.trim();
   const codeLike = /[\x60=]|(?:^|\s)(?:def |function |SELECT )|https?:\/\//i.test(input);
   const words = codeLike ? input : input.replace(/[a-z]+/gi, word => {
@@ -56,11 +57,22 @@ export function interpretStudyRequest(original, { topic: currentTopic = '' } = {
       subject = request.replace(/^(?:explain|describe|define|compare|contrast|solve|calculate|revise|review|what is|what are)\s+/i, '');
     }
   }
+  const classified = !codeLike && type === 'general_conversation'
+    ? classifyStudyLanguage(request, {topic:currentTopic}) : null;
+  const lexicalType = classified?.type;
+  const fallback = !codeLike && type === 'general_conversation' ? semanticIntent : null;
+  const interpretedType = lexicalType && lexicalType !== 'general_conversation' ? lexicalType : fallback;
+  if (interpretedType) {
+    type = interpretedType;
+    const explicitSubject = /\b(?:in|on|about|covering)\s+(.+)$/i.exec(request)?.[1];
+    subject = type === 'create_course' ? explicitSubject || currentTopic : request;
+  }
   if (!subject || /^(?:this|that|it|again|what we just studied|this explain again)[.!?]*$/i.test(subject)) subject = currentTopic;
   const normalized = codeLike ? subject : studyAliases.reduce((text, [pattern, label]) => text.replace(pattern, label), subject);
   const topic = normalized.replace(/[?!]+$/, '').trim();
   return {
     type, original, topic, codeLike,
+    ...(classified ? { classification: classified } : {}),
     needsClarification: type === 'create_course' && (!topic || /^[a-z]{2,3}$/i.test(topic) && !/^(AVL|SQL|HTML|CSS|DSA|TCP)$/i.test(topic)),
   };
 }

@@ -1,0 +1,111 @@
+/* Development exemplars describe capabilities, with no evaluation utterances. */
+export const intentExamples = {
+  create_course: [
+    'I would like a beginner curriculum in a new subject', 'put together a course for a complete beginner',
+    'set up a course with weekly lessons', 'design an introductory learning pathway',
+    'lay out a self paced program from the foundations', 'turn this topic into a structured course',
+    'mujhe poora course shuru se padhna hai',
+  ],
+  modify_course: [
+    'drop the introductory unit from our current course', 'remove this chapter from the lesson plan',
+    'swap the next module for a deeper lesson', 'make the existing course shorter',
+    'revise the contents of the current course', 'add harder exercises to the current lesson',
+    'is course se pehla chapter hata do',
+  ],
+  explain_concept: [
+    'walk me through how this works', 'I am confused about the basic idea',
+    'why is this true in a simple example', 'put this concept into simpler words',
+    'mujhe yeh samjhao please', 'ye samajh nahi aaya dobara batao',
+    'make sense of this unfamiliar idea in plain language',
+  ],
+  solve_question: [
+    'work out the answer step by step', 'find the value and show your working',
+    'calculate the result using the given values', 'prove that the expression is true',
+    'solve this exercise with an explanation', 'iska answer nikal do',
+  ],
+  generate_quiz: [
+    'put my knowledge of this topic to the test', 'give me a few questions to check my understanding',
+    'challenge me with some practice problems', 'prepare multiple choice questions and an answer key',
+    'make a practice test for the chapter', 'ask me questions one by one', 'mera test lo',
+  ],
+  revise_topic: [
+    'brush up on a topic that I already studied', 'help me remember what we covered',
+    'go over the key points again before my exam', 'run a quick recap of the material',
+    'help me review this topic again', 'kal ke exam ke liye revision karao',
+  ],
+  compare_topics: [
+    'show the similarities and differences between the two', 'which one is better under these conditions',
+    'put both ideas side by side', 'contrast the advantages of the two options',
+    'how does one differ from the other', 'dono mein farak kya hai',
+  ],
+  create_timetable: [
+    'fit my subjects into a weekly schedule', 'set up a calendar around my fixed commitments',
+    'map out when I should study each subject', 'build a timetable with time for breaks',
+    'block out study slots over the next few days', 'mera padhai ka timetable bana do',
+  ],
+  reschedule_session: [
+    'move the planned session to another day', 'push the scheduled review back to tomorrow',
+    'I cannot make this time slot so rearrange it', 'move the appointment to the weekend',
+    'change the time of my existing study block', 'kal wala session saturday ko kar do',
+  ],
+  analyse_syllabus: [
+    'what does the syllabus expect me to learn', 'make sense of my syllabus for this class',
+    'extract the requirements and grading from this outline', 'identify the major units in the curriculum document',
+    'break down what is covered by my syllabus', 'syllabus dekh kar topics batao',
+  ],
+  find_resources: [
+    'point me to good reading on the subject', 'where can I find useful textbooks and readings',
+    'recommend reliable sources to learn from', 'give me links to lectures and papers',
+    'can you suggest something to read next', 'padhne ke liye resources batao',
+  ],
+  general_conversation: [
+    'I had a really interesting day in class', 'hello how are you doing',
+    'I appreciate the help thank you', 'my professor talked about something funny',
+    'I feel great about the exam now', 'what a busy week at school',
+  ],
+};
+
+const stop = new Set(['a','an','the','to','of','for','in','my','me','i','it','this','that','please','is','you','could','can','would','do','our']);
+const stem = word => word.length > 4 ? word.replace(/(?:ing|ed|s)$/,'') : word;
+function terms(text) {
+  return (text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
+    .filter(word => !stop.has(word)).map(stem);
+}
+function features(text) {
+  const words = terms(text);
+  const output = new Map();
+  function set(value, weight) { output.set(value,Math.max(output.get(value) ?? 0,weight)); }
+  words.forEach((word,index) => {
+    set('w:' + word,1);
+    if (index) set('b:' + words[index-1] + ' ' + word,1.5);
+    const framed = '^' + word + '$';
+    if (word.length >= 4) for (let i=0;i<=framed.length-3;i++) set('c:' + framed.slice(i,i+3),.3);
+  });
+  return output;
+}
+
+const prototypes = Object.entries(intentExamples).flatMap(([type,examples]) =>
+  examples.map(example => ({type,vector:features(example)})));
+const frequencies = new Map();
+for (const {vector} of prototypes) for (const feature of vector.keys()) {
+  frequencies.set(feature,(frequencies.get(feature) ?? 0) + 1);
+}
+const idf = key => Math.log(1 + (prototypes.length+1)/((frequencies.get(key) ?? 0)+1));
+const norm = vector => Math.hypot(...[...vector].map(([key,value]) => value*idf(key)));
+for (const prototype of prototypes) prototype.norm = norm(prototype.vector);
+
+export function classifyStudyLanguage(text, {topic = ''} = {}) {
+  const query = features(text);
+  const length = norm(query);
+  if (!length) return null;
+  const scores = new Map();
+  for (const {type,vector,norm:referenceLength} of prototypes) {
+    let dot = 0;
+    for (const [key,value] of query) if (vector.has(key)) dot += value*vector.get(key)*idf(key)**2;
+    const score = dot/(length*referenceLength) + (topic && type === 'modify_course' && dot > 0 ? .025 : 0);
+    scores.set(type,Math.max(scores.get(type) ?? 0,score));
+  }
+  const [[type,score], [,runnerUp]] = [...scores].sort((a,b)=>b[1]-a[1]);
+  if (score < .14 || score-runnerUp < .025) return null;
+  return {type,score,margin:score-runnerUp};
+}

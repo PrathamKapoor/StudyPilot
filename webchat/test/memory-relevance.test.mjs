@@ -118,3 +118,27 @@ test('a delayed review proposal cannot commit a newly elapsed block', async () =
   assert.equal(addsElapsedBlock([old,added],[old],now),true);
   assert.equal(addsElapsedBlock([old,future],[old],now),false);
 });
+
+test('study memory matches tutoring language and keeps parallel concept operations separate', () => {
+  const memorySet=[...rows,memory('Red-Black insertion'),memory('Red-Black rotations')];
+  assert.deepEqual(retrieve('Help me with AVL deletion before my exam.',memorySet),['AVL deletion']);
+  assert.deepEqual(retrieve('How do I remove a node from an AVL tree?',memorySet),['AVL deletion']);
+  assert.deepEqual(new Set(retrieve('AVL deletion and Red-Black insertion.',memorySet)),new Set(['AVL deletion','Red-Black insertion']));
+});
+
+test('the embedding input is restricted before semantic scoring', async () => {
+  const { semanticAcademicCandidates } = await import('../src/academic-memory.js');
+  const source = { owner:'learner-a', roles:['planner'] };
+  const input = {memories:[
+    memory('AVL rotations', source),
+    memory('DNA deletion', source),
+    memory('AVL foreign', {...source, owner:'learner-b'}),
+    memory('AVL unrestricted by caller', {...source, roles:['tutor']}),
+    memory('AVL expired', {...source, expiresAt:'2020-01-01'}),
+    memory('AVL deleted', {...source, id:'one', revision:1}),
+    memory('AVL deleted', {...source, id:'one', revision:2, revoked:true}),
+    memory('AVL unapproved', {...source, approved:false}),
+  ]};
+  assert.deepEqual(names(semanticAcademicCandidates(input, 'planner',
+    'AVL insertion and deletion, without rotations', {owner:'learner-a'})), []);
+});

@@ -1,3 +1,4 @@
+import { lexicalTerms, makeAcademicLexicalRanker } from './academic-lexical.js';
 const concepts = [
   ['algorithms', 'computing', null, /\b(?:dsa|data structures?(?: and algorithms?)?)\b/g],
   ['search-tree', 'computing', 'algorithms', /\b(?:binar(?:y|ies) (?:search )?trees?|bsts?)\b/g],
@@ -15,9 +16,9 @@ const concepts = [
 const graph = new Map(concepts.map(([id, discipline, parent]) => [id, {discipline, parent}]));
 const glue = new Set(['a','an','the','and','or','of','to','for','on','in','my','with','please','explain',
   'teach','help','me','review','practice','about','especially','focus','focusing','basics','fundamentals',
-  'tree','trees','what','how','does','work','need','but']);
+  'tree','trees','what','how','do','does','from','i','work','need','but','can','could','would','please']);
 const operations = [
-  ['deletion', /\b(?:delet(?:e|ing|ions?)|node removals?|removing nodes?)\b/g],
+  ['deletion', /\b(?:delet(?:e|ing|ions?)|node removals?|remov(?:e|ing) (?:a |the )?nodes?)\b/g],
   ['rotation', /\b(?:rotat(?:e|ing|ions?))\b/g],
   ['insertion', /\b(?:insert(?:ing|ions?)?)\b/g],
   ['normalization', /\bnormal(?:ization|isation)\b/g],
@@ -42,7 +43,13 @@ function analyze(value) {
   return {focus, terms, key:[...focus, ...terms].join(' ')};
 }
 
-function relation(query, memory) {
+function splitStudyConcepts(clause) {
+  return clause.split(/\s+(?:and|versus|vs\.?|compared with)\s+/i)
+    .map(part => part.replace(/\b(?:before|for) (?:my |the )?(?:upcoming )?(?:exam|test|assessment)\b.*$/i,'').trim())
+    .filter(Boolean);
+}
+
+function relation(query, memory, lexical = () => 0) {
   if (!query.key || !memory.key) return 0;
   const genericOperation = !query.focus.length && query.terms.length === 1 &&
     operations.some(([operation]) => query.terms[0] === operation);
@@ -59,14 +66,9 @@ function relation(query, memory) {
       return 0;
     })));
   }
-  // Outside the taxonomy, require several anchors and coverage of most of the
-  // stored topic. Treat reversed word order and light inflection as equivalent.
-  const stem = term => term.length > 4 ? term.replace(/(?:ies|s)$/,(suffix) => suffix === 'ies' ? 'y' : '') : term;
-  const wanted = new Set(query.terms.map(stem));
-  const known = new Set(memory.terms.map(stem));
-  const shared = [...known].filter(term => wanted.has(term)).length;
-  if (shared < 2 || shared / known.size < 2/3 || shared / wanted.size < .4) return 0;
-  return 60 + shared / known.size * 10;
+  // Lexical relevance supplements known relationships for technical prose.
+  // A match across two explicitly different disciplines is rejected above.
+  return lexical(lexicalTerms(query.terms),lexicalTerms(memory.terms));
 }
 
 const roleKinds = {
@@ -87,16 +89,31 @@ function visible(row, options) {
   return Object.hasOwn(keys,row.scope) && Boolean(row.scopeId) && row.scopeId === options[keys[row.scope]];
 }
 
-export function rankAcademicMemories(snapshot, role, topic, options = {}) {
-  if (!Object.hasOwn(roleKinds,role) || typeof topic !== 'string' || topic.length > 180) return [];
-  const context = {now:Date.now(), ...options};
+function academicClauses(topic) {
   const positive = [], negative = [];
   for (const clause of topic.split(/[,;]/)) {
     const [included,...excluded] = clause.split(/\b(?:skip|exclude|except|not|without)\b/i);
     positive.push(included);
     negative.push(...excluded);
   }
-  const query = analyze(positive.join(' '));
+  return { positive, negative };
+}
+
+export function positiveStudyQueries(topic) {
+  const { positive } = academicClauses(topic);
+  return [...new Set(positive.flatMap(splitStudyConcepts))].slice(0, 4);
+}
+
+function academicContext(snapshot, role, topic, options) {
+  if (!Object.hasOwn(roleKinds,role) || typeof topic !== 'string' || topic.length > 180) return null;
+  const context = {now:Date.now(), ...options};
+  const { positive, negative } = academicClauses(topic);
+  const combined = analyze(positive.join(' '));
+  const parts = positive.flatMap(splitStudyConcepts).map(analyze);
+  const queries = parts.length > 1 && parts.every(part => part.focus.length || part.terms.length >= 2)
+    ? parts : [analyze(splitStudyConcepts(positive.join(' ')).join(' '))];
+  // The complete canonical phrase still covers names such as Data Structures and Algorithms.
+  if (!combined.terms.length && combined.focus.length === 1) queries.push(combined);
   const excluded = negative.map(analyze);
   const records = new Map();
   const versions = new Map();
@@ -126,15 +143,41 @@ export function rankAcademicMemories(snapshot, role, topic, options = {}) {
     }
     if (!prior || updated > prior.updated) records.set(key,{ row, subject, updated });
   }
-  return [...records.values()].flatMap(({row,subject,updated,ambiguous}) => {
-    if (ambiguous || !roleKinds[role].includes(row.kind) ||
-        excluded.some(part => part.key && (relation(part,subject) >= 65 ||
-          (!part.focus.length && part.terms.length === 1 && subject.terms.includes(part.terms[0]))))) return [];
-    const related = relation(query,subject);
-    if (related < 60) return [];
+  const eligible = [...records.values()].filter(({row,subject,ambiguous}) =>
+    !ambiguous && roleKinds[role].includes(row.kind) &&
+    !excluded.some(part => part.key && (relation(part,subject) >= 65 ||
+       (!part.focus.length && part.terms.length === 1 && subject.terms.includes(part.terms[0])))));
+  return {eligible, queries, context};
+}
+
+function semanticCandidate(queries, subject) {
+  return queries.some(query => query.key &&
+    (query.focus.length === 0 || subject.focus.length === 0 ||
+      query.focus.some(wanted => subject.focus.some(known =>
+        wanted === known || parents(known).includes(wanted) || parents(wanted).includes(known)))) &&
+    !(!query.focus.length && query.terms.length < 2));
+}
+
+export function semanticAcademicCandidates(snapshot, role, topic, options = {}) {
+  const state = academicContext(snapshot, role, topic, options);
+  if (!state) return [];
+  return state.eligible.filter(({subject}) => semanticCandidate(state.queries, subject))
+    .slice(0, 48).map(({row}) => row);
+}
+
+export function rankAcademicMemories(snapshot, role, topic, options = {}) {
+  const state = academicContext(snapshot, role, topic, options);
+  if (!state) return [];
+  const {eligible, queries, context} = state;
+  const lexical = makeAcademicLexicalRanker(eligible.map(({subject}) => lexicalTerms(subject.terms)));
+  return eligible.flatMap(({row,subject,updated}) => {
+    const related = Math.max(0,...queries.map(query => relation(query,subject,lexical)));
+    const semantic = semanticCandidate(queries, subject) ? options.semanticScores?.get(row.topic) : null;
+    const relevance = related >= 60 ? related : Number.isFinite(semantic) && semantic >= .5 ? 52 + semantic * 7 : 0;
+    if (!relevance) return [];
     const confidence = Number.isFinite(row.confidence) ? Math.max(0,Math.min(1,row.confidence)) : .5;
     const recency = updated ? 1 / (1 + Math.max(0,context.now-updated)/2592000000) : 0;
-    return [{row, key:subject.key, score:related + confidence*2 + recency}];
+    return [{row, key:subject.key, score:relevance + confidence*2 + recency}];
   }).sort((a,b) => b.score-a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0) ||
     (a.row.kind < b.row.kind ? -1 : a.row.kind > b.row.kind ? 1 : 0) ||
     (a.row.value < b.row.value ? -1 : a.row.value > b.row.value ? 1 : 0))

@@ -80,7 +80,8 @@ export function mountHistory(node: HTMLElement, onOpen: (id: string) => void) {
 }
 
 import {starterTopics} from './study-intent.js';
-import {academicMemoryPacket, localLearnerContext} from './learner-context.js';
+import {academicMemoryPacket, currentLearnerContextOwner, localLearnerContext} from './learner-context.js';
+import {findRelatedLearningMemories} from './semantic-memory.js';
 
 const draftKey = scopedKey('studypilot-web-planning-v1');
 const defaults: Answers = { topic: '', level: 'Starting out', minutes: 25, deadline: '', syllabus: '' };
@@ -108,6 +109,20 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
   const quickOutline = Boolean(original && /\b(?:especially|focusing on|focus on|with emphasis on)\b/i.test(topic));
   const [context] = useState(() => academicMemoryPacket(localLearnerContext(), 'planner', topic));
   const practice = context.memories.filter(memory => memory.kind === 'difficulty');
+  const [memoryStatus, setMemoryStatus] = useState('');
+  const [related, setRelated] = useState<{topic:string; kind:string}[]>([]);
+  const [searchingMemories, setSearchingMemories] = useState(false);
+  const memoryRequest = useRef(0);
+  useEffect(() => {
+    const clear = () => { memoryRequest.current++; setRelated([]); setMemoryStatus(''); setSearchingMemories(false); };
+    window.addEventListener('storage', clear);
+    document.addEventListener('studypilot:learner-context-changed', clear);
+    return () => {
+      memoryRequest.current++;
+      window.removeEventListener('storage', clear);
+      document.removeEventListener('studypilot:learner-context-changed', clear);
+    };
+  }, []);
   const [answers, setAnswers] = useState<Answers>(() => resume ? stored.answers : {
     ...defaults, minutes: context.preferences.dailyMinutes ?? defaults.minutes, topic, syllabus: quickOutline ? [starterTopics(topic),
       ...practice.map(memory => 'Guided practice with ' + memory.topic)].join('\n') : '',
@@ -143,6 +158,19 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
   const [progress,setProgress] = useState('');
   const nextModule=hosted?.outline.modules[hosted.modules.length];
   const moduleInput=hosted&&nextModule?{...hosted.intent,moduleId:nextModule.id,outline:hosted.outline}:null;
+
+  async function findMemories() {
+    const requestId = ++memoryRequest.current;
+    const objective = answers.topic;
+    setSearchingMemories(true);
+    setRelated([]);
+    setMemoryStatus('Checking approved memories on this device.');
+    const result = await findRelatedLearningMemories(objective, 'planner');
+    if (requestId !== memoryRequest.current) return;
+    setRelated(result);
+    setSearchingMemories(false);
+    setMemoryStatus(result.length ? 'Related approved memories' : 'No related approved memories found.');
+  }
 
   const level = answers.level === 'Reviewing' ? 'review' : answers.level === 'Some experience' ? 'intermediate' : 'beginner';
   const urls = publicUrls.trim().split(/\s+/).filter(Boolean);
@@ -224,6 +252,12 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
     } catch { setError('The browser could not save this draft.'); }
   }
   function edit(patch: Partial<Answers>, fromOnlineOutline = false) {
+    if (patch.topic !== undefined && patch.topic !== answers.topic) {
+      memoryRequest.current++;
+      setRelated([]);
+      setMemoryStatus('');
+      setSearchingMemories(false);
+    }
     if (!fromOnlineOutline && Object.entries(patch).some(([key,value])=>answers[key as keyof Answers] !== value)) {
       request.current?.abort('preferences-changed');
       if (hosted) {
@@ -323,6 +357,11 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
         <h2>{advanced ? 'Planning preferences' : questions[step - 1]}</h2>
         {quickOutline && <p>Let’s plan a course on <strong>{answers.topic}</strong>. Review the provisional outline and adjust it to fit your goals.</p>}
         {quickOutline && practice.length > 0 && <p>Added practice based on your approved learning memories. It stays in the local outline.</p>}
+        {currentLearnerContextOwner() && answers.topic && <div>
+          <button type="button" className="secondary" disabled={searchingMemories} onClick={findMemories}>Find related learning memories</button>
+          <p role="status">{memoryStatus}</p>
+          {related.length > 0 && <ul>{related.map((memory, index) => <li key={index}>{memory.topic}</li>)}</ul>}
+        </div>}
         {quickOutline && !hosted && !online && <fieldset>
           <legend>Tell Pip what to change</legend>
           <label>Change this outline<input value={editRequest} maxLength={160} onChange={event => {
