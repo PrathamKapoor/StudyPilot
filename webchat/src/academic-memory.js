@@ -110,6 +110,13 @@ function academicContext(snapshot, role, topic, options) {
   const { positive, negative } = academicClauses(topic);
   const combined = analyze(positive.join(' '));
   const parts = positive.flatMap(splitStudyConcepts).map(analyze);
+  for (let i = 1; i < parts.length; i++) {
+    if (!parts[i].focus.length && parts[i].terms.length === 1 &&
+        operations.some(([operation]) => operation === parts[i].terms[0]) && parts[i - 1].focus.length === 1) {
+      parts[i].focus = [...parts[i - 1].focus];
+      parts[i].key = [...parts[i].focus, ...parts[i].terms].join(' ');
+    }
+  }
   const queries = parts.length > 1 && parts.every(part => part.focus.length || part.terms.length >= 2)
     ? parts : [analyze(splitStudyConcepts(positive.join(' ')).join(' '))];
   // The complete canonical phrase still covers names such as Data Structures and Algorithms.
@@ -162,7 +169,7 @@ export function semanticAcademicCandidates(snapshot, role, topic, options = {}) 
   const state = academicContext(snapshot, role, topic, options);
   if (!state) return [];
   return state.eligible.filter(({subject}) => semanticCandidate(state.queries, subject))
-    .slice(0, 48).map(({row}) => row);
+    .map(({row}) => row);
 }
 
 export function rankAcademicMemories(snapshot, role, topic, options = {}) {

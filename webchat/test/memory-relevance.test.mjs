@@ -147,7 +147,16 @@ test('exam timing and multiple exclusions retain their individual subjects', () 
   const memories = ['AVL deletion','AVL insertion','Red-Black insertion','Binary trees'].map(topic => memory(topic));
   assert.deepEqual(retrieve("AVL deletion for tomorrow's exam", memories), ['AVL deletion']);
   assert.deepEqual(retrieve('Help me remove a key from an AVL tree', memories), ['AVL deletion']);
+  assert.deepEqual(new Set(retrieve('AVL deletion and insertion', memories)), new Set(['AVL deletion','AVL insertion']));
   const remaining = retrieve('DSA except AVL deletion and Red-Black insertion', memories);
   assert.ok(!remaining.includes('AVL deletion'));
   assert.ok(!remaining.includes('Red-Black insertion'));
+});
+
+test('a learner can review separate strengths and weaknesses from a longer introduction', async () => {
+  const {suggestStudyMemories} = await import('../src/memory-candidates.js');
+  const request = 'I am a third-year IT student. I have 45 minutes every evening. I understand BSTs but struggle with AVL deletion and Red-Black rotations.';
+  assert.deepEqual(suggestStudyMemories(request).map(({kind, topic}) => [kind, topic]), [
+    ['prior-knowledge', 'BSTs'], ['difficulty', 'AVL deletion'], ['difficulty', 'Red-Black rotations'],
+  ]);
 });

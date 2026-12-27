@@ -9,14 +9,22 @@ export async function findRelatedLearningMemories(objective, role) {
   if (!owner) return [];
   const topics = [...new Set(semanticAcademicCandidates(original, role, objective).map(row => row.topic))];
   const queries = positiveStudyQueries(objective);
-  const vectors = topics.length && queries.length ? await localEmbeddings([...queries, ...topics]) : null;
+  const queryVectors = queries.length ? await localEmbeddings(queries) : null;
+  const topicVectors = [];
+  if (queryVectors) {
+    for (let offset = 0; offset < topics.length; offset += 128) {
+      const batch = await localEmbeddings(topics.slice(offset, offset + 128));
+      if (!batch) break;
+      topicVectors.push(...batch);
+    }
+  }
   const snapshot = localLearnerContext();
   if (owner !== currentLearnerContextOwner() || snapshot.revision !== original.revision) return [];
   const semanticScores = new Map();
-  for (const query of (vectors ?? []).slice(0, queries.length)) {
-    const scores = vectors.slice(queries.length).map(vector => dotProduct(query, vector));
+  for (const query of queryVectors ?? []) {
+    const scores = topicVectors.map(vector => dotProduct(query, vector));
     const best = Math.max(0, ...scores);
-    topics.forEach((topic, index) => {
+    topics.slice(0, topicVectors.length).forEach((topic, index) => {
       const score = scores[index];
       if (score >= .5 && best - score <= .06) semanticScores.set(topic, Math.max(score, semanticScores.get(topic) ?? 0));
     });

@@ -83,3 +83,11 @@ test('a validated semantic intent can resolve a lexical abstention', () => {
   assert.equal(request.original, input);
   assert.equal(interpretStudyRequest('x = sin(t)', {semanticIntent:'create_course'}).codeLike, true);
 });
+
+test('course cards retain the requested subject and instructor', () => {
+  const input = 'Open up a new course card for Introductory Marine Ecology with Professor Alvarez.';
+  const result = interpretStudyRequest(input);
+  assert.equal(result.type, 'create_course');
+  assert.equal(result.topic, 'Introductory Marine Ecology with Professor Alvarez.');
+  assert.equal(result.needsClarification, false);
+});

@@ -143,10 +143,12 @@ async function review(offerMemory = true){
  if(!embedded && !plan.codeLike && plan.type==='general_conversation'){
   const generation=epoch;
   pendingInterpretation=generation;
+  status('Getting Pip ready to understand your request…');
   const semantic=await classifySemanticIntent(q);
   if(pendingInterpretation===generation)pendingInterpretation=undefined;
   if(epoch!==generation || $('chat-question').value.trim()!==q)return;
   if(semantic)plan=interpretStudyRequest(q,{semanticIntent:semantic.type});
+  else status('Ready. Review your message to continue.');
  }
  if(!embedded&&plan.type==='create_course'&&!plan.codeLike){
   if(plan.needsClarification){status('Which subject should the course cover? Add its full name to your request.');$('chat-question').focus();return}

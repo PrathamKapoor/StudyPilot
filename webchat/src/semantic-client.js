@@ -21,7 +21,7 @@ export function localEmbeddings(texts) {
     }
     return new Promise(resolve => {
       const id = ++sequence;
-      const timeout = setTimeout(stop, 10000);
+      const timeout = setTimeout(stop, 45000);
       pending.set(id, vectors => {
         clearTimeout(timeout);
         pending.delete(id);

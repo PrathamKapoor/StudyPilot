@@ -84,6 +84,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
     page.get_by_role('button', name='Step 1: Topic').click(timeout=12000)
     expect(page.get_by_label('Learning topic')).to_have_value('sediment transport', timeout=12000)
     expect(page.locator('.planning-response')).to_contain_text(request)
+    page.goto(origin + '/study.html')
+    request = 'Open up a new course card for Introductory Marine Ecology with Professor Alvarez.'
+    page.locator('#chat-question').fill(request)
+    page.locator('#chat-review').click()
+    page.get_by_role('button', name='Step 1: Topic').click(timeout=12000)
+    expect(page.get_by_label('Learning topic')).to_have_value('Introductory Marine Ecology with Professor Alvarez.')
     assert not unexpected, unexpected
     print(json.dumps(scores))
     browser.close()
