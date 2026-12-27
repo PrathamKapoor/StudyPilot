@@ -23,7 +23,7 @@ export function usageNeurons(usage) {
 }
 
 export function cloudflareProvider(env, fetcher) {
-  if (env.STUDYPILOT_GATEWAY_MODE !== 'production' || env.VERCEL_ENV === 'production' ||
+  if (env.STUDYPILOT_GATEWAY_MODE !== 'production' || (env.VERCEL_ENV === 'production' && env.STUDYPILOT_ALLOW_CLOUDFLARE_PRODUCTION !== '1') ||
       env.STUDYPILOT_CLOUDFLARE_FREE_CONFIRMED !== '1' || env.CLOUDFLARE_AI_MODEL !== CLOUDFLARE_MODEL ||
       !/^[0-9a-f]{32}$/.test(env.CLOUDFLARE_ACCOUNT_ID ?? '') ||
       !/^[A-Za-z0-9_-]{20,128}$/.test(env.CLOUDFLARE_API_TOKEN ?? '')) return null;
