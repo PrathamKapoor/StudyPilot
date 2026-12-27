@@ -1,18 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { createWebAuth } from '../api/web-auth.js';
 
 const origin = 'https://preview.example.com';
 const neon = 'https://test.neon.tech/neondb/auth';
 const session = { id: 's1', token: 'server-only-token' };
-function invoke(handler, query, { method = 'GET', body, cookie, requestOrigin = origin } = {}) {
+function invoke(handler, query, { method = 'GET', body, cookie, requestOrigin = origin, onResponse } = {}) {
   const result = { headers: {}, data: null };
-  const response = {
+  const response = Object.assign(new EventEmitter(), {
     setHeader(name, value) { result.headers[name] = value; },
     status(status) { result.status = status; return this; },
     json(data) { result.data = data; return this; },
     end() { return this; },
-  };
+  });
+  onResponse?.(response);
   return handler({ url: '/api/web-auth?' + query, method, body, headers: {
     host: 'preview.example.com', origin: requestOrigin, 'content-type': 'application/json', cookie,
   } }, response).then(() => result);
@@ -87,4 +89,18 @@ test('student inference verifies a same-origin account session before using the 
   assert.equal((await invoke(handler, 'action=inference', { ...options, cookie: undefined })).status, 401);
   assert.equal((await invoke(handler, 'action=inference', options)).status, 200);
   assert.equal(calls, 1);
+});
+
+test('disconnect during session verification does not dispatch gateway work', async () => {
+  let disconnected;
+  const handler = createWebAuth({
+    env: { NEON_AUTH_URL: neon, STUDYPILOT_WEB_AUTH_ORIGIN: origin },
+    async fetcher() {
+      disconnected.emit('close');
+      return Response.json({ user: { id: 'student-1' }, session });
+    },
+    streamInference() { assert.fail('Cancelled request started inference'); },
+  });
+  await invoke(handler, 'action=inference', { method:'POST', body:{},
+    cookie:'__Secure-neon-auth.session_token=browser-session', onResponse:res=>{disconnected=res} });
 });

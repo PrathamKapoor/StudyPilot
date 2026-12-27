@@ -6,6 +6,7 @@ const gateway = createGateway();
 export default function handler(req, res) { return streamGateway(req, res); }
 
 export async function streamGateway(req, res, verifiedIdentity) {
+  if (res.destroyed) return;
   const controller = new AbortController();
   res.once('close', () => { if (!res.writableFinished) controller.abort(); });
   const origin = new URL('https://gateway.studypilot.invalid');

@@ -62,9 +62,9 @@ export function createWebAuth({ env = process.env, fetcher = fetch, streamInfere
       res.setHeader('Location', '/auth.html' + (error ? '?error=' + error : ''));
       return res.status(303).end();
     };
-    async function request(route, body) {
+    async function request(route, body, signal) {
       const upstream = await fetcher(base.href.replace(/\/$/, '') + route, {
-        method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(7000),
+        method: body ? 'POST' : 'GET', redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(7000)]) : AbortSignal.timeout(7000),
         headers: { Origin: origin, ...(cookieHeader ? { Cookie: cookieHeader } : {}),
           ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
@@ -83,13 +83,24 @@ export function createWebAuth({ env = process.env, fetcher = fetch, streamInfere
     try {
       if (action === 'inference') {
         if (!cookieHeader) return res.status(401).json({ error: { message: 'Sign in to use online inference.' } });
-        const { data, ok, status } = await request('/get-session');
-        flush();
-        if (!ok && status !== 401) return res.status(503).json({ error: { message: 'Could not check your session. Try again.' } });
-        if (!ok || !data?.session || !sessionPresent(data.user)) {
-          return res.status(401).json({ error: { message: 'Sign in to use online inference.' } });
+        const lifetime = new AbortController();
+        const disconnect = () => lifetime.abort();
+        res.once('close', disconnect);
+        try {
+          if (res.destroyed) return;
+          const { data, ok, status } = await request('/get-session', undefined, lifetime.signal);
+          if (lifetime.signal.aborted || res.destroyed) return;
+          flush();
+          if (!ok && status !== 401) return res.status(503).json({ error: { message: 'Could not check your session. Try again.' } });
+          if (!ok || !data?.session || !sessionPresent(data.user)) {
+            return res.status(401).json({ error: { message: 'Sign in to use online inference.' } });
+          }
+          return await streamInference({ req, res, identity: { subject: base.origin + ':' + data.user.id, mode: 'hosted' } });
+        } catch (error) {
+          if (!lifetime.signal.aborted && !res.destroyed) throw error;
+        } finally {
+          res.removeListener('close', disconnect);
         }
-        return await streamInference({ req, res, identity: { subject: base.origin + ':' + data.user.id, mode: 'hosted' } });
       }
       if (action === 'session') {
         if (!cookieHeader) return res.status(200).json(noSession);

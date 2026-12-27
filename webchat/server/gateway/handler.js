@@ -150,6 +150,12 @@ export function createGateway(env = process.env, services = {}) {
     try {
       if (request.method !== 'POST') throw new GatewayError('method', 'Use POST.', { status: 405 });
       if (mode !== 'development' && mode !== 'production') throw disabled();
+      // Only the server-side session adapter supplies this argument.
+      if (verifiedIdentity && (verifiedIdentity.mode !== 'hosted' ||
+        typeof verifiedIdentity.subject !== 'string' || !verifiedIdentity.subject || verifiedIdentity.subject.length > 500)) {
+        throw disabled();
+      }
+      request.signal.throwIfAborted();
       let identity = verifiedIdentity;
       if (!identity) {
         authorize ||= services.authorize || createAuthenticator(env);
@@ -158,6 +164,7 @@ export function createGateway(env = process.env, services = {}) {
       const operation = reviewed(await body(request));
       quota ||= services.quota || createQuota(env);
       infer ||= services.infer || createInference(makeProviders(env));
+      request.signal.throwIfAborted();
       await quota.reserve(identity.subject, operation.requestId);
       let sequence = 0, stopped = false;
       const stream = new AbortController(), timeout = AbortSignal.timeout(52_000);
