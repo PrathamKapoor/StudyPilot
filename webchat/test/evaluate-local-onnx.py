@@ -12,7 +12,7 @@ parser.add_argument('dataset',type=Path)
 parser.add_argument('examples',type=Path)
 args=parser.parse_args()
 weight=args.directory/'onnx/model_quantized.onnx'
-raw=args.dataset.read_bytes()
+raw=args.dataset.read_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
 dataset_sha256 = hashlib.sha256(raw).hexdigest()
 assert dataset_sha256 == '5c287c5b88f8678bb24c37fd069493c1a253167a8d20c8f304a6abda495175e9'
 data=json.loads(raw)
