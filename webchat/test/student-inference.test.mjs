@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {studentReply} from '../src/student-inference.js';
+
+const requestId = 'c8a26d4d-7717-4ef3-be6d-ef986b700539';
+const frame = (sequence,type,data) => 'event: '+type+'\ndata: '+JSON.stringify({version:1,requestId,sequence,type,data})+'\n\n';
+const stream = (body) => new Response(body,{headers:{'content-type':'text/event-stream'}});
+const reply = async (fetcher) => studentReply('Explain queueing delays.', {requestId,fetcher});
+
+test('sends only the reviewed public question and waits for completion', async()=>{
+ const result = await reply(async (url, options)=>{
+  assert.equal(url,'/api/web-auth?action=inference');
+  assert.equal(options.credentials,'same-origin');
+  assert.deepEqual(JSON.parse(options.body),{version:1,type:'chat',requestId,publicOnly:true,input:{question:'Explain queueing delays.'}});
+  assert.equal(options.headers.Authorization,undefined);
+  return stream(frame(1,'chat_delta',{text:'A queue grows when input exceeds capacity.'})+
+    frame(2,'complete',{provider:'fixture',citations:[]}));
+ });
+ assert.match(result.answer,/queue grows/);
+});
+
+test('partial, rejected, reordered and duplicated terminal frames do not produce replies', async()=>{
+ const delta=frame(1,'chat_delta',{text:'Partial answer'});
+ for (const body of [delta, delta+frame(2,'failure',{message:'Incomplete'}), delta+frame(3,'complete',{provider:'fixture'}),
+  delta+frame(2,'complete',{provider:'fixture'})+frame(3,'complete',{provider:'fixture'})]) {
+  await assert.rejects(reply(async()=>stream(body)));
+ }
+ await assert.rejects(reply(async()=>new Response(null,{status:401})),/Sign in from Account/);
+ await assert.rejects(reply(async()=>new Response(null,{status:429})),/request limit/);
+});

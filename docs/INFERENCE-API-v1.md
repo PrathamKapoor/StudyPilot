@@ -79,3 +79,9 @@ Open an encrypted local profile, select **Connect AI**, approve linking the host
 The system browser returns a Neon one-time verifier and the attempt's random state. The main process validates both the callback and its lifetime, then exchanges the verifier over HTTPS with the Neon challenge cookie kept in memory. The resulting session is used for gateway authentication. Profile linking uses the gateway's verified account identifier, with a different linked account rejected. Lock or restart clears the main-process session. The local profile keeps its original passphrase and learning data.
 
 The Preview gateway uses the existing `NEON_AUTH_URL`, `NEON_AUTH_JWKS_URL`, `NEON_DATABASE_URL`, and `STUDYPILOT_QUOTA_SUBJECT_KEY` configuration and access policy. Google requires no Preview callback route or Google secret in the app. For a desktop development smoke, use the loopback gateway. Preview deployment protection remains a separate access boundary.
+
+### Browser session transport
+
+The browser posts the same public-only envelope to /api/web-auth?action=inference. This keeps the existing scoped HttpOnly session cookie on its auth path. The server validates the exact request origin and checks the current Neon session. Its verified issuer and subject use the same reservation identity as the desktop JWT route. The browser receives a gateway event stream. It does not receive the session token, provider key or desktop JWT. Guests can import, search, practice recall and draft courses locally.
+
+The web chat and suggested study approach send only the question shown in review. An online outline sends the reviewed topic and experience level, then fills the local syllabus editor. The existing draft approval and source selection still apply. Imported notes and prior dialogue are excluded from these public requests. Hosted module and assessment generation are still available through the existing desktop gateway flow.

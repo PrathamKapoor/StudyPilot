@@ -1,4 +1,5 @@
 """Course workflow acceptance tests at mobile and desktop viewport sizes."""
+from student_gateway_fixture import PATH as INFERENCE, send as gateway_reply
 from http.server import SimpleHTTPRequestHandler,ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -15,7 +16,7 @@ try:
         for width in (390,1440):
             page=browser.new_page(viewport={'width':width,'height':900},accept_downloads=True);errors=[];sent=[];page.on('pageerror',lambda e:errors.append(str(e)))
             page.set_default_timeout(10000)
-            page.route('**/api/chat',lambda r:(sent.append(r.request.post_data_json),r.fulfill(status=200,content_type='text/event-stream',body='data: {"event":"text","text":"Study and review daily."}\n\ndata: {"event":"done","finish":"stop"}\n\n')))
+            page.route(INFERENCE,lambda r:(sent.append(r.request.post_data_json),gateway_reply(r,'Study and review daily.')))
             page.goto(f'http://127.0.0.1:{server.server_port}/course.html')
             expect(page.locator('#course-title')).to_have_text('Data structures & algorithms');expect(page.locator('#pip-canvas')).to_have_attribute('data-rendered','true',timeout=20000);expect(page.locator('link[rel=icon]')).to_have_attribute('href','/assets/pip-icon.png')
             if os.getenv('CHAT_SHOT'):page.screenshot(path=f'/tmp/studypilot-course-{width}.png')
@@ -37,27 +38,17 @@ try:
             page.select_option('#daily-budget','60')
             expect(page.locator('#schedule')).to_contain_text('Day 1')
             expect(parts).to_have_count(1)
-            page.locator('#plan-view .plan-assistant').filter(has=page.locator('#plan-goal')).evaluate('(e)=>e.open=true');page.fill('#plan-goal','Midterm');page.click('#prepare-plan');expect(page.locator('#plan-prompt')).to_have_value(__import__('re').compile('.*Python programming.*Midterm.*'));assert not sent
-            page.click('#ai-plan');expect(page.locator('#ai-plan-result')).to_contain_text('Study and review daily.');assert len(sent)==1 and sent[0]['confirm']
-            page.route('**/api/chat',lambda r:r.fulfill(status=200,content_type='text/event-stream',body='data: {"event":"text","text":"Partial suggestion"}\n\ndata: {"event":"error","message":"private"}\n\n'))
+            page.locator('#plan-view .plan-assistant').evaluate('(e)=>e.open=true')
+            page.click('#prepare-plan')
+            expect(page.locator('#plan-prompt')).to_have_value(__import__('re').compile('.*Python programming.*'))
+            assert not sent
             page.click('#ai-plan')
-            expect(page.locator('#plan-status')).to_contain_text('No complete suggestion')
+            expect(page.locator('#ai-plan-result')).to_contain_text('Study and review daily.')
+            assert len(sent)==1 and set(sent[0]['input'])=={'question'}
+            page.route(INFERENCE,lambda r:gateway_reply(r,'Partial suggestion',error='Incomplete reply.'))
+            page.click('#ai-plan')
+            expect(page.locator('#plan-status')).to_contain_text('Incomplete reply')
             expect(page.locator('#ai-plan-result')).to_be_empty()
-            # Separate optional API: exact reviewed payload, no automatic schedule change.
-            router_sent=[]
-            def router_mock(route):
-                payload=route.request.post_data_json
-                router_sent.append(payload)
-                route.fulfill(status=200,content_type='application/json',body=json.dumps({'draft':{'order':[t['id'] for t in router_outline['topics']],'advice':'Practise recall daily.'},'model':'nvidia/nemotron-3.5-super-vl-120b-a12b'}))
-            page.route('**/api/planner',router_mock)
-            page.locator('#plan-view .plan-assistant').filter(has=page.locator('#router-access')).evaluate('(e)=>e.open=true')
-            page.fill('#router-access','test-access-code')
-            page.click('#router-send');expect(page.locator('#router-status')).to_contain_text('Prepare and review')
-            assert not router_sent
-            page.click('#router-prepare');expect(page.locator('#router-payload')).to_have_value(__import__('re').compile('.*Python programming.*',__import__('re').S))
-            router_outline=json.loads(page.locator('#router-payload').input_value());page.click('#router-send');expect(page.locator('#router-result')).to_contain_text('Practise recall daily.')
-            assert len(router_sent)==1 and router_sent[0]['confirm'] and set(router_sent[0])=={'confirm','courseId'}
-            expect(page.locator('#router-access')).to_have_value('')
             page.click('#tab-review');expect(page.locator('#review-list')).to_contain_text('Values and variables');page.locator('#review-list button').first.click()
             page.click('#start-quiz');page.locator('#quiz-options input').nth(1).check();page.click('#submit-answer');expect(page.locator('#quiz-feedback')).to_contain_text('Correct');expect(page.locator('#progress-text')).to_have_text('25%')
             page.click('#next-lesson');expect(page.locator('#lesson-title')).to_have_text('Branching and loops')

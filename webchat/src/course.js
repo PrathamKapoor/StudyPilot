@@ -1,3 +1,4 @@
+import {studentReply} from './student-inference.js';
 import {grounded} from './planning.js';
 import {courseWork} from './course-work.js';
 import {records,factKey} from './facts.js';
@@ -192,42 +193,37 @@ function teacherAction(kind){try{if(!$('teacher-course').reportValidity())return
 $('add-lesson').onclick=addTeacherLesson;addTeacherLesson();$('teacher-course').onsubmit=e=>{e.preventDefault();teacherAction('save')};$('export-course').onclick=()=>teacherAction('export');
 $('import-course').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(courses.length>=19||file.size>750000)throw Error('Import limit reached (750 KB or 15 custom courses).');const data=validateCourse(JSON.parse(await file.text()));const c={...data,sources:[],id:'teacher-'+crypto.randomUUID(),category:'Teacher course'};courses.push(c);save();$('import-status').textContent='Imported '+c.title;selectCourse(c.id)}catch(err){$('import-status').textContent=err.message}finally{e.target.value=''}};
 // Optional AI suggestions: same fixed, consent-gated inference route. The draft never changes a course.
-$('plan-source').onchange=()=>$('plan-token-label').hidden=$('plan-source').value!=='cloud';$('prepare-plan').onclick=()=>{$('plan-prompt').value='Suggest a concise study plan for '+course().title+' with '+budget+' minutes each day. Goal: '+($('plan-goal').value.trim()||'understand the fundamentals')+'. Include practice and review. Avoid invented sources. Review only.';};
-$('ai-plan').onclick=async()=>{const prompt=$('plan-prompt').value.trim();if(!prompt){$('plan-status').textContent='Prepare and review the exact prompt first.';return}const result=$('ai-plan-result'),source=$('plan-source').value;let output='';$('ai-plan').disabled=true;$('plan-status').textContent='Requesting suggestions…';result.hidden=false;result.textContent='';emotion('thinking','Planning a route.');try{const response=await fetch('/api/chat',{method:'POST',signal:AbortSignal.timeout(115000),headers:{'Content-Type':'application/json',...(source==='cloud'?{'x-study-token':$('plan-token').value}:{})},body:JSON.stringify({confirm:true,message:prompt,source,tier:'1.7b'})});if(!response.ok||!response.body)throw Error('Model unavailable or access token invalid. Your local plan still works.');const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
- let buffer='',completed=false;
+$('prepare-plan').onclick=()=>{
+ $('plan-prompt').value='Suggest a study approach for '+course().title+' with '+budget+' minutes each day. Include practice and review.';
+};
+let planRequest;
+$('stop-plan').onclick=()=>planRequest?.abort();
+document.addEventListener('studypilot:scope',()=>planRequest?.abort());
+window.addEventListener('pagehide',()=>planRequest?.abort());
+$('ai-plan').onclick=async()=>{
+ const prompt=$('plan-prompt').value.trim(), status=$('plan-status'), result=$('ai-plan-result');
+ if(!prompt){status.textContent='Prepare and review the question before sending.';return}
+ const controller=new AbortController();
+ planRequest=controller;
+ $('ai-plan').disabled=true;
+ $('stop-plan').hidden=false;
+ status.textContent='Finding public evidence…';
+ result.hidden=true;
+ result.textContent='';
  try{
-  while(true){
-   const {value,done}=await reader.read();
-   if(done)break;
-   buffer+=decoder.decode(value,{stream:true});
-   if(buffer.length>128000)throw Error();
-   let n;
-   while((n=buffer.indexOf('\n'))>=0){
-    const line=buffer.slice(0,n).trim();
-    buffer=buffer.slice(n+1);
-    if(!line||line.startsWith(':'))continue;
-    if(!line.startsWith('data:')||completed)throw Error();
-    const event=JSON.parse(line.slice(5));
-    if(event.event==='text'&&typeof event.text==='string')output+=event.text;
-    else if(event.event==='done'&&event.finish==='stop')completed=true;
-    else if(!['accepted','loading'].includes(event.event))throw Error();
-    if(output.length>4096)throw Error();
-   }
-  }
-  if(!completed||!output.trim()||(buffer+decoder.decode()).trim())throw Error();
- }finally{reader.cancel().catch(()=>{})}
- result.textContent=output;
- $('plan-status').textContent='AI draft only. Verify before using it.';emotion('happy','Here’s a suggested approach.')}catch{result.textContent='';result.hidden=true;$('plan-status').textContent='No complete suggestion received. Check your connection and access, then retry.';emotion('concerned','Your local plan is still ready.')}finally{$('ai-plan').disabled=false;$('plan-token').value=''}};
-// Cloud models receive only a published starter-course outline; personalize completely on-device.
-function routerPayload(){return {confirm:true,courseId:active}}
-function routerPreview(){const published=catalog.find(c=>c.id===active);return published?JSON.stringify({subject:published.title,topics:flatten(published).map(({id,title,minutes})=>({id,title,minutes}))},null,2):''}
-$('router-prepare').onclick=()=>{const preview=routerPreview();$('router-payload').value=preview;$('router-status').textContent=preview?'Review the exact public outline before sending.':'Custom courses stay local.';$('router-result').hidden=true};
-$('router-send').onclick=async()=>{const data=routerPayload(),preview=routerPreview(),status=$('router-status'),result=$('router-result'),access=$('router-access');if(!preview||$('router-payload').value!==preview){status.textContent='Prepare and review the current request first.';return}if(!access.value){status.textContent='Enter the planner access code.';return}
- $('router-send').disabled=true;result.hidden=true;status.textContent='Requesting a draft…';emotion('thinking','Planning a route.');
- try{const response=await fetch('/api/planner',{method:'POST',headers:{'Content-Type':'application/json','x-planner-access':access.value},body:JSON.stringify(data)});const payload=await response.json();if(!response.ok)throw Error(payload.error||'Planner unavailable.');const draft=payload.draft,byId=new Map(lessons().map(t=>[t.id,t]));if(!Array.isArray(draft?.order)||draft.order.length!==byId.size||new Set(draft.order).size!==byId.size||draft.order.some(id=>!byId.has(id))||typeof draft.advice!=='string')throw Error('Invalid plan received.');if(data.courseId!==active||preview!==routerPreview())throw Error('Course changed. Prepare a new request.');
- const remaining=draft.order.map(id=>byId.get(id)).filter(t=>!stats().lessons[t.id]?.passed);
- const days=makeSchedule(remaining,budget,stats().lessons);result.textContent=(days.length?days.map(day=>'Day '+day.number+' — '+day.minutes+' min'+(day.minutes>budget?' (long lesson; split across sessions)':'')+'\n'+day.lessons.map(t=>'• '+t.title+' ('+t.minutes+' min)'+(stats().lessons[t.id]?.wrong?' · revisit':'')).join('\n')).join('\n\n'):'All lessons passed.')+'\n\n'+draft.advice;result.hidden=false;status.textContent='Suggested draft: '+(payload.model||'cloud model')+'. Personalized locally; your saved plan is unchanged.';emotion('happy','Here’s a suggested approach.');
- }catch(e){status.textContent=e.message||'Cloud planning unavailable. Your local plan still works.';emotion('concerned','Your local plan is still ready.')}finally{access.value='';$('router-send').disabled=false}};
+  const {answer}=await studentReply(prompt,{signal:controller.signal});
+  if(controller.signal.aborted)return;
+  result.textContent=answer;
+  result.hidden=false;
+  status.textContent='Online suggestion. Review it alongside your local timetable.';
+ }catch(error){
+  status.textContent=controller.signal.aborted?'Suggestion stopped.':error.message+' Your local plan is still available.';
+ }finally{
+  planRequest=null;
+  $('ai-plan').disabled=false;
+  $('stop-plan').hidden=true;
+ }
+};
 for(const [id,attr] of [['pip-hat','hat'],['pip-glasses','glasses']])$(id).onchange=()=>$('pip-scene').dataset[attr]=$(id).value;
 render();renderLesson();showView('learn');showTab('lesson');
 

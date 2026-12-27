@@ -1,3 +1,4 @@
+import {studentReply} from './student-inference.js';
 import {scopedKey} from './learner.js';
 import {records,factKey,resolve} from './facts.js';
 import {timetable} from './timetable.js';
@@ -6,7 +7,7 @@ import './pip.js';
 import {mountBackdrop,mountWelcome,mountHistory,mountPlanner,renderReply} from './workspace.tsx';
 import {rank,passages} from './retrieval.js';
 import rankModel from './rank-model.json';
-import {packText,fitsMaterial,MAX_COMPRESSED,MAX_MESSAGES,utf8Length,clipBytes,compactContext} from './budget.js';
+import {packText,fitsMaterial,MAX_COMPRESSED,MAX_MESSAGES,utf8Length} from './budget.js';
 import {extract,htmlText,MAX_TEXT} from './material.js';
 const $=id=>document.getElementById(id),el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
 let retry=null,materials=[],links=[],messages=[],selected=null,epoch=0,pending=null,working=false,activeRequest=null;
@@ -57,7 +58,7 @@ let emotionTimer;
 const emotion=(state,line)=>{clearTimeout(emotionTimer);document.body.dataset.pip=state;$('pip-state').textContent=line;if(['happy','concerned'].includes(state))emotionTimer=setTimeout(()=>{document.body.dataset.pip='idle'},2200)};
 function preference(key,fallback){try{return localStorage.getItem(scopedKey(key))||fallback}catch{return fallback}}
 function savePreference(key,value){try{localStorage.setItem(scopedKey(key),value)}catch{}}
-function clearSession(reason){confirmed.clear();$('import-results').textContent='';resetThread();const cleared=clearArchived();closePlanner();resetPractice();materials=[];$('evidence-box').replaceChildren();$('evidence-box').hidden=true;selected=null;for(const id of ['chat-outbound','syllabus-url','paste-text','chat-search','chat-token','chat-upload'])$(id).value='';$('chat-file-title').textContent='Material preview';$('chat-file-text').textContent='No file selected.';$('chat-file-meta').textContent='Open a local file or import a public syllabus.';$('chat-link').disabled=true;renderMaterials();emotion('idle','Ready for a fresh start.');if(cleared)status(reason);lastActivity=Date.now()}
+function clearSession(reason){confirmed.clear();$('import-results').textContent='';resetThread();const cleared=clearArchived();closePlanner();resetPractice();materials=[];$('evidence-box').replaceChildren();$('evidence-box').hidden=true;selected=null;for(const id of ['chat-outbound','syllabus-url','paste-text','chat-search','chat-upload'])$(id).value='';$('chat-file-title').textContent='Material preview';$('chat-file-text').textContent='No file selected.';$('chat-file-meta').textContent='Open a local file or import a public syllabus.';$('chat-link').disabled=true;renderMaterials();emotion('idle','Ready for a fresh start.');if(cleared)status(reason);lastActivity=Date.now()}
 function checkIdle(){if(Date.now()-lastActivity>=idleLimit*60000){clearSession('Session erased after '+idleLimit+' minutes of inactivity. Original files are untouched.');return true}return false}
 function touch(){checkIdle();lastActivity=Date.now()}
 idleLimit=Number(preference('pip-idle-minutes','30'));if(![5,15,30,60].includes(idleLimit))idleLimit=30;$('idle-limit').value=String(idleLimit);
@@ -71,7 +72,7 @@ const status=txt=>{$('chat-status').textContent=txt};
 const run=async fn=>{try{await fn()}catch(e){status(String(e.message||e))}finally{controls()}};
 function button(txt,fn,cls='secondary'){const b=el('button',txt,cls);b.onclick=()=>run(fn);return b}
 function controls(){$('chat-review').disabled=working;$('chat-send').disabled=working;$('chat-save').disabled=!messages.length;$('chat-stop').hidden=!working;}
-function renderLinks(){if(retry)retry.text='';pending=null;const root=$('chat-links');root.replaceChildren();$('chat-count').textContent=links.length;for(const [i,x] of links.entries()){const card=el('div',undefined,'chat-link-card');card.append(el('strong',(x.label.startsWith('Lesson · ')?'Current lesson · ':'Pinned · ')+x.label),el('p',x.text.slice(0,120)+(x.text.length>120?'…':'')),button('Remove',()=>{links.splice(i,1);renderLinks()},'quiet'));root.append(card)}}
+function renderLinks(){retry=null;pending=null;const root=$('chat-links');root.replaceChildren();$('chat-count').textContent=links.length;for(const [i,x] of links.entries()){const card=el('div',undefined,'chat-link-card');card.append(el('strong',(x.label.startsWith('Lesson · ')?'Current lesson · ':'Pinned · ')+x.label),el('p',x.text.slice(0,120)+(x.text.length>120?'…':'')),button('Remove',()=>{links.splice(i,1);renderLinks()},'quiet'));root.append(card)}}
 function addLink(label,text){const original=text.trim().length;text=text.trim().slice(0,750).replace(/[\uD800-\uDBFF]$/,'');if(!text)throw Error('No readable text in this passage.');if(links.length>=3)throw Error('Maximum three linked passages. Remove one to continue.');if(links.some(x=>x.label===label&&x.text===text))return;links.push({original,label:label.slice(0,200),text});renderLinks();status('Passage linked locally. Review before sending.')}
 function notifyDecision(){
  const sources=materials.map(({label,kind,text})=>({label,kind,text}));
@@ -126,57 +127,73 @@ function clearMaterials(){
  document.querySelectorAll('#chat-thread .sources').forEach(n=>n.remove());
  document.dispatchEvent(new Event('studypilot:cleared'));status('Materials and links cleared.');
 }
-function promptFor(q,source){
- const max=source==='demo'?1600:2200,bytes=source==='demo'?2700:5500;
- let text='Question: '+q;
- const add=(label,body)=>{
-  const space=max-text.length-label.length;
-  if(space<=0)return '';
-  const excerpt=clipBytes(body.slice(0,space).replace(/[\uD800-\uDBFF]$/,''),bytes-utf8Length(text+label));
-  if(excerpt)text+=label+excerpt;
-  return excerpt;
- };
- for(const a of links)a.included=add('\n\nSource: '+a.label+'\n',compactContext(a.text));
- if($('chat-history').checked&&messages.length)add('\n\nRecent discussion:\n',messages.slice(-2).map(x=>x.role+': '+x.text).join('\n'));
- return text;
+function review(){
+ if(working)throw Error('A request is running.');
+ const q=$('chat-question').value.trim();
+ if(!q)throw Error('Enter a question.');
+ const plan=/^(?:please\s+)?(?:(?:i (?:want|would like|need) to|help me)\s+(?:learn|study)|(?:plan|create|build)\s+(?:me\s+)?(?:a\s+)?course\s+(?:on|about|for)|learn)\s+(.+)/i.exec(q);
+ if(!embedded&&plan){openPlanner(plan[1].slice(0,100));$('chat-question').value='';return}
+ const previous=retry?.epoch===epoch&&retry.question===q?retry:null;
+ pending={q,epoch,omit:previous?.edited??false};
+ $('chat-outbound').value=pending.preview=previous?.text??q;
+ $('chat-consent').returnValue='cancel';
+ updateCount();
+ $('chat-consent').showModal();
 }
-async function review(){if(working)throw Error('A request is running.');const q=$('chat-question').value.trim();if(!q)throw Error('Enter a question.');if(retry&&q!==retry.text.trim()&&!retry.edited)retry=null;const plan=/^(?:please\s+)?(?:(?:i (?:want|would like|need) to|help me)\s+(?:learn|study)|(?:plan|create|build)\s+(?:me\s+)?(?:a\s+)?course\s+(?:on|about|for)|learn)\s+(.+)/i.exec(q);if(!embedded&&plan){openPlanner(plan[1].slice(0,100));$('chat-question').value='';return}const source=$('chat-source').value;if(source==='cloud'&&!$('chat-token').value.trim())throw Error('Enter the dedicated worker access token, or use the shared demo.');if(source==='demo'){
- const before=epoch;
- try{
-  const response=await fetch('/api/chat',{cache:'no-store',signal:AbortSignal.timeout(3500)});
-  if(response.ok&&!(await response.json()).demo)throw Error('expired');
- }catch(e){if(e.message==='expired')throw Error('Shared demo closed. Use local search, recall, lessons or planning.');status('Availability unknown. Local search and recall still work.')}
- if(before!==epoch||q!==$('chat-question').value.trim()||working||$('chat-consent').open)return;
- }
- const repeat=retry?.epoch===epoch&&retry.source===source&&retry.tier===$('chat-tier').value&&q===retry.text.trim();
- pending={q,source,tier:$('chat-tier').value,epoch,omit:!!retry?.edited};
- $('chat-outbound').value=pending.preview=repeat?retry.text:promptFor(q,source);$('chat-consent').returnValue='cancel';updateCount();$('chat-consent').showModal()}
 function updateCount(){
- const text=$('chat-outbound').value,demo=pending?.source==='demo';
- $('source-report').textContent=links.map(a=>a.label+' · '+a.original+' selected / '+(a.included&&text.includes(a.included)?a.included.length+' included':'omitted or edited')).join('\n')+
- (pending?.omit||pending?.preview!==text?'\nEdited request. Original question omitted from history.':'')+'\nLimit: '+(demo?'1600 characters / 2700':'2200 characters / 5500')+' UTF-8 bytes.';
- $('chat-send').disabled=!text.trim()||text.length>(demo?1600:2200)||utf8Length(text)>(demo?2700:5500);
- $('chat-outbound-count').textContent=$('chat-outbound').value.length+' characters · '+utf8Length($('chat-outbound').value)+' bytes · '+$('chat-source').selectedOptions[0].textContent}
-async function send(){const req=pending;pending=null;if(!req||req.epoch!==epoch||working)return;const reviewed=$('chat-outbound').value;if(!reviewed.trim())throw Error('The reviewed request is empty.');if(reviewed.length>(req.source==='demo'?1600:2200)||utf8Length(reviewed)>(req.source==='demo'?2700:5500))throw Error('This review is over the request byte budget. Shorten the text.');working=true;const controller=new AbortController();activeRequest=controller;emotion('thinking','Thinking it through…');controls();const edited=req.omit||reviewed!==req.preview;retry=null;
+ const text=$('chat-outbound').value;
+ $('source-report').textContent=links.length
+  ?'Linked passages stay on this device. Use Find evidence to review your material.':'';
+ $('chat-send').disabled=!text.trim()||text.length>600||utf8Length(text)>1800;
+ $('chat-outbound-count').textContent=text.length+' / 600 characters';
+}
+async function send(){
+ const req=pending;
+ pending=null;
+ if(!req||req.epoch!==epoch||working)return;
+ const reviewed=$('chat-outbound').value.trim();
+ if(!reviewed||reviewed.length>600||utf8Length(reviewed)>1800)throw Error('Shorten the reviewed question before sending.');
+ const edited=req.omit||reviewed!==req.q;
  const question=edited?'[Edited question omitted]':req.q;
- if(edited){links=[];renderLinks()}
- const shown=append('You',question);
- $('chat-outbound').value='';$('source-report').textContent='';
- $('chat-question').value='';const output=append('Pip','Thinking…');let answer='',done=false;status('Waiting for the selected model.');
- try{const token=$('chat-token').value.trim();const response=await fetch('/api/chat',{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(115000)]),method:'POST',headers:{'Content-Type':'application/json',...(req.source==='cloud'?{'X-Study-Token':token}:{})},body:JSON.stringify({message:reviewed,tier:req.tier,source:req.source,confirm:true})});if(!response.ok){const data=await response.json();throw Error(data.error||'Inference failed.')}
-  if(!response.body)throw Error('No response stream.');
-  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
-  try{while(true){const part=await reader.read();if(part.done)break;if(req.epoch!==epoch){await reader.cancel();return}buffer+=decoder.decode(part.value,{stream:true});let newline;while((newline=buffer.indexOf('\n'))!==-1){const line=buffer.slice(0,newline).trim();buffer=buffer.slice(newline+1);if(!line.startsWith('data:'))continue;const e=JSON.parse(line.slice(5));if(e.event==='text'&&typeof e.text==='string'){answer+=e.text;if(answer.length>4096)throw Error('Response exceeded the configured size.');output.textContent=answer;$('chat-thread').scrollTop=$('chat-thread').scrollHeight}if(e.event==='error')throw Error(e.message||'Inference failed.');if(e.event==='done'){done=true;if(e.finish==='length')throw Error('Generation limit reached.')}}}}finally{await reader.cancel().catch(()=>{})}
-  if(req.epoch!==epoch||controller.signal.aborted)return;if(!done||!answer.trim())throw Error('Model response was incomplete.');renderReply(output,output.textContent);messages.push({role:'You',text:question},{role:'Pip',text:answer});prune();emotion('happy','Let’s check our understanding.');status('Reply received. Check it against your course sources.');storeThread()
- }catch(e){if(req.epoch===epoch){output.textContent=answer?answer+'\n\n[Incomplete response]':'I couldn’t reach the model. Try again.';shown.parentElement.remove();
- retry={epoch,source:req.source,tier:req.tier,text:reviewed,edited};
- $('chat-question').value=edited?reviewed:req.q;emotion('concerned','We can try that again.');status(e.message)}}finally{if(activeRequest===controller){activeRequest=null;working=false;controls()}}}
+ retry=null;
+ const controller=new AbortController();
+ activeRequest=controller;
+ working=true;
+ controls();
+ emotion('thinking','Thinking it through…');
+ const shown=append('You',question), output=append('Pip','Finding public evidence…');
+ $('chat-outbound').value='';
+ $('chat-question').value='';
+ try {
+  const {answer,sources}=await studentReply(reviewed,{signal:controller.signal});
+  if(req.epoch!==epoch||controller.signal.aborted)return;
+  renderReply(output,answer);
+  const used=sources.filter(source=>answer.includes('['+source.id+']'));
+  if(used.length){
+   const list=el('ul');
+   for(const source of used){const item=el('li');item.textContent=source.id+' · '+source.title;list.append(item)}
+   output.append(list);
+  }
+  messages.push({role:'You',text:question},{role:'Pip',text:answer});
+  prune();storeThread();
+  emotion('happy','Let’s check our understanding.');
+  status('Online reply received. Check its public sources.');
+ }catch(error){
+  if(req.epoch!==epoch)return;
+  shown.parentElement.remove();
+  output.textContent=controller.signal.aborted?'Reply stopped.':'Online reply unavailable. Use Find evidence or Recall practice with your materials.';
+  retry={epoch,question:edited?reviewed:req.q,text:reviewed,edited};
+  $('chat-question').value=edited?reviewed:req.q;
+  status(controller.signal.aborted?'Reply stopped.':error.message);
+ }finally{
+  if(activeRequest===controller){activeRequest=null;working=false;controls()}
+ }
+}
 $('chat-upload').onchange=()=>run(upload);$('syllabus-fetch').onclick=()=>run(syllabus);$('paste-add').onclick=()=>run(()=>{const text=$('paste-text').value.trim();if(!text)throw Error('Paste some syllabus or notes first.');addMaterial('Pasted material '+(materials.length+1),'text',text);$('paste-text').value=''});
 $('chat-forget').onclick=clearMaterials;$('chat-new').onclick=()=>{if(working)return;if(remember||!messages.length||confirm('Clear this conversation and linked passages?')){resetThread();threadId=crypto.randomUUID();closePlanner();drawHistory();status('New conversation. Materials remain available.');pane('chat');$('chat-question').focus()}};
 $('chat-search-btn').onclick=()=>run(search);$('chat-link').onclick=()=>run(()=>{if(selected===null)return;const m=materials[selected],selection=window.getSelection(),pre=$('chat-file-text'),txt=selection&&pre.contains(selection.anchorNode)&&pre.contains(selection.focusNode)?selection.toString():'';addLink(m.label+(txt?' · selection':' · first passage'),txt||m.text)});
 $('chat-save').onclick=()=>{const blob=new Blob([messages.map(m=>m.role+':\n'+m.text).join('\n\n')],{type:'text/plain'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='StudyPilot-conversation.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),500)};
 $('chat-question').addEventListener('input',()=>{if(!working)emotion('listening','I’m listening.')});$('chat-review').onclick=()=>run(review);$('chat-stop').onclick=()=>activeRequest?.abort();$('chat-consent').onclose=()=>{if($('chat-consent').returnValue==='send')run(send);else pending=null};$('chat-outbound').oninput=updateCount;$('chat-question').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();run(review)}};
-$('chat-source').onchange=()=>{$('chat-disclosure').textContent=$('chat-source').value==='cloud'?'Only reviewed text is sent to the protected Fly worker. The service token is held in this tab.':'Only reviewed text is sent to the shared temporary model. Avoid personal data.';if($('chat-source').value==='cloud')$('access-settings').open=true};
 const archiveKey=scopedKey('studypilot-chat-history-v1');
 function latestArchive(){return JSON.parse(localStorage.getItem(archiveKey)||'[]').filter(e=>Date.now()-e.updated<idleLimit*60000)}
 function syncArchive(){
@@ -255,3 +272,5 @@ document.addEventListener('studypilot:materials',e=>{
  $('import-results').textContent='';
  for(const {label,kind,text} of e.detail)addMaterial(label,kind,text);
 });
+
+window.addEventListener("pagehide",()=>activeRequest?.abort());

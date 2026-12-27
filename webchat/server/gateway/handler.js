@@ -146,12 +146,15 @@ async function execute({ type, fields }, { identity, signal, emit, infer, retrie
 export function createGateway(env = process.env, services = {}) {
   const mode = env.STUDYPILOT_GATEWAY_MODE;
   let authorize, quota, infer;
-  return async request => {
+  return async (request, verifiedIdentity) => {
     try {
       if (request.method !== 'POST') throw new GatewayError('method', 'Use POST.', { status: 405 });
       if (mode !== 'development' && mode !== 'production') throw disabled();
-      authorize ||= services.authorize || createAuthenticator(env);
-      const identity = await authorize(request.headers.get('authorization'));
+      let identity = verifiedIdentity;
+      if (!identity) {
+        authorize ||= services.authorize || createAuthenticator(env);
+        identity = await authorize(request.headers.get('authorization'));
+      }
       const operation = reviewed(await body(request));
       quota ||= services.quota || createQuota(env);
       infer ||= services.infer || createInference(makeProviders(env));

@@ -65,3 +65,26 @@ test('email auth is independent of gateway and returns minimal session data', as
   assert(logout.headers['Set-Cookie'][0].endsWith('Max-Age=0'));
   assert.deepEqual((await invoke(handler, 'action=session')).data, { user: null });
 });
+
+test('student inference verifies a same-origin account session before using the shared quota subject', async () => {
+  let calls = 0;
+  const handler = createWebAuth({
+    env: { NEON_AUTH_URL: neon, STUDYPILOT_WEB_AUTH_ORIGIN: origin },
+    async fetcher(url, options) {
+      assert.equal(url, neon + '/get-session');
+      assert.equal(options.headers.Cookie, '__Secure-neon-auth.session_token=browser-session');
+      return Response.json({ user: { id: 'student-1' }, session });
+    },
+    async streamInference(args) {
+      calls++;
+      assert.deepEqual(args.identity, { subject: 'https://test.neon.tech:student-1', mode: 'hosted' });
+      assert.deepEqual(args.req.body, { input: {} });
+      args.res.status(200).end();
+    },
+  });
+  const options = { method: 'POST', body: { input: {} }, cookie: '__Secure-neon-auth.session_token=browser-session' };
+  assert.equal((await invoke(handler, 'action=inference', { ...options, requestOrigin:'https://other.example' })).status, 403);
+  assert.equal((await invoke(handler, 'action=inference', { ...options, cookie: undefined })).status, 401);
+  assert.equal((await invoke(handler, 'action=inference', options)).status, 200);
+  assert.equal(calls, 1);
+});

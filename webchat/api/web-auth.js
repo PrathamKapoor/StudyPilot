@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { streamGateway } from './v1/inference.js';
 
 const endpoint = '/api/web-auth';
 const stateKey = 'studypilot_auth_state';
@@ -32,7 +33,7 @@ function parseCookies(header = '') {
 const sessionPresent = user => typeof user?.id === 'string' && user.id.length <= 200 && user.id.length > 0;
 const visibleUser = user => ({ id: user.id, name: typeof user.name === 'string' ? user.name.slice(0, 100) : '' });
 
-export function createWebAuth({ env = process.env, fetcher = fetch } = {}) {
+export function createWebAuth({ env = process.env, fetcher = fetch, streamInference = ({ req, res, identity }) => streamGateway(req, res, identity) } = {}) {
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -80,6 +81,16 @@ export function createWebAuth({ env = process.env, fetcher = fetch } = {}) {
       return { ok: upstream.ok, status: upstream.status, data };
     }
     try {
+      if (action === 'inference') {
+        if (!cookieHeader) return res.status(401).json({ error: { message: 'Sign in to use online inference.' } });
+        const { data, ok, status } = await request('/get-session');
+        flush();
+        if (!ok && status !== 401) return res.status(503).json({ error: { message: 'Could not check your session. Try again.' } });
+        if (!ok || !data?.session || !sessionPresent(data.user)) {
+          return res.status(401).json({ error: { message: 'Sign in to use online inference.' } });
+        }
+        return await streamInference({ req, res, identity: { subject: base.origin + ':' + data.user.id, mode: 'hosted' } });
+      }
       if (action === 'session') {
         if (!cookieHeader) return res.status(200).json(noSession);
         const { data, ok, status } = await request('/get-session');

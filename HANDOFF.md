@@ -156,3 +156,7 @@ The sections above are historical. See docs/SEMESTER-REPAIR.md for current accep
 The owner confirmed the Neon origin for askpip-cqjrt2plp-hex-sembly.vercel.app and reached Google's account chooser. That deployment has no alias. A newly generated deployment hostname requires its own exact trust check. No wildcard, production setting or release was changed.
 
 Read the continuation evidence in docs/SEMESTER-REPAIR.md before using older counts. The final review and deployment records live outside Git under the local Hexsembly campaign directory.
+
+## Authenticated student inference continuation
+
+Web chat, course advice and public outline requests use the existing gateway through the browser's Neon session. The desktop keeps its JWT transport. The student UI no longer asks for developer worker tokens or planner access codes. The server policy and legacy demo expiry remain in place. Local source search, recall and timetable tools work with the gateway unavailable. See docs/ACCEPTANCE-COMPLETION.md for the remaining acceptance procedures and docs/INFERENCE-API-v1.md for the request contract.

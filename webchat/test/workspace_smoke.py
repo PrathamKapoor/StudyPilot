@@ -1,4 +1,5 @@
 """Verify the chat-first entry point, local draft approval and inline course chat."""
+from student_gateway_fixture import PATH as INFERENCE, send as gateway_reply
 import os
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -38,14 +39,14 @@ with WorkspaceServer(('127.0.0.1', 0), Handler) as server, sync_playwright() as 
         page.on('pageerror', lambda error: errors.append(str(error)))
 
         def reply(route):
-            if route.request.method=='GET':return route.fulfill(json={'demo':True})
             outbound.append(route.request.post_data_json)
-            route.fulfill(status=200, content_type='text/event-stream', body=(
-                'data: {"event":"text","text":"**Compare** the heights. $h=1$."}\n\n'
-                'data: {"event":"done","finish":"stop"}\n\n'))
+            if route.request.post_data_json['type']=='outline':
+                gateway_reply(route,outline={'modules':[{'lessons':[{'title':'Ekman transport'}]}]})
+            else:
+                gateway_reply(route,'**Compare** the heights. $h=1$.')
 
         # Route before opening either page. Enabling interception mid-load can strand popup module requests.
-        page.context.route('**/api/chat', reply)
+        page.context.route(INFERENCE, reply)
         page.goto(origin+'/study.html')
         expect(page.get_by_role('heading', name='What do you want to learn?')).to_be_visible()
         assert page.evaluate('document.documentElement.scrollWidth === innerWidth')
@@ -56,6 +57,11 @@ with WorkspaceServer(('127.0.0.1', 0), Handler) as server, sync_playwright() as 
         page.get_by_role('button', name='Advanced settings').click()
         page.get_by_label('Experience', exact=True).select_option('Some experience')
         page.get_by_label('Minutes per day').fill('35')
+        page.get_by_role('button', name='Suggest an outline online').click()
+        expect(page.get_by_label('Public topic')).to_have_value('ocean currents')
+        page.get_by_role('button', name='Send reviewed topic').click()
+        expect(page.get_by_label('Syllabus outline')).to_have_value('Ekman transport')
+        assert outbound.pop()['input']=={'topic':'ocean currents','level':'intermediate'}
         page.get_by_label('Syllabus outline').fill('Surface currents\nDeep circulation')
         page.get_by_label('Save this draft, approved course').check()
         page.reload()
@@ -102,7 +108,7 @@ with WorkspaceServer(('127.0.0.1', 0), Handler) as server, sync_playwright() as 
         page.check('#remember-chats')
         page.locator('#study-settings').get_by_role('button', name='Done').click()
         page.click('#chat-review')
-        expect(page.locator('#chat-outbound')).to_have_value(__import__('re').compile('.*Lesson · Surface currents.*', __import__('re').S))
+        expect(page.locator('#chat-outbound')).to_have_value('Help me understand Surface currents.')
         assert not outbound
         page.click('#chat-send')
         expect(page.locator('.chat-message.pip strong')).to_have_text('Compare')
@@ -113,7 +119,7 @@ with WorkspaceServer(('127.0.0.1', 0), Handler) as server, sync_playwright() as 
         if width == 390:
             page.click('#mobile-pip')
         expect(page.locator('.chat-message.pip')).to_contain_text('the heights')
-        assert len(outbound) == 1 and outbound[0]['confirm'] is True
+        assert len(outbound) == 1 and set(outbound[0]['input'])=={'question'}
         assert not errors, errors
         capture(page, 'restored', width, height)
         page.close()

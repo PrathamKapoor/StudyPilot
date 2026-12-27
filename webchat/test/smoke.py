@@ -1,4 +1,5 @@
 """Browser acceptance: local document parsing and explicit reviewed chat request."""
+from student_gateway_fixture import PATH as INFERENCE, send as gateway_reply
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -17,9 +18,9 @@ try:
         for width in (390,1440):
             page=browser.new_page(viewport={'width':width,'height':900});errors=[];outbound=[];page.on('pageerror',lambda e:errors.append(str(e)))
             def mock_chat(route):
-                if route.request.method=='GET':return route.fulfill(json={'demo':True})
-                outbound.append(route.request.post_data_json);route.fulfill(status=200,content_type='text/event-stream',body='data: {"event":"text","text":"Compare the heights."}\n\ndata: {"event":"done","tier":"1.7b","finish":"stop"}\n\n')
-            page.route('**/api/chat',mock_chat)
+                outbound.append(route.request.post_data_json)
+                gateway_reply(route,'Compare the heights.')
+            page.route(INFERENCE,mock_chat)
             page.route('**/api/syllabus',lambda r:r.fulfill(status=200,content_type='application/json',body=json.dumps({'url':'https://example.edu/syllabus','kind':'html','text':'<html><script>ignore()</script><body>Unit 2: Trees and hashing.</body></html>'})))
             page.goto(f'http://127.0.0.1:{server.server_port}/about.html');expect(page.locator('#pip-canvas')).to_have_attribute('data-rendered','true',timeout=20000)
             expect(page.locator('h1')).to_contain_text('Make progress,')
@@ -61,9 +62,9 @@ try:
             page.locator('#chat-upload').set_input_files(str(doc))
             expect(page.locator('#chat-file-text')).to_contain_text('subtree heights');expect(page.locator('#storage-budget')).to_contain_text('256 KB local budget');pane('preview');page.click('#chat-link');expect(page.locator('#chat-count')).to_have_text('1')
             pane('materials');page.locator('.import-section').evaluate('(el)=>el.open=true');page.fill('#syllabus-url','https://example.edu/syllabus');page.click('#syllabus-fetch');expect(page.locator('#chat-file-text')).to_contain_text('Trees and hashing');pane('preview');page.click('#chat-link')
-            pane('chat');page.fill('#chat-question','AVL balance subtree heights');page.click('#study-evidence');expect(page.locator('#evidence-box')).to_contain_text('subtree heights');page.locator('#evidence-box button').first.click();page.click('#study-practice');expect(page.locator('#practice-dialog')).to_be_visible();expect(page.locator('#pip-companion')).to_be_visible();page.fill('#practice-answer','Height difference');page.click('#practice-reveal');expect(page.locator('#practice-reference')).to_contain_text('subtree heights');page.click('#practice-known');expect(page.locator('#study-progress')).to_contain_text('1 recall attempt');assert not outbound;page.fill('#chat-question','Explain AVL rotation.');page.click('#chat-review');expect(page.locator('#chat-outbound')).to_have_value(__import__('re').compile('.*subtree heights.*Trees and hashing.*',__import__('re').S));assert not outbound
-            page.click('#chat-send');expect(page.locator('.chat-message.pip .body')).to_contain_text('Compare the heights.');assert len(outbound)==1 and outbound[0]['confirm'] is True
-            page.fill('#chat-question','Give me a hint.');page.click('#chat-review');expect(page.locator('#chat-outbound')).to_have_value(__import__('re').compile('.*Recent discussion.*Compare the heights.*',__import__('re').S));page.click('#chat-cancel');assert len(outbound)==1
+            pane('chat');page.fill('#chat-question','AVL balance subtree heights');page.click('#study-evidence');expect(page.locator('#evidence-box')).to_contain_text('subtree heights');page.locator('#evidence-box button').first.click();page.click('#study-practice');expect(page.locator('#practice-dialog')).to_be_visible();expect(page.locator('#pip-companion')).to_be_visible();page.fill('#practice-answer','Height difference');page.click('#practice-reveal');expect(page.locator('#practice-reference')).to_contain_text('subtree heights');page.click('#practice-known');expect(page.locator('#study-progress')).to_contain_text('1 recall attempt');assert not outbound;page.fill('#chat-question','Explain AVL rotation.');page.click('#chat-review');expect(page.locator('#chat-outbound')).to_have_value('Explain AVL rotation.');assert not outbound
+            page.click('#chat-send');expect(page.locator('.chat-message.pip .body')).to_contain_text('Compare the heights.');assert len(outbound)==1 and outbound[0]['input']=={'question':'Explain AVL rotation.'}
+            page.fill('#chat-question','Give me a hint.');page.click('#chat-review');expect(page.locator('#chat-outbound')).to_have_value('Give me a hint.');page.click('#chat-cancel');assert len(outbound)==1
             expect(page.locator('#pip-canvas')).to_have_attribute('data-emotion','listening')
             pane('materials');page.locator('.retention').evaluate('(el)=>el.open=true');page.select_option('#idle-limit','5');page.evaluate('window.originalNow=Date.now;Date.now=()=>window.originalNow()+360001')
             expect(page.locator('#chat-count')).to_have_text('0',timeout=5000);expect(page.locator('#chat-folder-label')).to_have_text('0 materials · local browser');expect(page.locator('#storage-budget')).to_have_text('0 KB / 256 KB local budget');expect(page.locator('#chat-status')).to_contain_text('Session erased');expect(page.locator('#study-progress')).to_contain_text('0 recall attempts');expect(page.locator('#chat-thread .chat-message')).to_have_count(0);expect(page.locator('#chat-outbound')).to_have_value('')

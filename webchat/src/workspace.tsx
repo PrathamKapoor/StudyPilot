@@ -1,5 +1,6 @@
+import { studentInference } from './student-inference';
 import {scopedKey} from './learner.js';
-import { useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ArrowRight, BookOpen, GraduationCap, MessageSquare, Search, SlidersHorizontal } from 'lucide-react';
 import katex from 'katex';
@@ -115,6 +116,37 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   const [advanced, setAdvanced] = useState(false);
   const [draft, setDraft] = useState<Draft>();
   const [error, setError] = useState('');
+  const [online, setOnline] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [publicTopic, setPublicTopic] = useState('');
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  async function onlineOutline() {
+    const topic = publicTopic.trim();
+    if (busy || !topic) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    setError('');
+    try {
+      const level = answers.level === 'Reviewing' ? 'review' : answers.level === 'Some experience' ? 'intermediate' : 'beginner';
+      const { events, result } = await studentInference('outline', { topic, level }, { signal: controller.signal });
+      const outline = events.find(event => event.type === 'outline')?.data.draft;
+      if (controller.signal.aborted) return;
+      if (!outline?.modules?.length) throw Error('No complete outline was received.');
+      const titles: string[] = outline.modules.flatMap((module: { lessons: { title: string }[] }) => module.lessons.map(lesson => lesson.title));
+      edit({ syllabus: titles.join('\n') });
+      setAdvanced(true);
+      setOnline(false);
+      setError(result.provider ? 'Online outline added. Review it before building your course.' :
+        'StudyPilot library outline added. Review it before building your course.');
+    } catch (problem) {
+      if (!controller.signal.aborted) setError((problem as Error).message);
+    } finally {
+      request.current = null;
+      setBusy(false);
+    }
+  }
   const labels = ['Topic', 'Experience', 'Availability', 'Deadline', 'Syllabus'];
   const questions = ['What would you like to learn?', 'How much experience do you have?', 'How much time can you study each day?', 'Is there a deadline?', 'Do you have a syllabus to follow?'];
   function save(next: Answers, at: number, enabled: boolean) {
@@ -213,6 +245,14 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
             frame={false} width="100%" accentColor="#FF6B00" completeButtonText="Review course draft" nextButtonProps={{ disabled: !valid }}>
             {fields.map((field, index) => <Step key={labels[index]} title={labels[index]}>{field}</Step>)}
           </Stepper>}
+        {!answers.syllabus && <button className="secondary" type="button" onClick={() => { setPublicTopic(answers.topic); setOnline(!online); }}>Suggest an outline online</button>}
+        {online && <fieldset><legend>Review public topic</legend>
+          <p>Only the topic and experience level are sent. Your syllabus and files stay on this device.</p>
+          <label>Public topic<input value={publicTopic} maxLength={100} disabled={busy} onChange={e=>setPublicTopic(e.target.value)} /></label>
+          <p>Experience · {answers.level}</p>
+          <button className="secondary" disabled={busy || !publicTopic.trim()} onClick={onlineOutline}>Send reviewed topic</button>
+          {busy && <button className="secondary" onClick={() => request.current?.abort()}>Stop outline request</button>}
+        </fieldset>}
         {sources.length>0 && <fieldset><legend>Attach {selected.length} of {sources.length} local materials</legend>
           {sources.map((source,i)=><label key={i}><input type="checkbox" checked={chosen.includes(i)} onChange={e=>choose(e.target.checked?[...chosen,i]:chosen.filter(x=>x!==i))}/>{source.label}</label>)}
         </fieldset>}
