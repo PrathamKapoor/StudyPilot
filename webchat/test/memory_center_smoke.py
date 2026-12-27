@@ -57,15 +57,16 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=PUBLI
 
     page.get_by_role('button', name='Save and open workspace').click()
     page.wait_for_url('**/study.html')
-    page.locator('#chat-question').fill('I understand BSTs but struggle with AVL deletion and Red-Black rotations.')
+    page.locator('#chat-question').fill('I am a third-year IT student. I have 45 minutes every evening. I understand BSTs but struggle with AVL deletion and Red-Black rotations.')
     page.locator('#chat-review').click()
     expect(page.get_by_role('heading', name='Review what Pip remembers')).to_be_visible()
     page.get_by_role('checkbox', name='Already know').check()
     for checkbox in page.get_by_role('checkbox', name='Practise').all():
         checkbox.check()
+    page.get_by_role('checkbox', name='45 minutes every evening').check()
     page.get_by_role('button', name='Save selected memories').click()
     expect(page.locator('#chat-status')).to_have_text('Selected learning memories saved.')
-    assert {item['topic'] for item in profile['memories']} == {'BSTs', 'AVL deletion', 'Red-Black rotations'}
+    assert {item['topic'] for item in profile['memories']} == {'BSTs', 'AVL deletion', 'Red-Black rotations', 'Study availability'}
     avl = next(item for item in profile['memories'] if item['topic'] == 'AVL deletion')
     assert 'planner' not in avl['roles']
     request = 'plan a cource for me to lean DSA especially AV;L and RB treees'
@@ -82,7 +83,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=PUBLI
     page.locator('#chat-review').click()
     page.get_by_role('button', name='Forget AVL deletion · I would like more practice with this topic.').click()
     expect(page.locator('#chat-status')).to_have_text('Memory removed.')
-    assert {item['topic'] for item in profile['memories']} == {'BSTs', 'Red-Black rotations'}
+    assert {item['topic'] for item in profile['memories']} == {'BSTs', 'Red-Black rotations', 'Study availability'}
     print('PASS Memory Center provenance, consent, planner revocation and individual removal (fixture)')
     browser.close()
     server.shutdown()
