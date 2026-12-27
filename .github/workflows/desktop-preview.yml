@@ -2,7 +2,7 @@ name: Desktop student preview verification
 
 on:
   push:
-    branches: [desktop/student-course-player]
+    branches: [desktop/student-course-player, feature/portable-learner-memory]
     paths: ['desktop/**', '*.py', 'package*.json', '.github/workflows/desktop-preview.yml']
   workflow_dispatch:
 
