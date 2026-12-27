@@ -104,7 +104,11 @@ test('structured curriculum is validated before its draft is emitted', async () 
   assert.deepEqual(rows[2].data, { draft: outline, reviewRequired: true });
   assert.equal(rows[3].data.reviewRequired, true);
   assert.equal(rows[3].data.provider, 'cloudflare');
-  assert.deepEqual(requests[0].body.response_format, { type: 'json_object' });
+  const format = requests[0].body.response_format;
+  assert.equal(format.type, 'json_schema');
+  assert.equal(format.json_schema.strict, true);
+  assert.deepEqual(format.json_schema.schema.required, ['title', 'modules']);
+  assert.equal(format.json_schema.schema.additionalProperties, false);
   assert.deepEqual(log[1], ['meter', 'student-1', 'outline']);
   assert.deepEqual(log.at(-2), ['reconcile', 'lease', 4]);
   assert.equal(log.at(-1)[0], 'release');
