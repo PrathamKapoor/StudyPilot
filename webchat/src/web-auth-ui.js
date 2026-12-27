@@ -1,5 +1,5 @@
 import {selectLearner,signOut,legacyExport} from './learner.js';
-import {learnerContextKey} from './learner-context.js';
+import {cacheLearnerContext, learnerContextKey} from './learner-context.js';
 import { endGuest, guestSession, startGuest } from './guest-session.js';
 
 const $ = id => document.getElementById(id);
@@ -120,7 +120,7 @@ async function openWorkspace() {
   sessionStorage.removeItem(learnerContextKey);
   const synced = await call('learner', { operation:'read' }).catch(() => null);
   if (user?.id !== owner) return;
-  if (synced) sessionStorage.setItem(learnerContextKey, JSON.stringify({owner:'account-'+encodeURIComponent(owner),record:synced}));
+  if (synced) cacheLearnerContext('account-'+encodeURIComponent(owner), synced);
   sessionStorage.setItem('studypilot-hosted-workspace', '1');
   endGuest(localStorage);
   location.replace('/study.html');
@@ -293,7 +293,7 @@ let syncState, syncBusy = false;
 
 function renderSync(record) {
   syncState = record;
-  for (const name of ['name','university','degree','semester','language','goal']) {
+  for (const name of ['name','university','degree','semester','language','goal','dailyMinutes']) {
     syncForm.elements[name].value = record.profile[name] || '';
   }
   syncForm.elements.topic.value = '';
@@ -320,6 +320,7 @@ async function syncAction(payload) {
   try {
     const record = await call('learner', payload);
     if (user?.id !== owner) return;
+    cacheLearnerContext('account-'+encodeURIComponent(owner),record);
     renderSync(record);
     syncStatus.textContent = payload.operation === 'save' ? 'Learning profile synchronized.' :
       payload.operation === 'clear' ? 'Synced learning profile cleared.' : 'Review what to sync across devices.';
@@ -335,7 +336,7 @@ syncForm.onsubmit = event => {
   event.preventDefault();
   if (!syncState || !syncForm.elements.approve.checked) return;
   const data = new FormData(syncForm);
-  const profile = Object.fromEntries(['name','university','degree','semester','language','goal']
+  const profile = Object.fromEntries(['name','university','degree','semester','language','goal','dailyMinutes']
     .map(name => [name,String(data.get(name)||'').trim()]).filter(([,value]) => value));
   const memories = syncState.memories.filter((_,index) => memoryList.querySelectorAll('input')[index].checked);
   const topic = String(data.get('topic')||'').trim();

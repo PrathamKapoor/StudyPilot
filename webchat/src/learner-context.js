@@ -1,28 +1,33 @@
 export const learnerContextKey = 'studypilot-approved-context-v1';
 const activeKey = 'studypilot-current-learner';
+const revisionKey = owner => 'studypilot-context-revision:' + owner;
+
+export function currentLearnerContextOwner() {
+  try {
+    const owner = sessionStorage.getItem(activeKey);
+    return owner?.startsWith('account-') && localStorage.getItem(activeKey) === owner ? owner : null;
+  } catch { return null; }
+}
+
+export function cacheLearnerContext(owner, record) {
+  if (currentLearnerContextOwner() !== owner || !Number.isInteger(record?.revision) ||
+      !Array.isArray(record.memories)) return;
+  try {
+    const revision = Number(localStorage.getItem(revisionKey(owner)));
+    if (revision > record.revision) return;
+    localStorage.setItem(revisionKey(owner), String(record.revision));
+    sessionStorage.setItem(learnerContextKey, JSON.stringify({owner,record}));
+  } catch { /* Sync works if the device cannot cache the record. */ }
+}
 
 export function localLearnerContext() {
   try {
-    const current = sessionStorage.getItem(activeKey);
+    const owner = currentLearnerContextOwner();
     const cached = JSON.parse(sessionStorage.getItem(learnerContextKey) || 'null');
-    if (current?.startsWith('account-') && cached?.owner === current && Array.isArray(cached.record?.memories) && localStorage.getItem(activeKey) === current) {
-      return cached.record;
-    }
+    if (owner && cached?.owner === owner && Array.isArray(cached.record?.memories) &&
+        !(Number(localStorage.getItem(revisionKey(owner))) > cached.record.revision)) return cached.record;
   } catch { /* Session context is optional for local study. */ }
   return { profile: {}, memories: [] };
 }
 
-const fieldsFor = {
-  tutor: new Set(['prior-knowledge', 'difficulty', 'study-preference']),
-  planner: new Set(['prior-knowledge', 'difficulty', 'goal']),
-  revision: new Set(['difficulty', 'goal']),
-  assessment: new Set(['prior-knowledge', 'difficulty']),
-};
-export function relevantMemories(snapshot, role, topic) {
-  if (!Object.hasOwn(fieldsFor, role) || typeof topic !== 'string' || topic.length > 180) return [];
-  const generic = new Set(['the','and','for','study','basics','design','fundamentals','learning']);
-  const terms = value => (value.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []).filter(word => !generic.has(word));
-  const words = new Set(terms(topic));
-  return snapshot.memories.filter(row => typeof row?.topic === 'string' && typeof row.value === 'string' && fieldsFor[role].has(row.kind) &&
-    terms(row.topic).some(word => words.has(word))).slice(0, 4);
-}
+export { academicMemoryPacket, rankAcademicMemories as relevantMemories } from './academic-memory.js';

@@ -1,0 +1,89 @@
+import { applyReviewedMemories, suggestStudyMemories } from './memory-candidates.js';
+import { cacheLearnerContext, currentLearnerContextOwner } from './learner-context.js';
+
+async function learnerRequest(payload) {
+  const response = await fetch('/api/web-auth?action=learner', {
+    method:'POST', credentials:'same-origin', redirect:'error', cache:'no-store',
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload),
+    signal:AbortSignal.timeout(9000),
+  });
+  if (response.status === 409) throw new Error('Your learning profile changed. Reopen this review and try again.');
+  if (!response.ok) throw new Error('Your learning profile is unavailable. You can continue studying locally.');
+  return response.json();
+}
+
+export function reviewStudyMemories(text, status, continueAsChat) {
+  const owner = currentLearnerContextOwner();
+  if (!owner) return false;
+  const candidates = suggestStudyMemories(text);
+  if (!candidates.length) return false;
+  const dialog = document.createElement('dialog');
+  const form = document.createElement('form');
+  form.className = 'chat-dialog';
+  const heading = document.createElement('h2');
+  heading.textContent = 'Review what Pip remembers';
+  dialog.setAttribute('aria-label',heading.textContent);
+  const hint = document.createElement('p');
+  hint.textContent = 'Select the facts to save to your account. Your original message stays here.';
+  const feedback = document.createElement('p');
+  feedback.setAttribute('role','status');
+  const fields = candidates.map(candidate => {
+    const group = document.createElement('div');
+    const label = document.createElement('label');
+    const checked = document.createElement('input');
+    checked.type = 'checkbox';
+    const topic = document.createElement('input');
+    topic.value = candidate.topic;
+    topic.maxLength = 80;
+    topic.setAttribute('aria-label',candidate.kind === 'difficulty' ? 'Topic to practise' : 'Topic you already know');
+    label.append(checked, candidate.kind === 'difficulty' ? 'Practise ' : 'Already know ');
+    group.append(label,topic);
+    return {group,checked,topic,candidate};
+  });
+  const approve = document.createElement('button');
+  approve.textContent = 'Save selected memories';
+  approve.className = 'primary';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'Cancel';
+  close.onclick = () => dialog.close();
+  const chat = document.createElement('button');
+  chat.type = 'button';
+  chat.textContent = 'Review as a chat message';
+  chat.onclick = () => { dialog.close(); continueAsChat(); };
+  form.append(heading,hint,...fields.map(row => row.group),approve,chat,close,feedback);
+  dialog.append(form);
+  document.body.append(dialog);
+  dialog.addEventListener('close',() => dialog.remove(),{once:true});
+  // Read the revision at review time so a correction or deletion elsewhere wins.
+  const baseline = learnerRequest({operation:'read'}).catch(() => null);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const selected = fields.filter(row => row.checked.checked && row.topic.value.trim())
+      .map(row => ({...row.candidate,topic:row.topic.value.trim()}));
+    if (!selected.length) { feedback.textContent = 'Select at least one fact to save.'; return; }
+    approve.disabled = true;
+    close.disabled = true;
+    chat.disabled = true;
+    try {
+      const record = await baseline;
+      if (!dialog.open || owner !== currentLearnerContextOwner()) return;
+      if (!record) throw new Error('Could not read your profile. Reopen this review and try again.');
+      const memories = applyReviewedMemories(record.memories,selected);
+      if (memories.length > 20) throw new Error('Your memory list is full. Remove a memory in Account first.');
+      const result = await learnerRequest({operation:'save',revision:record.revision,approved:true,profile:record.profile,memories});
+      if (owner !== currentLearnerContextOwner()) return;
+      cacheLearnerContext(owner,result);
+      dialog.close();
+      status('Selected learning memories saved.');
+    } catch(error) {
+      feedback.textContent = error.message;
+    } finally {
+      approve.disabled = false;
+      close.disabled = false;
+      chat.disabled = false;
+    }
+  };
+  dialog.showModal();
+  return true;
+}

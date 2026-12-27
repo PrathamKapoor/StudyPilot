@@ -169,6 +169,50 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=PUBLIC)) as s
     assert sent[4]['input']['level']=='review'
     assert sent[6]['input']['level']=='review'
     assert sent[2]['input']=={'topic':'Watershed hydrology','level':'beginner','sourceUrls':[source['url']]}
+    learner=browser.new_page(viewport={'width':1000,'height':740})
+    learner.add_init_script('''(() => {
+      localStorage.setItem('studypilot-current-learner','account-synthetic');
+      sessionStorage.setItem('studypilot-current-learner','account-synthetic');
+      sessionStorage.setItem('studypilot-hosted-workspace','1');
+    })()''')
+    learner.route('**/api/web-auth?action=session', lambda route: route.fulfill(json={'user':{'id':'synthetic'}}))
+    memory_record={'revision':1,'profile':{'dailyMinutes':'35'},'memories':[]}
+    learner_calls=[]
+    def sync_memory(route):
+        body=route.request.post_data_json
+        learner_calls.append(body)
+        if body['operation']=='save':
+            assert body['revision']==memory_record['revision'] and body['approved']
+            assert len(body['memories'])==1 and body['memories'][0]['topic']=='AVL deletion', body['memories']
+            memory_record.update(revision=2, memories=body['memories'])
+        route.fulfill(json=memory_record)
+    learner.route('**/api/web-auth?action=learner',sync_memory)
+    learner.goto(origin+'/study.html')
+    learner.locator('#chat-question').fill('I already know BSTs but struggle with AVL deletion.')
+    learner.locator('#chat-review').click()
+    expect(learner.get_by_role('dialog',name='Review what Pip remembers')).to_be_visible()
+    learner.get_by_role('checkbox',name='Practise').check()
+    learner.get_by_role('button',name='Save selected memories').click()
+    expect(learner.locator('#chat-status')).to_have_text('Selected learning memories saved.')
+    learner.locator('#chat-question').fill(original)
+    learner.locator('#chat-review').click()
+    expect(learner.get_by_label('Minutes per day')).to_have_value('35')
+    assert 'Guided practice with AVL deletion' in learner.get_by_label('Syllabus outline').input_value()
+    learner.get_by_label('Change this outline').fill('I can study 20 minutes per day')
+    learner.get_by_role('button',name='Preview change').click()
+    expect(learner.get_by_text('35 to 20 minutes per day')).to_be_visible()
+    learner.get_by_role('button',name='Decline',exact=True).click()
+    expect(learner.get_by_label('Minutes per day')).to_have_value('35')
+    learner.get_by_role('button',name='Preview change').click()
+    learner.get_by_role('button',name='Apply change').click()
+    expect(learner.get_by_label('Minutes per day')).to_have_value('20')
+    learner.get_by_role('button',name='Undo change').click()
+    expect(learner.get_by_label('Minutes per day')).to_have_value('35')
+    learner.get_by_role('button',name='Review course draft').click()
+    learner.get_by_role('button',name='Generate complete course').click()
+    expect(learner.get_by_label('Outbound outline details')).to_contain_text('Red-Black trees')
+    expect(learner.get_by_label('Outbound outline details')).not_to_contain_text('Guided practice')
+    assert [entry['operation'] for entry in learner_calls]==['read','save']
     browser.close()
     server.shutdown()
 print('PASS progressive reply, stop, reviewed retry, citations, online module and assessment')

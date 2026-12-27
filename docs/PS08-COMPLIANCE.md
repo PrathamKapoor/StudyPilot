@@ -23,3 +23,17 @@ The account endpoint uses the existing Neon session identity and same-origin POS
 | Personalization effectiveness | Approved difficulty can add a local course practice section. No learner outcome comparison. |
 | Token efficiency | The helper selects up to four scoped records and the planner keeps them local. No token-consumption benchmark. |
 | Update and deletion accuracy | Development rollback fixture proved stale writes cannot overwrite a newer revision. Full cache and account deletion acceptance remains open. |
+
+## Relevance and planner verification
+
+The reported AVL deletion, mixed AVL and Red-Black, and DSA cases now pass. [Academic memory ranking](../webchat/src/academic-memory.js) uses canonical concepts, discipline boundaries, prerequisite relationships, operation matching and conservative multiword matching for unfamiliar subjects. Tests also exercise scoped roles, owner separation, expiration, explicitly negated subjects, stale versions and corrections. The ranking tests use synthetic records. The role labels are task filters and do not establish authenticated independent agents.
+
+The web planner uses an approved study-time preference as its opening time budget. Its structured context excludes the learner's name and institution and supplies at most four relevant records. A chat statement can propose selected learning facts for review. The authenticated save uses the current revision, replaces the reviewed difficulty or mastery for the same concept and excludes the original message. A newer account revision invalidates older cache entries on the same browser profile. The profile and approved memory remain opt-in. Course progress, private files, and raw transcripts remain local.
+
+The course proposal offers a reviewed transition to hosted generation. Draft edits support a named topic removal, extra practice on a listed topic and a changed daily budget. Apply, Decline and Undo preserve the initial outline until the learner confirms an edit. The browser regression uses mocked authentication and sync to verify the selection and personalization steps. It is separate from live Google consent.
+
+### Frozen independent benchmark
+
+Gemini authored [100 intent and 100 retrieval cases](../webchat/test/fixtures/ps08-independent-v1.json) from a synthetic problem specification. Neither the implementation authors nor the evaluator edited the fixture after receipt. The independent judge labels are machine-authored and have not been adjudicated by a human.
+
+Run node webchat/test/evaluate-ps08.mjs for the confusion matrix and failed examples. The first pass found 21 of 100 matching intents, 3 true retrieval positives, 0 false positives and 113 misses. After adding a generic phrase-order fallback, the same frozen set produced 15 positives, 0 false positives and 101 misses, or 12.9% recall. The 100% observed precision is based on just 15 returned results. This second check is a regression comparison, and the recall and intent accuracy targets remain unmet. No independent benchmark was completed for long history, deletion, permissions or device recovery. No model-token efficiency claim was measured.

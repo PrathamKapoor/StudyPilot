@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { relevantMemories } from '../src/learner-context.js';
+
+const memory = (topic, fields = {}) => ({kind:'difficulty', topic, value:'Practise independently', ...fields});
+const names = rows => rows.map(row => row.topic);
+const topics = ['AVL deletion', 'DNA deletion', 'SQL deletion', 'Binary trees', 'Decision trees', 'AVL rotations'];
+const rows = topics.map(topic => memory(topic));
+const retrieve = (topic, memories = rows, options) => names(relevantMemories({memories}, 'planner', topic, options));
+
+test('the reported overlap and DSA cases use academic relationships', () => {
+  assert.deepEqual(retrieve('AVL deletion'), ['AVL deletion']);
+  assert.deepEqual(new Set(retrieve('Data Structures and Algorithms especially AVL and Red-Black trees')),
+    new Set(['AVL deletion','AVL rotations','Binary trees']));
+  assert.deepEqual(new Set(retrieve('DSA')), new Set(['AVL deletion','AVL rotations','Binary trees']));
+  assert.deepEqual(retrieve('deletion'), []);
+  assert.deepEqual(retrieve('trees'), []);
+});
+test('aliases preserve specific subjects and negation', () => {
+  assert.deepEqual(retrieve('AVL node removal'), ['AVL deletion']);
+  assert.deepEqual(retrieve('DSA but skip AVL'), ['Binary trees']);
+  assert.deepEqual(retrieve('red-black tree deletion, not AVL deletion'), []);
+  assert.deepEqual(retrieve('linear regression', [memory('linear regression'),memory('linear algebra'),memory('logistic regression')]),
+    ['linear regression']);
+  assert.deepEqual(retrieve('geological fault slip', [memory('geological fault slip'),memory('electrical fault diagnosis')]),
+    ['geological fault slip']);
+});
+test('access, expiry, and supersession are applied before matching', () => {
+  const now = Date.parse('2027-03-01');
+  const data = [
+    memory('AVL deletion', {owner:'other'}),
+    memory('AVL deletion', {roles:['tutor']}),
+    memory('AVL deletion', {expiresAt:'2027-02-05'}),
+    memory('AVL deletion', {revoked:true}),
+    memory('AVL rotations', {owner:'active', scope:'course', scopeId:'course-2'}),
+    memory('AVL deletion', {updatedAt:'2027-01-01'}),
+    memory('AVL deletion', {kind:'prior-knowledge', updatedAt:'2027-02-01'}),
+  ];
+  const options = {now, owner:'active', courseId:'course-1'};
+  const selected = relevantMemories({memories:data}, 'planner', 'AVL', options);
+  assert.deepEqual(selected, [data.at(-1)]);
+  assert.deepEqual(retrieve('AVL', data.slice(0,5), options), []);
+});
+test('ranking is reproducible and prefers a more recent and confident related difficulty', () => {
+  const data = [
+    memory('AVL deletion', {updatedAt:'2027-01-01',confidence:.5}),
+    memory('AVL rotations', {updatedAt:'2027-01-20',confidence:.95}),
+  ];
+  const options = {now:Date.parse('2027-02-01')};
+  assert.deepEqual(retrieve('AVL',data,options), ['AVL rotations','AVL deletion']);
+  assert.deepEqual(retrieve('AVL',[...data].reverse(),options), retrieve('AVL',data,options));
+});
+
+test('a scoped packet excludes private profile fields and is bounded', async () => {
+  const { academicMemoryPacket } = await import('../src/academic-memory.js');
+  const packet = academicMemoryPacket({
+    profile:{name:'Private name',university:'Private institution',dailyMinutes:'30'},
+    memories:[memory('AVL deletion'),memory('DNA deletion')],
+  }, 'planner', 'AVL deletion');
+  assert.equal(packet.version,1);
+  assert.deepEqual(packet.memories.map(row => row.topic),['AVL deletion']);
+  assert.deepEqual(packet.preferences,{dailyMinutes:30});
+  assert.doesNotMatch(JSON.stringify(packet),/Private|DNA/);
+  assert.deepEqual(academicMemoryPacket({profile:{dailyMinutes:'30'},memories:[]},'discovery','AVL').preferences,{});
+});
+
+test('explicit learner statements produce review candidates without accepting quotes or temporary instructions', async () => {
+  const { suggestStudyMemories } = await import('../src/memory-candidates.js');
+  assert.deepEqual(suggestStudyMemories('I already know BSTs but struggle with AVL deletion.').map(({kind,topic}) => [kind,topic]),
+    [['prior-knowledge','BSTs'],['difficulty','AVL deletion']]);
+  assert.deepEqual(suggestStudyMemories('I already understand AVL deletion now.').map(({kind,topic}) => [kind,topic]),
+    [['prior-knowledge','AVL deletion']]);
+  for (const text of ['Alice says "I struggle with AVL deletion."', '> I struggle with AVL deletion', 'Explain in Hindi just for today.']) {
+    assert.deepEqual(suggestStudyMemories(text),[]);
+  }
+});
+
+test('a revocation or expired replacement cannot disclose a stale version of the same record', () => {
+  const initial = memory('AVL deletion', {id:'memory-1',revision:1,owner:'a'});
+  const options = {owner:'a',now:Date.parse('2027-05-01')};
+  for (const metadata of [{revoked:true}, {expiresAt:'2027-04-01'}, {roles:['tutor']}]) {
+    assert.deepEqual(retrieve('AVL',[initial,{...initial,revision:2,...metadata}],options),[]);
+  }
+  assert.deepEqual(retrieve('AVL',[initial,{...initial,revision:2,owner:'b',revoked:true}],options),['AVL deletion']);
+});
+
+test('draft edits preview a single scoped change and leave the original intact', async () => {
+  const { proposeOutlineEdit } = await import('../src/outline-edits.js');
+  const draft = { syllabus:'BST fundamentals\nAVL rotations\nRed-Black deletion',minutes:35 };
+  const skip = proposeOutlineEdit('Skip BST fundamentals.',draft);
+  assert.deepEqual(skip.changes,['Remove BST fundamentals','Check prerequisite coverage before approving.']);
+  assert.equal(skip.patch.syllabus,'AVL rotations\nRed-Black deletion');
+  assert.equal(proposeOutlineEdit('I only have 20 minutes per day.',draft).patch.minutes,20);
+  assert.equal(proposeOutlineEdit('Skip deletion.',{...draft,syllabus:'AVL deletion\nRed-Black deletion'}),null);
+  assert.equal(draft.minutes,35);
+  assert.match(draft.syllabus,/BST fundamentals/);
+});
+
+test('unclassified paraphrases need several distinctive anchors', () => {
+  const memories = [memory('Kinetic friction coefficients'),memory('Static friction thresholds'),memory('Friction in payroll')];
+  assert.deepEqual(retrieve('How do coefficients of kinetic friction vary?',memories),['Kinetic friction coefficients']);
+  assert.deepEqual(retrieve('How does friction work?',memories),[]);
+});

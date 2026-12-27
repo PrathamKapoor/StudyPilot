@@ -32,3 +32,7 @@ Use the existing acceptance matrix in SEMESTER-REPAIR.md as the record of result
 
 Use unfamiliar, original fixtures for network congestion, modular arithmetic, unit economics, historical argument and heat-exchanger maintenance. Include a syllabus, timetable, genuine evidence, a contradictory follow-up and expected grading. For each, record runtime and revision, auth and profile creation, import, course and lesson generation, contextual questions, assessment, proposed and committed revision, conflicts and explanation, restart, correction and invalidation, deletion and isolation. Record whether inference and authentication were live or simulated. Never substitute one for the other.
 
+
+### PS08 memory relevance follow-up
+
+The published AVL and DSA failures now have local regressions. The rendered web fixture verifies individual fact approval, a changed study-time budget, a private practice recommendation and a draft change preview with Apply, Decline and Undo. The hosted generation review excludes private practice context. The independent retrieval and intent accuracy targets remain open, with measured results in [PS08 compliance](PS08-COMPLIANCE.md). The existing finding statuses are unchanged. This work does not verify live cross-device progress or independent agent access.

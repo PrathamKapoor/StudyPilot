@@ -1,3 +1,4 @@
+import { proposeOutlineEdit } from './outline-edits.js';
 import { materializeHostedCourse } from './hosted-curriculum';
 import { studentInference } from './student-inference';
 import {scopedKey} from './learner.js';
@@ -79,7 +80,7 @@ export function mountHistory(node: HTMLElement, onOpen: (id: string) => void) {
 }
 
 import {starterTopics} from './study-intent.js';
-import {localLearnerContext, relevantMemories} from './learner-context.js';
+import {academicMemoryPacket, localLearnerContext} from './learner-context.js';
 
 const draftKey = scopedKey('studypilot-web-planning-v1');
 const defaults: Answers = { topic: '', level: 'Starting out', minutes: 25, deadline: '', syllabus: '' };
@@ -105,11 +106,10 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
   }
   const resume = stored && (!topic || stored.answers.topic.toLocaleLowerCase() === topic.toLocaleLowerCase());
   const quickOutline = Boolean(original && /\b(?:especially|focusing on|focus on|with emphasis on)\b/i.test(topic));
-  const [learner] = useState(() => localLearnerContext());
-  const [practice] = useState<{kind:string;topic:string;value:string}[]>(() =>
-    relevantMemories(learner, 'planner', topic).filter((memory: {kind:string}) => memory.kind === 'difficulty'));
+  const [context] = useState(() => academicMemoryPacket(localLearnerContext(), 'planner', topic));
+  const practice = context.memories.filter(memory => memory.kind === 'difficulty');
   const [answers, setAnswers] = useState<Answers>(() => resume ? stored.answers : {
-    ...defaults, topic, syllabus: quickOutline ? [starterTopics(topic),
+    ...defaults, minutes: context.preferences.dailyMinutes ?? defaults.minutes, topic, syllabus: quickOutline ? [starterTopics(topic),
       ...practice.map(memory => 'Guided practice with ' + memory.topic)].join('\n') : '',
   });
   const [step, setStep] = useState(() => resume ? stored.step : topic ? 2 : 1);
@@ -131,6 +131,9 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
   const selected = sources.filter((_,i)=>chosen.includes(i));
   const [advanced, setAdvanced] = useState(quickOutline);
   const [draft, setDraft] = useState<Draft>();
+  const [editRequest,setEditRequest] = useState('');
+  const [outlineEdit,setOutlineEdit] = useState<ReturnType<typeof proposeOutlineEdit>>();
+  const [undoOutline,setUndoOutline] = useState<{before:Answers; after:Answers}>();
   const [error, setError] = useState('');
   const [online, setOnline] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -301,21 +304,46 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
     <button className="quiet" onClick={onClose}>Back to chat</button>
     {answers.topic && <p className="planning-response"><small>You</small>{original || answers.topic}</p>}
     <div className="web-plan-turn"><span className="planning-pip">Pip</span>
-      {draft ? <><h2>Review your curriculum</h2><p>{draft.course.modules.length} modules · {draft.duplicates} duplicate lines combined. Edit answers to revise.</p><p className="hint">{draft.sources ? 'Online lessons and checkpoints. Inspect every explanation and citation before approval.' : draft.hasAuthoredLessons && !quickOutline ? 'Based on the StudyPilot course library.' : 'A self-study outline based on your topic and syllabus. Add source material as you work through it.'}</p>
+      {draft ? <><h2>Review your curriculum</h2><p>{draft.course.modules.length} {draft.course.modules.length === 1 ? "module" : "modules"} · {draft.budget} minutes per day</p><p className="hint">{draft.sources ? 'Online lessons and checkpoints. Inspect every explanation and citation before approval.' : draft.hasAuthoredLessons && !quickOutline ? 'Based on the StudyPilot course library.' : 'This is a provisional outline. Generate lessons with checked references when you are ready.'}</p>
         <label>Course title<input value={draft.course.title} maxLength={100} onChange={e => setDraft({ ...draft, course: { ...draft.course, title: e.target.value } })} /></label>
         {draft.course.modules.map((module, i) => <details key={i} open={i === 0}><summary>{module.title}</summary>
           <label>Module title<input value={module.title} maxLength={100} onChange={e => {
             const copy = structuredClone(draft); copy.course.modules[i].title = e.target.value; setDraft(copy);
-          }} /></label>{module.lessons.map((lesson, j) => <div key={j}><label>Lesson {j + 1} · {lesson.ungraded?"Needs a source":lesson.citation||"Library"}<input value={lesson.title} maxLength={100} onChange={e => {
+          }} /></label>{module.lessons.map((lesson, j) => <div key={j}><label>Lesson {j + 1} · {lesson.ungraded?"Planned":lesson.citation||"Library"}<input value={lesson.title} maxLength={100} onChange={e => {
             const copy = structuredClone(draft); copy.course.modules[i].lessons[j].title = e.target.value; setDraft(copy);
           }} /></label>{draft.sources && <div><p>{lesson.body}</p><p>{lesson.example}</p>
           <p>{lesson.quiz?.question}</p><ol>{lesson.quiz?.choices.map((choice,k)=><li key={k}>{choice}{k===lesson.quiz?.correct?' (answer)':''}</li>)}</ol>
           <p>{lesson.quiz?.explanation}</p><ul>{lesson.bodyCitations?.map(cite=><li key={cite}>{cite}</li>)}</ul></div>}</div>)}</details>)}
-        <footer><button className="secondary" onClick={() => setDraft(undefined)}>Edit answers</button><button className="primary" disabled={!draft.course.title.trim() || draft.course.modules.some(module => !module.title.trim() || module.lessons.some(lesson => !lesson.title.trim()))} onClick={approve}>Approve course in new tab <ArrowRight size={15} /></button></footer>
+        <footer><button className="secondary" onClick={() => setDraft(undefined)}>Edit answers</button>
+          {quickOutline && !draft.sources && <button className="primary" onClick={() => {
+            setDraft(undefined);setPublicTopic(answers.topic);setOnline(true);
+          }}>Generate complete course</button>}
+          <button className={quickOutline && !draft.sources ? "secondary" : "primary"} disabled={!draft.course.title.trim() || draft.course.modules.some(module => !module.title.trim() || module.lessons.some(lesson => !lesson.title.trim()))} onClick={approve}>Approve course in new tab <ArrowRight size={15} /></button></footer>
       </> : <>
         <h2>{advanced ? 'Planning preferences' : questions[step - 1]}</h2>
         {quickOutline && <p>Let’s plan a course on <strong>{answers.topic}</strong>. Review the provisional outline and adjust it to fit your goals.</p>}
         {quickOutline && practice.length > 0 && <p>Added practice based on your approved learning memories. It stays in the local outline.</p>}
+        {quickOutline && !hosted && !online && <fieldset>
+          <legend>Tell Pip what to change</legend>
+          <label>Change this outline<input value={editRequest} maxLength={160} onChange={event => {
+            setEditRequest(event.target.value);setOutlineEdit(undefined);
+          }} placeholder="Add practice on AVL rotations"/></label>
+          <button type="button" className="secondary" disabled={!editRequest.trim()} onClick={() => {
+            const proposed=proposeOutlineEdit(editRequest,answers);
+            setOutlineEdit(proposed);
+            setError(proposed?'':'Name one outline topic to skip or practise, or specify minutes per day.');
+          }}>Preview change</button>
+          {outlineEdit && <>
+            <ul>{outlineEdit.changes.map((change: string) => <li key={change}>{change}</li>)}</ul>
+            <button type="button" className="primary" onClick={() => {
+              const after={...answers,...outlineEdit.patch};
+              setUndoOutline({before:answers,after});edit(outlineEdit.patch);setOutlineEdit(undefined);
+            }}>Apply change</button>
+            <button type="button" className="quiet" onClick={() => setOutlineEdit(undefined)}>Decline</button>
+          </>}
+          {undoOutline && Object.keys(answers).every(key => answers[key as keyof Answers] === undoOutline.after[key as keyof Answers]) &&
+            <button type="button" className="quiet" onClick={() => {edit(undoOutline.before);setUndoOutline(undefined)}}>Undo change</button>}
+        </fieldset>}
         {advanced ? <><div className="advanced-fields">{fields}</div><button className="primary" disabled={!valid} onClick={build}>Review course draft</button></>
           : <Stepper step={step} onStepChange={next => { setStep(next); save(answers, next, remember); }} onFinalStepCompleted={build}
             frame={false} width="100%" accentColor="#FF6B00" completeButtonText="Review course draft" nextButtonProps={{ disabled: !valid }}>

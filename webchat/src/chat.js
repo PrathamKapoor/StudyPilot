@@ -1,3 +1,4 @@
+import { reviewStudyMemories } from './memory-review.js';
 import {appendSources, publicSourceUrl, studentReply} from './student-inference.js';
 import {scopedKey} from './learner.js';
 import {records,factKey,resolve} from './facts.js';
@@ -130,10 +131,11 @@ function clearMaterials(){
 }
 import {interpretStudyRequest} from './study-intent.js';
 
-function review(){
+function review(offerMemory = true){
  if(working)throw Error('A request is running.');
  const q=$('chat-question').value.trim();
  if(!q)throw Error('Enter a question.');
+ if(offerMemory && !embedded && reviewStudyMemories(q,status,()=>review(false)))return;
  const plan=interpretStudyRequest(q);
  if(!embedded&&plan.type==='create_course'&&!plan.codeLike){
   if(plan.needsClarification){status('Which subject should the course cover? Add its full name to your request.');$('chat-question').focus();return}

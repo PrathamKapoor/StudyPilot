@@ -1,0 +1,606 @@
+{
+  "intents": [
+    ["Set up a fresh workspace for my Fall semester Roman Constitutional Law seminar, 3 credits.", "create_course"],
+    ["Swap the grading weights in Organic Chem II so labs count for 30% instead of 20%.", "modify_course"],
+    ["Why does competitive inhibition leave Vmax unchanged in Michaelis-Menten kinetics?", "explain_concept"],
+    ["Calculate the pH of a 0.15 M acetic acid solution given Ka = 1.8e-5.", "solve_question"],
+    ["Don't summarize yet—whip up 8 multiple-choice questions on WTO dispute settlement rules.", "generate_quiz"],
+    ["Walk me back through the main takeaways from last week's lecture on Piaget's concrete operational stage.", "revise_topic"],
+    ["What's the key trade-off between FIFO and LIFO inventory costing during sustained inflation?", "compare_topics"],
+    ["Build me a realistic weekday study plan covering Macro, Soil Science, and French before June 18.", "create_timetable"],
+    ["Push my Thursday morning Fluid Mechanics lab prep to Saturday afternoon because of a dentist visit.", "reschedule_session"],
+    ["Scan this 6-page PDF outline for ARCH 310 and flag the heaviest exam-weighted units.", "analyse_syllabus"],
+    ["Point me toward two open-access textbooks and a decent lecture series on Bayesian inference.", "find_resources"],
+    ["Honestly feeling a bit fried after that seminar, just wanted to say hey before diving back in.", "general_conversation"],
+    ["I'm not starting a new subject—just rename 'Bio Stats' to 'Biostatistics 240' and add a Tuesday slot.", "modify_course"],
+    ["Hit me with a rapid-fire 5-question true/false check on IFRS 15 revenue recognition.", "generate_quiz"],
+    ["Thanks for earlier, that analogy finally clicked! How's your evening going?", "general_conversation"],
+    ["Add a brand new module called 'Acoustic Phonetics' under my Linguistics degree tracker.", "create_course"],
+    ["Break down this syallbus for me and tell me which readings are mandatory versus optional.", "analyse_syllabus"],
+    ["Solve for x and y: 3x - 2y = 14 and 5x + y = 6 using elimination.", "solve_question"],
+    ["Where can I find peer-reviewed articles on coral bleaching recovery rates in the Indo-Pacific?", "find_resources"],
+    ["How does CRISPR-Cas9 distinguish target DNA from host sequences using the PAM motif?", "explain_concept"],
+    ["Move tonight's Old English poetry block from 7 pm to tomorrow at 8 am.", "reschedule_session"],
+    ["Contrast Gothic flying buttresses with Romanesque barrel vaults in terms of load transfer.", "compare_topics"],
+    ["Draft a 14-day revision calendar so I can juggle ANOVA, Thermodynamics, and Corporate Finance.", "create_timetable"],
+    ["Give me a quick refresher on the Treaty of Westphalia before tomorrow's tutorial.", "revise_topic"],
+    ["Explan in plain terms what a p-value actually tells you—and what it doesn't.", "explain_concept"],
+    ["Can't make Friday's 4 pm Paleontology review; slide it to Sunday evening instead?", "reschedule_session"],
+    ["I have 90 minutes free after work on Mon/Wed/Fri—organize a weekly timetble for Music Theory.", "create_timetable"],
+    ["Any good YouTube channels or interactive sandboxes for practicing regular expressions?", "find_resources"],
+    ["Time to drill myself on the brachial plexus branches—let's do active recall on what I covered.", "revise_topic"],
+    ["Open up a new course card for Introductory Marine Ecology with Professor Alvarez.", "create_course"],
+    ["Find the bending moment at the midpoint of a 6 m simply supported beam carrying a 12 kN point load.", "solve_question"],
+    ["Remove the midterm review milestone from my Developmental Psych course since the prof cancelled it.", "modify_course"],
+    ["Look over the pasted Econ 402 course outline and list every graded deliverable with deadlines.", "analyse_syllabus"],
+    ["Good morning! Ready to get back on track after taking the weekend completely off.", "general_conversation"],
+    ["Could you craft a short-answer diagnostic test on Marx's theory of alienation vs Weber's bureaucracy?", "generate_quiz"],
+    ["How do Keynesian multipliers differ from Monetarist expectations during a liquidity trap?", "compare_topics"],
+    ["Using the quadratic formula, give the exact roots of 2t^2 - 7t + 3 = 0.", "solve_question"],
+    ["Juxtapose covalent, ionic, and metallic bonding using electronegativity differences.", "compare_topics"],
+    ["Which weeks in my GIS 205 outline cover raster interpolation and spatial autocorrelation?", "analyse_syllabus"],
+    ["Quiz? No, I just want a concise recap of the three stages of aerobic cellular respiration.", "revise_topic"],
+    ["Hey, quick side note—did I mention I finally adopted a rescue greyhound yesterday?", "general_conversation"],
+    ["Generate a balanced study grid from May 1 to May 21 balancing MRI physics and Neuroanatomy.", "create_timetable"],
+    ["Let's initialize a course container for Compiler Design (CS 430) with lab and lecture sections.", "create_course"],
+    ["Recommend reputable archival databases for primary sources on the Meiji Restoration.", "find_resources"],
+    ["Update my Art History 102 syllabus target from 'Pass' to 'A-' and bump weekly hours to 6.", "modify_course"],
+    ["Give me 6 tricky practice items on DSM-5 diagnostic criteria for mood disorders.", "generate_quiz"],
+    ["What is the intuitive reason the FFT cuts DFT runtime from O(n^2) to O(n log n)?", "explain_concept"],
+    ["Bump my postponed 3 pm Macroeconomics reading slot onto Tuesday morning.", "reschedule_session"],
+    ["Not looking for explanations right now—write me a 10-item quizz on IUPAC alkene naming.", "generate_quiz"],
+    ["Could you clarify why an increase in the reserve ratio shrinks the money supply?", "explain_concept"],
+    ["Stop creating new courses; just adjust the exam date on my existing Hydrology 301 record to Dec 11.", "modify_course"],
+    ["Appreciate the encouragement! I might grab coffee and come back in ten minutes.", "general_conversation"],
+    ["Place Baroque fugue counterpoint side by side with Classical sonata-allegro form.", "compare_topics"],
+    ["Where can I download free practice datasets for logistic regression in epidemiology?", "find_resources"],
+    ["Help me review the main arguments in Kant's Groundwork that I studied last Tuesday.", "revise_topic"],
+    ["I slept through my 9 am Calculus block—rescedule it for after dinner tonight.", "reschedule_session"],
+    ["Evaluate the definite integral of (4x^3 - 6x) dx from x = 0 to x = 2.", "solve_question"],
+    ["Register a fresh class in my planner: 'Soil Fertility & Nutrient Cycling', Tuesdays and Thursdays.", "create_course"],
+    ["Compare the grading breakdown and topic pacing across Units 1-4 of this posted syllabus.", "analyse_syllabus"],
+    ["Spread my remaining 40 study hours across Botany, Ethics, and Quantitative Methods before finals.", "create_timetable"],
+    ["Brush me up on the Krebs cycle intermediates—I keep forgetting which step releases GTP.", "revise_topic"],
+    ["Not asking for videos—can you pull out the prerequisites and core learning outcomes from this syllabus?", "analyse_syllabus"],
+    ["A bag holds 4 red and 6 blue marbles; what is the probability of drawing two reds without replacement?", "solve_question"],
+    ["Put neoclassical realism and offensive realism next to each other on state security motives.", "compare_topics"],
+    ["In NMR spectroscopy, what causes spin-spin splitting and how does the n+1 rule work?", "explain_concept"],
+    ["Switch the textbook field on my existing International Law course to Shaw's 9th edition.", "modify_course"],
+    ["Could we defer Monday's GAAP consolidation drill to Wednesday evening?", "reschedule_session"],
+    ["Don't explain the theory—just quiz me with 5 calculation-free flashcards on PCR troubleshooting.", "generate_quiz"],
+    ["Construct an hourly revision schedule for Sat and Sun covering Epidemiology and Health Policy.", "create_timetable"],
+    ["Suggest reliable podcasts or review papers on gut-brain axis nutrition science.", "find_resources"],
+    ["Nothing academic right now, just testing whether you're still awake at midnight.", "general_conversation"],
+    ["Spin up a new course entry for 'History of Southeast Asian Textiles' starting next term.", "create_course"],
+    ["How do C3, C4, and CAM photosynthesis pathways differ in water-use efficiency?", "compare_topics"],
+    ["Which open-source problem banks are best for practicing ODE boundary value problems?", "find_resources"],
+    ["Start tracking a new 4-credit subject: Structural Steel Design, Mondays 10 am.", "create_course"],
+    ["Swap my afternoon Botany lab notes session with Thursday's free 6 pm window.", "reschedule_session"],
+    ["Lay out a study roadmap for the next 3 weeks with daily caps of 2.5 hours.", "create_timetable"],
+    ["No problem set yet—just thanks for keeping me sane during finals week!", "general_conversation"],
+    ["Inspect the attached syllbus text and flag any overlapping assignment weeks.", "analyse_syllabus"],
+    ["What does the No-Cloning Theorem forbid in quantum information theory?", "explain_concept"],
+    ["Extend the deadline on my current Sociology 215 capstone project by two weeks.", "modify_course"],
+    ["Let's revisit the distinction between confounding and effect modification from my notes.", "revise_topic"],
+    ["Determine the eigenvalues of the 2x2 matrix [[4, 1], [2, 3]].", "solve_question"],
+    ["Build a mixed-difficulty mini-exam of 7 questions covering HTTP/2 multiplexing and TLS 1.3.", "generate_quiz"],
+    ["Could you dig up three beginner-friendly primers on Vedic meter and prosody?", "find_resources"],
+    ["Map out my prep days until the April 9 midterm, keeping Sundays completely study-free.", "create_timetable"],
+    ["Need to recap the five major extinction events before my Geology lab quiz.", "revise_topic"],
+    ["What actually differentiates a deep neural network's inductive bias from a random forest's?", "explain_concept"],
+    ["Compute the net present value of a project costing $50,000 that returns $20,000 yearly for 3 years at 8%.", "solve_question"],
+    ["Audit my pasted syllabus for missing rubric details and total credit-hour load.", "analyse_syllabus"],
+    ["Hey! Just popping in to say happy new year before I get back to studying.", "general_conversation"],
+    ["Contrast tonal harmony in Debussy's preludes with twelve-tone serialism in Schoenberg.", "compare_topics"],
+    ["Create a brand new course called 'Applied Geomorphology' with a focus on fluvial landforms.", "create_course"],
+    ["Give me 4 scenario-based quiz prompts testing CBT cognitive distortion identification.", "generate_quiz"],
+    ["Cancel the 11 am Saturday slot for Ethics and tuck that hour into Monday evening.", "reschedule_session"],
+    ["Archive the completed Lab 2 task and add a Lab 5 deliverable in my existing Optics course.", "modify_course"],
+    ["Onboard a new Fall class titled 'Urban Transportation Modeling' in my degree dashboard.", "create_course"],
+    ["Why do astronomers rely on Type Ia supernovae as standard candles across cosmic distances?", "explain_concept"],
+    ["Find the equilibrium price and quantity where Qd = 120 - 4P and Qs = 20 + 6P.", "solve_question"],
+    ["You're pretty easy to chat with—any fun trivia while I take a five-minute stretch?", "general_conversation"]
+  ],
+  "retrieval": [
+    [
+      "Why does an enzyme's Vmax stay the same when a competitive inhibitor is added?",
+      ["Competitive enzyme inhibition", "Allosteric regulation", "Transcription initiation", "Glycolysis ATP yield", "Membrane fluidity"],
+      [0]
+    ],
+    [
+      "How does PCR amplify tiny fragments of DNA using heat-stable polymerase?",
+      ["Gel electrophoresis", "Polymerase chain reaction", "CRISPR gene editing", "Southern blotting"],
+      [1]
+    ],
+    [
+      "Differences between Romanesque arches and Gothic ribbed vaults for supporting tall roofs",
+      ["Byzantine mosaic iconography", "Gothic structural engineering", "Romanesque architectural forms", "Brutalist concrete facades", "Bauhaus typography"],
+      [1, 2]
+    ],
+    [
+      "Explain how to adjust depreciation expense when switching from straight-line to double-declining balance",
+      ["FIFO vs LIFO inventory", "Bank reconciliation steps", "Fixed asset depreciation methods", "Deferred tax liabilities", "Earnings per share dilution"],
+      [2]
+    ],
+    [
+      "What causes the greenhouse effect on Venus to be far stronger than on Earth?",
+      ["Runaway atmospheric greenhouse effect", "Plate tectonics subduction zones", "Magnetosphere solar wind deflection", "Exoplanet transit photometry"],
+      [0]
+    ],
+    [
+      "Explain the procedural rules for resolving international trade tariffs at the WTO",
+      ["Bretton Woods exchange rates", "Keynesian fiscal multipliers", "Central bank reserve ratios", "Corporate antitrust mergers"],
+      []
+    ],
+    [
+      "How do I compute eigenvalues and eigenvectors of a 3x3 matrix?",
+      ["Gram-Schmidt orthogonalization", "Eigenvalues and eigenvectors", "Matrix rank and nullity", "Fourier series convergence", "Gaussian elimination basics"],
+      [1]
+    ],
+    [
+      "What happens to soil nitrogen during denitrification in waterlogged fields?",
+      ["Soil pH buffering", "Photosynthetic light reactions", "Nitrogen cycle denitrification", "Mycorrhizal phosphorus uptake", "Erosion control terracing"],
+      [2]
+    ],
+    [
+      "Compare classical conditioning and operant conditioning in behavioral learning",
+      ["Classical conditioning", "Operant reinforcement schedules", "Erikson psychosocial stages", "Working memory capacity", "Neurotransmitter reuptake"],
+      [0, 1]
+    ],
+    [
+      "Give me a summary of Keynesian vs Monetarist views on inflation control",
+      ["Monetarist money supply theory", "Keynesian aggregate demand", "Ricardian comparative advantage", "Game theory Nash equilibrium", "Price elasticity of demand"],
+      [0, 1]
+    ],
+    [
+      "Which steps happen during the light-independent Calvin cycle in C3 plants?",
+      ["Calvin cycle carbon fixation", "C4 bundle-sheath anatomy", "Stomatal guard cell mechanics", "Phloem translocation"],
+      [0]
+    ],
+    [
+      "How does IFRS 15 recognize revenue when a contract has multiple performance obligations?",
+      ["Lease accounting under IFRS 16", "Revenue recognition IFRS 15", "Goodwill impairment testing", "Statement of cash flows"],
+      [1]
+    ],
+    [
+      "Can you review the main causes of the Meiji Restoration in late 19th-century Japan?",
+      ["French Revolution Estates-General", "Industrial Revolution textiles", "Weimar Republic hyperinflation", "Cold War containment doctrine"],
+      []
+    ],
+    [
+      "Why do some vowels sound nasalized before consonant clusters in spoken French?",
+      ["Acoustic formant frequencies", "Nasal vowel assimilation", "Morphological inflection rules", "Syntactic tree parsing", "Pragmatic implicature"],
+      [1]
+    ],
+    [
+      "Explain confounding variables and how stratification controls bias in cohort studies",
+      ["Randomized controlled trials", "Confounding and effect modification", "Cohort study bias control", "Sensitivity and specificity", "Survival analysis Kaplan-Meier"],
+      [1, 2]
+    ],
+    [
+      "What is the bending moment diagram of a cantilever beam with a uniform distributed load?",
+      ["Beam shear and bending moments", "Axial stress-strain curves", "Buckling of slender columns", "Truss method of joints", "Soil consolidation settlement"],
+      [0]
+    ],
+    [
+      "Typo: explian spinning splitting n+1 rule in proton NMR",
+      ["Infrared carbonyl stretching", "Mass spectrometry fragmentation", "NMR spin-spin splitting", "UV-Vis conjugated systems", "X-ray crystallography diffraction"],
+      [2]
+    ],
+    [
+      "How does a compiler's lexer differ from its syntax parser?",
+      ["Lexical analysis and tokenization", "Context-free grammar parsing", "Register allocation algorithms", "Garbage collection mark-sweep", "CPU branch prediction"],
+      [0, 1]
+    ],
+    [
+      "Summarize the impact of the Treaty of Westphalia on state sovereignty",
+      ["Congress of Vienna balance of power", "Westphalian sovereignty", "League of Nations mandate system", "Treaty of Versailles reparations"],
+      [1]
+    ],
+    [
+      "How do I calculate the net present value of irregular cash flows using Excel?",
+      ["Weighted average cost of capital", "Black-Scholes option pricing", "Dividend discount model", "Bond duration and convexity"],
+      []
+    ],
+    [
+      "Why do C4 and CAM plants survive drought better than C3 plants?",
+      ["C3 photorespiration losses", "C4 carbon fixation pathway", "CAM nocturnal CO2 uptake", "Xylem cavitation repair", "Root hair osmosis"],
+      [0, 1, 2]
+    ],
+    [
+      "Explain the ethical difference between act utilitarianism and rule utilitarianism",
+      ["Kant categorical imperative", "Virtue ethics eudaimonia", "Act vs rule utilitarianism", "Rawls veil of ignorance", "Social contract theory"],
+      [2]
+    ],
+    [
+      "What does the FFT algorithm exploit to accelerate discrete Fourier transforms?",
+      ["Fast Fourier transform divide-and-conquer", "Laplace transform poles", "Wavelet multiresolution analysis", "Nyquist sampling theorem"],
+      [0]
+    ],
+    [
+      "How do tidal forces from the Moon produce two high-tide bulges each day?",
+      ["Gravitational tidal forces", "Coriolis ocean currents", "El Nino Southern Oscillation", "Thermohaline deep circulation", "Wave refraction headlands"],
+      [0]
+    ],
+    [
+      "Describe the judicial review precedent established in Marbury v. Madison",
+      ["Roman Twelve Tables codification", "U.S. constitutional judicial review", "English Magna Carta clauses", "Civil law inquisitorial process"],
+      [1]
+    ],
+    [
+      "How does MRI differentiate gray matter from white matter using T1 and T2 relaxation?",
+      ["CT Hounsfield attenuation", "Ultrasound Doppler shift", "MRI T1 and T2 relaxation", "PET radiotracer decay"],
+      [2]
+    ],
+    [
+      "Tell me about the mating rituals of emperor penguins in Antarctica",
+      ["Thermal regulation in polar bears", "Coral reef symbiosis", "Boreal forest succession", "Mangrove salinity tolerance"],
+      []
+    ],
+    [
+      "How do Type Ia supernovae act as standard candles for measuring cosmic distance?",
+      ["Cepheid variable period-luminosity", "Type Ia supernova cosmology", "Gravitational lensing shear", "Solar neutrino oscillation", "Dark matter rotation curves"],
+      [1]
+    ],
+    [
+      "Contrast Baroque fugue counterpoint with Classical sonata-allegro exposition",
+      ["Baroque fugue counterpoint", "Sonata-allegro formal structure", "Twelve-tone serialism", "Gregorian modal chant", "Impressionist whole-tone scales"],
+      [0, 1]
+    ],
+    [
+      "What is a p-value in ANOVA and when should I run a Tukey post-hoc test?",
+      ["Chi-square independence test", "ANOVA F-test and p-value", "Post-hoc pairwise Tukey HSD", "Linear regression residuals", "Bayesian prior selection"],
+      [1, 2]
+    ],
+    [
+      "Explain why alkene hydrobromination with peroxides yields the anti-Markovnikov product",
+      ["Electrophilic aromatic substitution", "SN1 vs SN2 stereochemistry", "Radical anti-Markovnikov addition", "Diels-Alder cycloaddition", "Grignard reagent synthesis"],
+      [2]
+    ],
+    [
+      "How does Piaget's formal operational stage differ from concrete operations?",
+      ["Sensorimotor object permanence", "Concrete vs formal operations", "Vygotsky zone of proximal development", "Attachment theory Ainsworth"],
+      [1]
+    ],
+    [
+      "Explain how GIS raster interpolation estimates elevation between sampled points",
+      ["Vector polygon topology", "GIS kriging and IDW interpolation", "Map projection distortions", "Remote sensing NDVI index"],
+      [1]
+    ],
+    [
+      "What caused the collapse of the Maya Classic period urban centers?",
+      ["Mesopotamian cuneiform evolution", "Indus Valley drainage systems", "Greek polis democracy", "Phoenician maritime trade"],
+      []
+    ],
+    [
+      "Compare HTTP/2 multiplexing against HTTP/1.1 head-of-line blocking",
+      ["TCP congestion control", "HTTP/1.1 vs HTTP/2 multiplexing", "DNS recursive resolution", "TLS 1.3 handshake latency", "BGP autonomous routing"],
+      [1]
+    ],
+    [
+      "How does the Fed's reserve requirement affect the money multiplier?",
+      ["Money multiplier and reserve ratio", "Phillips curve inflation trade-off", "Purchasing power parity", "Sovereign bond yield curves"],
+      [0]
+    ],
+    [
+      "Explain how a simply supported steel beam fails under lateral-torsional buckling",
+      ["Lateral-torsional beam buckling", "Reinforced concrete rebar spacing", "Welded fillet shear capacity", "Seismic base isolation"],
+      [0]
+    ],
+    [
+      "What distinguishes cognitive behavioral therapy distortions like catastrophizing?",
+      ["Freudian defense mechanisms", "CBT cognitive distortions", "DSM-5 bipolar criteria", "Systematic desensitization"],
+      [1]
+    ],
+    [
+      "Clarify the difference between aerobic respiration and lactic acid fermentation in muscle",
+      ["Aerobic oxidative phosphorylation", "Anaerobic lactic fermentation", "Photosystem II water splitting", "Ribosomal translation elongation"],
+      [0, 1]
+    ],
+    [
+      "Give notes on Old English kennings and alliterative verse in Beowulf",
+      ["Middle English Chaucerian meter", "Old English poetic devices", "Shakespearean blank verse", "Modernist free verse"],
+      [1]
+    ],
+    [
+      "What are the thermodynamic steps inside a four-stroke Carnot heat engine?",
+      ["Isothermal and adiabatic Carnot cycle", "Entropy in isolated systems", "Enthalpy of combustion", "Ideal gas law deviations", "Phase diagrams triple point"],
+      [0]
+    ],
+    [
+      "Explain the No-Cloning Theorem in quantum computing",
+      ["Quantum superposition and measurement", "No-cloning theorem proofs", "Shor factoring circuit", "Classical error correcting codes"],
+      [1]
+    ],
+    [
+      "How do I calculate the optimal sample size for a two-sided t-test?",
+      ["Descriptive median and IQR", "Histogram bin width selection", "Scatterplot correlation sign", "Box plot outlier fences"],
+      []
+    ],
+    [
+      "Describe the role of PAM sequences in CRISPR-Cas9 target recognition",
+      ["CRISPR-Cas9 PAM recognition", "RNA interference siRNA", "Epigenetic histone acetylation", "Plasmid antibiotic resistance"],
+      [0]
+    ],
+    [
+      "Why do coral reefs expel zooxanthellae during prolonged ocean warming?",
+      ["Coral bleaching thermal stress", "Kelp forest trophic cascades", "Estuary salinity gradients", "Abyssal hydrothermal vents"],
+      [0]
+    ],
+    [
+      "Compare offensive realism and defensive realism on great power competition",
+      ["Liberal institutionalism", "Offensive vs defensive realism", "Constructivist norm diffusion", "World-systems dependency theory"],
+      [1]
+    ],
+    [
+      "How does the second derivative test identify local extrema and inflection points?",
+      ["Implicit differentiation chain rule", "Second derivative concavity test", "Riemann sum approximations", "L'Hopital indeterminate forms"],
+      [1]
+    ],
+    [
+      "What nutrients are most commonly deficient in strictly plant-based diets?",
+      ["Vitamin B12 and iron bioavailability", "Macronutrient glycemic index", "Omega-3 fatty acid synthesis", "Water-soluble vitamin toxicity"],
+      [0, 2]
+    ],
+    [
+      "Explain why Debussy's use of parallel fifths broke classical voice-leading rules",
+      ["Impressionist harmony Debussy", "Counterpoint species rules", "Chord inversions figured bass", "Rhythm syncopation in jazz"],
+      [0, 1]
+    ],
+    [
+      "How did the Black Death reshape labor markets in 14th-century Europe?",
+      ["Agricultural three-field rotation", "Medieval guild charters", "Demographic shocks and wage growth", "Feudal vassalage oaths"],
+      [2]
+    ],
+    [
+      "What is the best technique for glazing stoneware pottery in a gas reduction kiln?",
+      ["Renaissance oil fresco technique", "Marble sculpture chiseling", "Gothic stained glass leading", "Woodblock relief printing"],
+      []
+    ],
+    [
+      "Explain the intuition behind Bayes' theorem with false positive medical screening tests",
+      ["Bayes theorem conditional probability", "Base rate fallacy in diagnostics", "Normal distribution z-scores", "Central limit theorem"],
+      [0, 1]
+    ],
+    [
+      "How does a random forest reduce variance compared to a single decision tree?",
+      ["Decision tree Gini impurity", "Bagging and random forest variance", "Support vector kernel trick", "Principal component analysis"],
+      [0, 1]
+    ],
+    [
+      "Contrast civil law inquisitorial trials with common law adversarial trials",
+      ["Adversarial vs inquisitorial systems", "International criminal court jurisdiction", "Contract consideration doctrine", "Tort strict liability"],
+      [0]
+    ],
+    [
+      "What happens to entropy during an irreversible adiabatic free expansion of an ideal gas?",
+      ["Second law entropy generation", "Adiabatic reversible expansion", "Specific heat at constant volume", "Latent heat of vaporization"],
+      [0]
+    ],
+    [
+      "How do tectonic transform boundaries like the San Andreas generate shallow earthquakes?",
+      ["Transform fault strike-slip mechanics", "Shield volcano basalt flows", "Karst limestone sinkholes", "Glacial moraine deposition"],
+      [0]
+    ],
+    [
+      "Typo: wat causes spinodal decompostion in metallic alloys?",
+      ["Binary phase diagrams eutectic", "Spinodal decomposition kinetics", "Annealing work hardening", "Galvanic corrosion rates"],
+      [1]
+    ],
+    [
+      "Explain the distinction between Marx's alienation and Durkheim's anomie",
+      ["Marxist labor alienation", "Durkheimian anomie and cohesion", "Weber iron cage bureaucracy", "Symbolic interactionism"],
+      [0, 1]
+    ],
+    [
+      "How do you diagnose acute kidney injury using serum creatinine and urine output?",
+      ["Chronic obstructive pulmonary disease", "Migraine aura pathophysiology", "Iron-deficiency anemia smears", "Osteoarthritis joint space narrowing"],
+      []
+    ],
+    [
+      "Outline the major differences between prokaryotic and eukaryotic transcription",
+      ["Prokaryotic operon regulation", "Eukaryotic splicing and capping", "DNA replication Okazaki fragments", "Protein quaternary folding"],
+      [0, 1]
+    ],
+    [
+      "Why do skyscrapers use tuned mass dampers to counteract wind vortex shedding?",
+      ["Tall building aerodynamic damping", "Deep pile foundation bearing", "HVAC thermal zoning", "Precast concrete curing"],
+      [0]
+    ],
+    [
+      "Compare deductive validity and inductive strength in formal logic arguments",
+      ["Deductive vs inductive arguments", "Logical fallacies straw man", "Modal logic possible worlds", "Propositional truth tables"],
+      [0]
+    ],
+    [
+      "How does the gut-brain axis communicate via vagus nerve signaling and short-chain fatty acids?",
+      ["Microbiome short-chain fatty acids", "Vagus nerve gut-brain signaling", "Insulin receptor resistance", "Renin-angiotensin blood pressure"],
+      [0, 1]
+    ],
+    [
+      "What are the five major mass extinction events in Earth's Phanerozoic history?",
+      ["Permian-Triassic extinction drivers", "Phanerozoic big five extinctions", "Cenozoic mammal radiation", "Radiometric carbon-14 dating"],
+      [1]
+    ],
+    [
+      "Explain how dividend-discount valuation reacts to a higher equity risk premium",
+      ["Gordon growth dividend model", "Beta and CAPM risk premium", "Treasury bill auction yields", "Foreign exchange hedging"],
+      [0, 1]
+    ],
+    [
+      "Describe the syntactic function of subordinate clauses in generative grammar",
+      ["X-bar phrase structure rules", "Subordinate clause embedding", "Vowel space acoustics", "Historical sound shifts"],
+      [1]
+    ],
+    [
+      "How do I configure Kubernetes horizontal pod autoscalers for memory spikes?",
+      ["Relational database normalization", "B-tree indexing internals", "ACID transaction isolation", "MapReduce shuffle phase"],
+      []
+    ],
+    [
+      "Compare ionic conductivity in solid ceramic electrolytes versus liquid lithium-ion cells",
+      ["Solid-state battery ion conduction", "Faraday law of electrolysis", "Corrosion passivation films", "Semiconductor band gap doping"],
+      [0]
+    ],
+    [
+      "What makes the Roman Republic's cursus honorum a check on individual political power?",
+      ["Roman cursus honorum offices", "Athenian ostracism voting", "Byzantine Justinian code", "Carolingian feudal estates"],
+      [0]
+    ],
+    [
+      "How does spatial autocorrelation affect ordinary least squares regression in GIS?",
+      ["Moran's I spatial autocorrelation", "OLS assumptions independence", "Raster reclassification rules", "GPS multipath errors"],
+      [0, 1]
+    ],
+    [
+      "Explain how TLS 1.3 reduces handshake round trips compared to TLS 1.2",
+      ["TLS 1.3 1-RTT handshake", "Asymmetric RSA key padding", "Symmetric AES block modes", "VPN IPsec tunneling"],
+      [0]
+    ],
+    [
+      "Summarize the role of mycorrhizal fungi in forest phosphorus exchange",
+      ["Mycorrhizal symbiotic nutrient transfer", "Deciduous leaf abscission", "Bryophyte spore dispersal", "Plant hormone auxin transport"],
+      [0]
+    ],
+    [
+      "What distinguishes Kant's synthetic a priori judgments from Hume's empiricism?",
+      ["Kant synthetic a priori", "Hume problem of induction", "Descartes mind-body dualism", "Plato theory of forms"],
+      [0, 1]
+    ],
+    [
+      "Explain how to handle missing data using multiple imputation versus listwise deletion",
+      ["Missing completely at random mechanisms", "Multiple imputation statistical bias", "Poisson count regression", "Survey Likert scale design"],
+      [0, 1]
+    ],
+    [
+      "Which steps occur during DNA repair by non-homologous end joining?",
+      ["Double-strand break repair NHEJ", "Telomerase repeat extension", "Mitochondrial maternal inheritance", "Ribosome assembly"],
+      [0]
+    ],
+    [
+      "Describe the geopolitical significance of the Suez Canal in 20th-century trade",
+      ["Panama Canal engineering locks", "Silk Road caravan taxation", "Mercantilist bullion policies", "Colonial plantation economies"],
+      []
+    ],
+    [
+      "How does the Doppler shift reveal exoplanet orbital velocities in radial velocity surveys?",
+      ["Radial velocity exoplanet detection", "Pulsar timing arrays", "Cosmic microwave background anisotropy", "Main sequence stellar fusion"],
+      [0]
+    ],
+    [
+      "What causes liquidity traps when nominal interest rates approach the zero lower bound?",
+      ["Zero lower bound liquidity trap", "Structural unemployment frictions", "Comparative advantage opportunity cost", "Externalities Pigouvian taxes"],
+      [0]
+    ],
+    [
+      "Compare C++ move semantics with Python garbage collection reference counting",
+      ["Reference counting and cycle detection", "Move constructors rvalue references", "Stack vs heap allocation", "Virtual memory page tables"],
+      [0, 1]
+    ],
+    [
+      "How do mangrove roots tolerate high salinity and anoxic coastal sediments?",
+      ["Pneumatophore aerial gas exchange", "Halophyte salt excretion glands", "Desert succulent water storage", "Alpine tundra permafrost"],
+      [0, 1]
+    ],
+    [
+      "Explain the primary difference between nominal GDP and real GDP deflator adjustments",
+      ["Real vs nominal GDP deflator", "Consumer price index basket", "Balance of payments current account", "Gini coefficient inequality"],
+      [0]
+    ],
+    [
+      "What are the architectural features of Japanese machiya townhouses for passive cooling?",
+      ["Passive cross-ventilation courtyards", "Roman hypocaust floor heating", "Nordic timber insulation", "Adobe desert thermal mass"],
+      [0]
+    ],
+    [
+      "Clarify the difference between DSM-5 Major Depressive Disorder and Bipolar II",
+      ["Major depressive episode criteria", "Hypomanic episodes in Bipolar II", "Generalized anxiety disorder", "Schizophrenia negative symptoms"],
+      [0, 1]
+    ],
+    [
+      "How do I calculate the half-life of a second-order chemical reaction?",
+      ["First-order exponential decay", "Second-order reaction kinetics", "Arrhenius activation energy", "Le Chatelier equilibrium shift"],
+      [1]
+    ],
+    [
+      "Give an overview of the legal arguments in copyright fair use transformative work tests",
+      ["Patent non-obviousness standard", "Trademark likelihood of confusion", "Real estate adverse possession", "Criminal mens rea intent"],
+      []
+    ],
+    [
+      "Explain how acoustic impedance mismatch causes ultrasound echoes at tissue boundaries",
+      ["Ultrasound acoustic impedance reflection", "MRI gradient coil noise", "X-ray photoelectric absorption", "CT iterative reconstruction"],
+      [0]
+    ],
+    [
+      "Why did Vedic meter organize hymns around strict syllable count patterns?",
+      ["Vedic quantitative prosody", "Old Norse skaldic kennings", "Sonnet volta structure", "Haiku seasonal kigo"],
+      [0]
+    ],
+    [
+      "What is the difference between a Cauchy sequence and a convergent sequence in metric spaces?",
+      ["Complete metric spaces Cauchy", "Compactness Heine-Borel theorem", "Topological connectedness", "Uniform continuity"],
+      [0]
+    ],
+    [
+      "How do fluvial meandering rivers form oxbow lakes over geological time?",
+      ["Meander neck cutoff oxbow lakes", "Karst cave stalactite growth", "Aeolian dune migration", "Coastal longshore drift spits"],
+      [0]
+    ],
+    [
+      "Contrast deductive database normalization (3NF) with denormalization for analytics",
+      ["Third normal form dependencies", "OLAP star schema denormalization", "Bloom filter probabilistic sets", "Consistent hashing rings"],
+      [0, 1]
+    ],
+    [
+      "How does insulin regulate GLUT4 transporter translocation in skeletal muscle cells?",
+      ["Insulin signaling GLUT4 uptake", "Glucagon hepatic glycogenolysis", "Thyroid hormone basal metabolism", "Cortisol stress response"],
+      [0]
+    ],
+    [
+      "Explain the function of the epipelagic vs bathypelagic zones in marine ecosystems",
+      ["Oceanic depth light attenuation zones", "Coral atoll subsidence", "Estuarine mixing tides", "Deep-sea trench subduction"],
+      [0]
+    ],
+    [
+      "Typo: wat is the diff between confounder and mediatior in epidemiology?",
+      ["Confounding bias adjustment", "Causal mediation pathways", "Case-control odds ratios", "Vaccine herd immunity threshold"],
+      [0, 1]
+    ],
+    [
+      "Summarize the main techniques used in Baroque chiaroscuro oil painting",
+      ["Tenebrism and chiaroscuro contrast", "Linear one-point perspective", "Impasto brush texture", "Fresco buon plaster drying"],
+      [0]
+    ],
+    [
+      "How do I estimate the thrust needed for a liquid-propellant rocket stage in vacuum?",
+      ["Aircraft airfoil lift coefficient", "Wind turbine blade pitch", "Maritime hull displacement", "Bridge cable catenary tension"],
+      []
+    ],
+    [
+      "What is the intuition behind the Central Limit Theorem for skewed population distributions?",
+      ["Central limit theorem sampling means", "Binomial exact probabilities", "Chi-square goodness of fit", "Nonparametric Wilcoxon test"],
+      [0]
+    ],
+    [
+      "Compare structuralism and post-structuralism in literary critical theory",
+      ["Saussurean structuralist signs", "Post-structuralist deconstruction", "New criticism close reading", "Reader-response reception"],
+      [0, 1]
+    ],
+    [
+      "Explain why bond prices move inversely to prevailing market interest rates",
+      ["Fixed-income bond price-yield inverse", "Equity beta systematic risk", "Stock split dilution effect", "Option implied volatility skew"],
+      [0]
+    ],
+    [
+      "How do I distinguish between a Type I and Type II error in hypothesis testing?",
+      ["Null hypothesis alpha Type I error", "Statistical power and Type II error", "Confidence interval interpretation", "Pearson correlation assumptions"],
+      [0, 1]
+    ],
+    [
+      "Why do some orchids mimic insect pheromones to achieve pollination?",
+      ["Pollination deception and mimicry", "Seed dispersal by wind", "Vegetative rhizome propagation", "Carnivorous trap digestion"],
+      [0]
+    ]
+  ]
+}
