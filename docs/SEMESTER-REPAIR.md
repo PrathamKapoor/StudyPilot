@@ -82,3 +82,12 @@ Two fresh Codex review sessions and an Antigravity review of supplied code excer
 * An overdue course no longer blocks another course's timetable. Expired targets are reported separately. A changed daily budget prevents applying an outdated proposal. The native calendar recovers missed checkpoints recorded before availability.
 * Weekly planning supports custom start and end times and skips holidays and exam days. The native session form and the browser task editor check fields before committing.
 * A new local Chrome experiment used four phonology definitions. An incorrect answer for Apheresis cited seminar.txt line 1 and added a 17:00–17:15 review on 7 April 2031. Apply, undo, reapply, reload and source deletion passed. The glossary deliberately skips equivocal claims and still uses deterministic distractors.
+
+## Progressive replies and web curriculum
+
+| Findings | Status | New evidence or dependency |
+| --- | --- | --- |
+| 03, 16, 26 | Partial | A delayed HTTP fixture displayed the first text before completion. Stop left the export disabled. Review and retry produced one complete turn with linked public sources. Removing the lesson link clears its optional URLs. |
+| 06, 10 | Partial | The web generated a module and assessment through the same reviewed gateway contract as desktop. The browser approved the draft, displayed a checked source quotation and rejected a wrong answer. The fixture is synthetic. Source contradiction, assessment quality and cross-course reuse need further checks. |
+| 17, 19 | Partial / Blocked | See PREVIEW-INFERENCE.md for the gated student runtime and identity checks. A provider qualified for live student use and a dedicated live test learner remain open. |
+| 23, 24, 29 | Partial | Loading, writing, stopped, interrupted and completed states expose status text. The browser exercised the controls in a narrow viewport. Manual screen-reader and mobile keyboard runs are open. |

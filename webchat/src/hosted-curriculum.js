@@ -1,3 +1,4 @@
+import { publicSourceUrl } from './student-inference.js';
 import { validateCourse } from './curriculum.js';
 
 export function materializeHostedCourse(outline, modules, answers) {
@@ -24,9 +25,13 @@ export function materializeHostedCourse(outline, modules, answers) {
               !normalize(quote) || !normalize(source.excerpt).includes(normalize(quote))) {
               throw Error('A citation does not match a retrieved source.');
             }
+            const url = publicSourceUrl(source.url);
+            if (!url || typeof source.title !== 'string' || typeof source.locator !== 'string') {
+              throw Error('A citation has invalid public source details.');
+            }
             const label = 'Public evidence · '+module.id+' · '+sourceId;
-            sources.set(label,{label,kind:'text',text:source.title+'\n'+source.url+'\n'+source.excerpt});
-            return {label,url:source.url,text:label+' · '+source.title+' · '+source.locator+' · '+source.url+' · “'+quote+'”'};
+            sources.set(label,{label,kind:'text',text:source.title+'\n'+url+'\n'+source.excerpt});
+            return {label,url,text:label+' · '+source.title+' · '+source.locator+' · '+url+' · “'+quote+'”'};
           });
           const {question, choices, correct, explanation} = lesson.assessment;
           return { title:stub.title, minutes:stub.minutes, objective:stub.objective, body:lesson.body, example:lesson.example.text,

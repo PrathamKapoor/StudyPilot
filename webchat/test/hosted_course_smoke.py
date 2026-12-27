@@ -119,6 +119,10 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=PUBLIC)) as s
     course.locator('#chat-send').click()
     expect(course.get_by_role('link',name='Hydrology lab notes')).to_be_visible()
     assert sent[-1]['input']=={'question':'Help me understand Infiltration.','sourceUrls':[source['url']]}
+    course.locator('#chat-links').get_by_role('button',name='Remove',exact=True,include_hidden=True).evaluate('button=>button.click()')
+    course.locator('#chat-question').fill('How does this process work?')
+    course.locator('#chat-review').click()
+    expect(course.locator('#chat-public-sources')).to_be_hidden()
     assert [row['type'] for row in sent] == ['chat','chat','outline','module','chat']
     browser.close()
     server.shutdown()

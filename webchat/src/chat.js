@@ -1,4 +1,4 @@
-import {appendSources, studentReply} from './student-inference.js';
+import {appendSources, publicSourceUrl, studentReply} from './student-inference.js';
 import {scopedKey} from './learner.js';
 import {records,factKey,resolve} from './facts.js';
 import {timetable} from './timetable.js';
@@ -73,7 +73,7 @@ const status=txt=>{$('chat-status').textContent=txt};
 const run=async fn=>{try{await fn()}catch(e){status(String(e.message||e))}finally{controls()}};
 function button(txt,fn,cls='secondary'){const b=el('button',txt,cls);b.onclick=()=>run(fn);return b}
 function controls(){$('chat-review').disabled=working;$('chat-retry').hidden=working||!retry;$('chat-send').disabled=working;$('chat-save').disabled=!messages.length;$('chat-stop').hidden=!working;}
-function renderLinks(){retry=null;pending=null;const root=$('chat-links');root.replaceChildren();$('chat-count').textContent=links.length;for(const [i,x] of links.entries()){const card=el('div',undefined,'chat-link-card');card.append(el('strong',(x.label.startsWith('Lesson · ')?'Current lesson · ':'Pinned · ')+x.label),el('p',x.text.slice(0,120)+(x.text.length>120?'…':'')),button('Remove',()=>{links.splice(i,1);renderLinks()},'quiet'));root.append(card)}}
+function renderLinks(){retry=null;pending=null;const root=$('chat-links');root.replaceChildren();$('chat-count').textContent=links.length;for(const [i,x] of links.entries()){const card=el('div',undefined,'chat-link-card');card.append(el('strong',(x.label.startsWith('Lesson · ')?'Current lesson · ':'Pinned · ')+x.label),el('p',x.text.slice(0,120)+(x.text.length>120?'…':'')),button('Remove',()=>{if(x.label.startsWith('Lesson · '))publicLessonUrls=[];links.splice(i,1);renderLinks()},'quiet'));root.append(card)}}
 function addLink(label,text){const original=text.trim().length;text=text.trim().slice(0,750).replace(/[\uD800-\uDBFF]$/,'');if(!text)throw Error('No readable text in this passage.');if(links.length>=3)throw Error('Maximum three linked passages. Remove one to continue.');if(links.some(x=>x.label===label&&x.text===text))return;links.push({original,label:label.slice(0,200),text});renderLinks();status('Passage linked locally. Review before sending.')}
 function notifyDecision(){
  const sources=materials.map(({label,kind,text})=>({label,kind,text}));
@@ -185,6 +185,7 @@ async function send(){
   });
   if(req.epoch!==epoch)return;
   controller.signal.throwIfAborted();
+  output.removeAttribute("aria-live");
   renderReply(output,answer);
   appendSources(output,sources);
   messages.push({role:'You',text:question},{role:'Pip',text:answer});
@@ -267,10 +268,7 @@ document.addEventListener('visibilitychange',showBackdrop);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!document.querySelector('dialog[open]'))pane('chat');if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){event.preventDefault();pane('history');requestAnimationFrame(()=>$('thread-search')?.focus())}});
 document.addEventListener('studypilot:scope',()=>{resetThread();threadId=crypto.randomUUID();drawHistory();resumeThread()});
 document.addEventListener('studypilot:lesson-context',event=>{run(()=>{const {title,body,publicSources}=event.detail;
- publicLessonUrls=Array.isArray(publicSources)?publicSources.filter(value=>{
-  try {const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password&&!url.search&&!url.hash}
-  catch{return false}
- }).slice(0,3):[];
+ publicLessonUrls=Array.isArray(publicSources)?publicSources.map(publicSourceUrl).filter(Boolean).slice(0,3):[];
  links=links.filter(link=>!link.label.startsWith('Lesson · '));addLink('Lesson · '+title,body);$('chat-question').value='Help me understand '+title+'.';pane('chat');$('chat-question').focus()})});
 controls();renderMaterials();renderLinks();drawHistory();
 function resumeThread(){

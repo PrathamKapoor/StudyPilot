@@ -160,3 +160,5 @@ Read the continuation evidence in docs/SEMESTER-REPAIR.md before using older cou
 ## Authenticated student inference continuation
 
 Web chat, course advice and public outline requests use the existing gateway through the browser's Neon session. The desktop keeps its JWT transport. The student UI no longer asks for developer worker tokens or planner access codes. The server policy and legacy demo expiry remain in place. Local source search, recall and timetable tools work with the gateway unavailable. See docs/ACCEPTANCE-COMPLETION.md for the remaining acceptance procedures and docs/INFERENCE-API-v1.md for the request contract.
+
+Streaming text previews and web module generation use the same approved gateway request contract. The browser fixture in webchat/test/hosted_course_smoke.py uses an HTTP stream with an observable delay, cancellation, a reviewed retry, checked citations and opt-in lesson URLs. See docs/PREVIEW-INFERENCE.md before enabling a student provider. Run the real provider and identity checks separately.

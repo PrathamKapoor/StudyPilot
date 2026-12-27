@@ -76,6 +76,18 @@ export async function studentReply(question, { onText, onConnect, sourceUrls, ..
   return { answer, sources: events.filter(event => event.type === 'source' && used.has(event.data.id)).map(event => event.data) };
 }
 
+export function publicSourceUrl(value) {
+  if (typeof value !== 'string') return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.port) return null;
+    url.hash = '';
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 export function appendSources(output, sources) {
   if (!sources.length) return;
   const list = document.createElement('ul');
@@ -84,12 +96,11 @@ export function appendSources(output, sources) {
   for (const source of sources) {
     const item = document.createElement('li');
     item.textContent = source.id + ' · ';
-    let url;
-    try { url = new URL(source.url); } catch {}
-    const label = document.createElement(url?.protocol === 'https:' && !url.username && !url.password ? 'a' : 'span');
-    label.textContent = source.title;
+    const url = publicSourceUrl(source.url);
+    const label = document.createElement(url ? 'a' : 'span');
+    label.textContent = typeof source.title === 'string' ? source.title : 'Public source';
     if (label instanceof HTMLAnchorElement) {
-      label.href = url.href;
+      label.href = url;
       label.target = '_blank';
       label.rel = 'noopener noreferrer';
     }
