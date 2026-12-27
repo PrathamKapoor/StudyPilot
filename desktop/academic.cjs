@@ -182,7 +182,11 @@ function searchAcademic(data, query) {
   return records.map(row => ({ ...row, score: tokens.filter(word => normalized(row.title + ' ' + row.value).includes(word)).length }))
     .filter(row => row.score).sort((a, b) => b.score - a.score).slice(0, 12).map(row => ({ ...row, value: row.value.slice(0, 650) }));
 }
-function studyWeek(term, courses, minutes = 30, now = new Date()) {
+function studyWeek(term, courses, minutes = 30, now = new Date(), window = {start:'17:00',end:'21:00'}) {
+  if (!window || !clock.test(window.start) || !clock.test(window.end) || window.start >= window.end)
+    throw Error('Choose a valid study window with an end later on the same day.');
+  const time = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+  const opens = time(window.start), closes = time(window.end);
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const topics = courses.filter(course => !course.academicSubject || course.academicSubject.semesterId === term.id)
     .flatMap(course => course.modules.flatMap(module => module.lessons.filter(lesson => {
@@ -205,17 +209,16 @@ function studyWeek(term, courses, minutes = 30, now = new Date()) {
   for (let i = 0; i < 7; i++) {
     const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
     const iso = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(value => String(value).padStart(2, '0')).join('-');
-    if (term.deadlines.some(row => row.date === iso && row.kind === 'Exam')) continue;
+    if (term.deadlines.some(row => row.date === iso && ['Exam','Holiday'].includes(row.kind))) continue;
     const day = days[(date.getDay() + 6) % 7];
     const busy = term.timetable.filter(row => row.day === day);
-    const time = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
     const elapsed = now.getHours()*60 + now.getMinutes() + Number(!!(now.getSeconds() || now.getMilliseconds()));
-    let slot = Math.max(17 * 60, i === 0 ? elapsed : 0);
+    let slot = Math.max(opens, i === 0 ? elapsed : 0);
     let remaining = minutes;
     const conflicts = busy.map(row => [time(row.start), time(row.end)]).sort((a,b)=>a[0]-b[0]);
     // Walk free intervals once. A short lesson can share the daily allowance with another course.
-    for (const [from, until] of [...conflicts, [21*60, 21*60]]) {
-      const end = Math.min(from, 21*60);
+    for (const [from, until] of [...conflicts, [closes, closes]]) {
+      const end = Math.min(from, closes);
       while (topics.length && slot < end && remaining > 0) {
         const topic = topics[0], duration = Math.min(remaining, topic.minutes, end-slot);
         const hhmm = String(Math.floor(slot / 60)).padStart(2, '0') + ':' + String(slot % 60).padStart(2, '0');
@@ -226,7 +229,7 @@ function studyWeek(term, courses, minutes = 30, now = new Date()) {
         slot += duration;
       }
       slot = Math.max(slot, until);
-      if (!remaining || !topics.length || slot >= 21*60) break;
+      if (!remaining || !topics.length || slot >= closes) break;
     }
   }
   return blocks;

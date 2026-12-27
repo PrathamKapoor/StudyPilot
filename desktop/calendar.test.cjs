@@ -35,3 +35,18 @@ test('native local reading uses complete source evidence and abstains on a denia
  assert.match(yes.body,/unit.txt/);
  assert.equal(draft('It is wrong that heat flows from a hotter object to a colder object.').quiz,null);
 });
+
+test('miss before availability recovers despite an unrelated expired deadline',()=>{
+ const now=new Date(2032,1,5,10);
+ const lesson={id:'phon',title:'Phonology',minutes:15,quiz:{explanation:'Contrast sounds.'}};
+ const a={id:'a',minutes:30,modules:[{lessons:[lesson]}],progress:{phon:{attempts:[{at:+now,correct:false}]}}};
+ const b={id:'b',title:'Art',modules:[{lessons:[{id:'x',title:'Wash',minutes:15}]}],progress:{},deadline:'2032-02-01'};
+ commit({courses:[a,b]},a,{windows:'2032-02-06 11:00 11:45'},now);
+ assert.match(a.calendar.summary,/Past target omitted · Art/);
+ assert.match(a.revision.evidence,/Contrast sounds/);
+ a.minutes=20;
+ assert.throws(()=>decide(a,'Apply'),/limit/);
+ a.minutes=30;
+ decide(a,'Apply');assert.match(a.calendar.summary,/Review Phonology/);
+ decide(a,'Undo');assert.doesNotMatch(a.calendar.summary,/Review Phonology/);
+});

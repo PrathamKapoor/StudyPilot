@@ -226,7 +226,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     },
     'semester-plan': input => {
       const current = state();
-      return academicStore.studyWeek(academicStore.semester(current, input.id), current.courses, integer(input.minutes, 5, 120));
+      return academicStore.studyWeek(academicStore.semester(current, input.id), current.courses, integer(input.minutes, 5, 120), new Date(), input.window);
     },
     'focus-start': input => {
       requireActive();

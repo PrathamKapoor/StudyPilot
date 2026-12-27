@@ -51,3 +51,13 @@ test('weekly suggestions use remaining gaps, respect the daily ceiling and never
  assert.equal(evening[0].day,'Monday');
  assert.equal(evening.filter(b=>b.day==='Monday').reduce((sum,b)=>sum+b.minutes,0),30);
 });
+
+test('custom daytime windows exclude holidays, exams, fixed classes and invalid times',()=>{
+ const term={deadlines:[{date:'2026-12-27',kind:'Holiday'},{date:'2026-12-28',kind:'Exam'}],
+   timetable:[{day:'Tuesday',start:'09:00',end:'09:20'}]};
+ const course={title:'History',progress:{},modules:[{lessons:[{id:'a',title:'Trade',minutes:30,requires:[]}]}]};
+ const plan=window=>studyWeek(term,[course],30,new Date(2026,11,27,8),window);
+ const blocks=plan({start:'09:00',end:'09:40'});
+ assert.deepEqual(blocks.map(b=>[b.day,b.time,b.minutes]),[['Tuesday','09:20',20],['Wednesday','09:00',10]]);
+ for(const start of ['25:00','09:40','12:30',''])assert.throws(()=>plan({start,end:'09:40'}),/window/);
+});

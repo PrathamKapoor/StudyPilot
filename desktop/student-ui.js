@@ -1393,9 +1393,11 @@ function semesterDetail(root, term) {
     button('Review a weekly study plan', () => {
       const minutes = input('30', 'number'); minutes.min = '5'; minutes.max = '120';
       const plan = make('section');
-      modal('Weekly study plan', make('p', 'Review suggested study windows between 5 pm and 9 pm. Weekly timetable commitments are excluded.'),
+      const start = input('17:00','time'), end = input('21:00','time');
+      modal('Weekly study plan', make('p', 'Choose a daily window. Classes, holidays and exam days are excluded.'),
+        field('Earliest start',start), field('Finish by',end),
         field('Available minutes per day', minutes), button('Calculate plan', async () => {
-          const slots = await action('semester-plan', { id: term.id, minutes: Number(minutes.value) });
+          const slots = await action('semester-plan', { id: term.id, minutes: Number(minutes.value), window:{start:start.value,end:end.value} });
           plan.replaceChildren(...(slots.length ? slots.map(item => make('p', item.day + ' ' + item.time + ' · ' + item.minutes + ' min · ' + item.title + ' · ' + item.reason)) :
             [make('p', 'No eligible lessons or open study windows this week.')]));
         }, 'primary'), plan);
@@ -1565,6 +1567,8 @@ function sessionEditor(mode, current) {
     }));
   }
   const save = async (complete, ask) => {
+    if (!topic.value.trim()) { topic.focus(); throw Error('Enter a study topic.'); }
+    if (!minutes.value || !minutes.checkValidity()) { minutes.focus(); throw Error('Enter 1 to 180 whole minutes.'); }
     await update('session-save', { id: current?.id, mode, title: topic.value, minutes: Number(minutes.value), notes: note.value, complete });
     $('dialog').close();
     if (ask) {

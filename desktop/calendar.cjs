@@ -11,11 +11,13 @@ function commit(data, course, input, now = new Date()) {
   const busy = terms.flatMap(term => term.timetable.map(row => ({
     day: (days.indexOf(row.day) + 1) % 7, start: minute(row.start), end: minute(row.end)
   })));
+  const overdue = new Set();
   const deadline = item => {
     const subject = item.academicSubject;
     const dates = terms.filter(term => term.id === subject?.semesterId)
       .flatMap(term => term.deadlines.filter(d => d.subjectId === subject.subjectId && d.date >= localDate(now)).map(d => d.date));
-    return [item.deadline, ...dates].filter(Boolean).sort()[0];
+    if (item.deadline && item.deadline < localDate(now)) overdue.add(item.title);
+    return [item.deadline, ...dates].filter(date=>date && date>=localDate(now)).sort()[0];
   };
   const tasks = [];
   for (const other of data.courses) {
@@ -25,8 +27,14 @@ function commit(data, course, input, now = new Date()) {
   }
   const plan = {windows, busy, tasks, cap:course.minutes, target:deadline(course), input:input.windows};
   const result = allocate(plan, now);
-  course.calendar = {...plan, result, summary:describe(result)};
+  const notice = overdue.size ? 'Past target omitted · '+[...overdue].join(', ')+'\n' : '';
+  course.calendar = {...plan, result, notice, summary:notice+describe(result)};
   delete course.revision;
+  // Recover the most recent unresolved miss even when availability came later.
+  const missed = (course.modules||[]).flatMap(m=>m.lessons)
+    .filter(l=>l.quiz && course.progress?.[l.id]?.attempts?.at(-1)?.correct===false)
+    .sort((a,b)=>course.progress[b.id].attempts.at(-1).at-course.progress[a.id].attempts.at(-1).at)[0];
+  if (missed) checkpoint(course,missed,course.progress[missed.id],now);
 }
 
 function checkpoint(course, lesson, record, now = new Date()) {
@@ -41,7 +49,7 @@ function checkpoint(course, lesson, record, now = new Date()) {
   try {
     const after = propose(before, {id:randomUUID(), topic:lesson.title, deadline:before.target,
       misses:record.attempts.length-1-record.attempts.findLastIndex(a => a.correct)}, now);
-    after.summary = describe(after.result);
+    after.summary = (before.notice||'')+describe(after.result);
     course.revision = {lessonId:lesson.id, before, after, applied:false,
       evidence:[lesson.title,lesson.locator,lesson.quiz.explanation].filter(Boolean).join(' · ')};
   } catch {
@@ -52,6 +60,7 @@ function checkpoint(course, lesson, record, now = new Date()) {
 function decide(course, choice) {
   const edit = course.revision;
   if (!edit || !['Apply','Decline','Undo','Reconsider'].includes(choice)) throw Error('No such revision.');
+  if (choice === 'Apply' && course.minutes !== edit.after.cap) throw Error('Daily limit changed. Recommit your availability.');
   if (choice === 'Apply' && !edit.declined) edit.applied = true;
   if (choice === 'Undo') edit.applied = false;
   if (!edit.applied) edit.declined = choice === 'Decline';
