@@ -30,7 +30,7 @@ test('partial, rejected, reordered and duplicated terminal frames do not produce
 });
 
 test('CRLF and comment frames are supported and malformed deltas fail safely', async()=>{
- const body=': heartbeat\r\n\r\n'+(frame(1,'chat_delta',{text:'Valid answer.'})+
+ const body=': heartbeat\r\n\r\nretry: 1000\r\n\r\n'+(frame(1,'chat_delta',{text:'Valid answer.'})+
    frame(2,'complete',{provider:'fixture'})).replaceAll('\n','\r\n');
  assert.equal((await reply(async()=>stream(body))).answer,'Valid answer.');
  await assert.rejects(reply(async()=>stream(frame(1,'chat_delta',{text:{}})+frame(2,'complete',{provider:'fixture'}))),/invalid reply/);

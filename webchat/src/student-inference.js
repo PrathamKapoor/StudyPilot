@@ -13,7 +13,7 @@ export async function studentInference(type, input, { signal, fetcher = fetch, r
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(65000)]) : AbortSignal.timeout(65000),
   });
   if (response.status === 401) throw Error('Sign in from Account to study online. Local evidence and recall are available.');
-  if (response.status === 503) throw Error('Could not reach online study. Retry after checking your connection.');
+  if (response.status === 503) throw Error('Online study is temporarily unavailable. Try again shortly.');
   if (response.status === 429) throw Error('Online study has reached its request limit. Try again shortly.');
   if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
     throw Error('Online inference is unavailable. Your local material is still available.');
@@ -33,7 +33,8 @@ export async function studentInference(type, input, { signal, fetcher = fetch, r
         const lines = buffer.slice(0, boundary.index).split(/\r?\n/);
         buffer = buffer.slice(boundary.index + boundary[0].length);
         if (lines.every(line => !line || line.startsWith(':'))) continue;
-        const data = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart());
+        const data = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).replace(/^ /, ''));
+        if (!data.length && lines.every(line => /^(?:event:|id:|retry:|:|$)/.test(line))) continue;
         let event;
         try { event = JSON.parse(data.join('\n')); }
         catch { throw Error('The gateway returned an invalid reply.'); }
@@ -54,6 +55,7 @@ export async function studentReply(question, options) {
   const chunks = events.filter(e => e.type === 'chat_delta').map(e => e.data.text);
   if (chunks.some(text=>typeof text!=='string')) throw Error('The gateway returned an invalid reply.');
   const answer = chunks.join('').trim();
-  if (!answer || answer.length > 4096 || !result.provider) throw Error('No complete online reply was received.');
+  if (answer.length > 4096) throw Error('The reply exceeded the 4,096 character limit. Try a narrower question.');
+  if (!answer || !result.provider) throw Error('No complete online reply was received.');
   return { answer, sources: events.filter(event => event.type === 'source').map(event => event.data) };
 }

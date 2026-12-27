@@ -151,7 +151,7 @@ export function createGateway(env = process.env, services = {}) {
       if (request.method !== 'POST') throw new GatewayError('method', 'Use POST.', { status: 405 });
       if (mode !== 'development' && mode !== 'production') throw disabled();
       // Only the server-side session adapter supplies this argument.
-      if (verifiedIdentity && (verifiedIdentity.mode !== 'hosted' ||
+      if (verifiedIdentity !== undefined && (verifiedIdentity?.mode !== 'hosted' ||
         typeof verifiedIdentity.subject !== 'string' || !verifiedIdentity.subject || verifiedIdentity.subject.length > 500)) {
         throw disabled();
       }

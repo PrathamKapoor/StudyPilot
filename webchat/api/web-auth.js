@@ -98,6 +98,7 @@ export function createWebAuth({ env = process.env, fetcher = fetch, streamInfere
           return await streamInference({ req, res, identity: { subject: base.origin + ':' + data.user.id, mode: 'hosted' } });
         } catch (error) {
           if (!lifetime.signal.aborted && !res.destroyed) throw error;
+          return;
         } finally {
           res.removeListener('close', disconnect);
         }
