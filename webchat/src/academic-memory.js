@@ -116,10 +116,15 @@ function visible(row, options) {
 
 function academicClauses(topic) {
   const positive = [], negative = [];
-  for (const clause of topic.split(/[,;]/)) {
+  let excluding = false;
+  for (const clause of topic.split(/(,|;)/)) {
+    if (clause === ';') { excluding = false; continue; }
+    if (clause === ',') continue;
     const [included,...excluded] = clause.split(/\b(?:skip|exclude|except|not|without)\b/i);
-    positive.push(included);
+    if (excluding && !/^\s*and\b/i.test(included)) negative.push(included);
+    else { positive.push(included); excluding = false; }
     negative.push(...excluded);
+    if (excluded.length) excluding = true;
   }
   return { positive, negative };
 }

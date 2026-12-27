@@ -193,3 +193,11 @@ test('a shared excluded subject applies to multiple operations without affecting
   assert.ok(!result.includes('AVL insertion'));
   assert.ok(result.includes('Red-Black insertion'));
 });
+
+test('comma-separated exclusions are not reintroduced as positive topics', () => {
+  const memories = ['AVL deletion','AVL insertion','Red-Black insertion'].map(topic => memory(topic));
+  const result = retrieve('DSA except AVL deletion, AVL insertion', memories);
+  assert.ok(!result.includes('AVL deletion'));
+  assert.ok(!result.includes('AVL insertion'));
+  assert.ok(result.includes('Red-Black insertion'));
+});
