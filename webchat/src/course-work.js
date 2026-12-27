@@ -15,7 +15,9 @@ function due(row){
  return date+(row.time?'T'+row.time.padStart(5,'0'):'');
 }
 
-export function courseWork(current,library,progress){
+export function courseWork(current,library,progress,now=new Date()){
+ const today=localDate(now),minute=now.getHours()*60+now.getMinutes()+Number(!!(now.getSeconds()||now.getMilliseconds()));
+ const expired=date=>date.slice(0,10)<today||date.startsWith(today+'T')&&Number(date.slice(11,13))*60+Number(date.slice(14,16))<minute;
  const tasks=[],notes=[],warnings=[],sources=[],dependencies=[];
  let target=current.deadline;
  for(const c of [current,...library.filter(x=>x.id!==current.id)]){
@@ -34,7 +36,8 @@ export function courseWork(current,library,progress){
    if(date)deadlines.push(date);
   }
   if(c.deadline)deadlines.push(c.deadline);
-  const deadline=deadlines.sort((a,b)=>(a.length===10?a+'T24:00':a).localeCompare(b.length===10?b+'T24:00':b))[0];
+  if(deadlines.some(expired))notes.push(c.title+' · Past target omitted. Set a new date to prioritize this work.');
+  const deadline=deadlines.filter(date=>!expired(date)).sort((a,b)=>(a.length===10?a+'T24:00':a).localeCompare(b.length===10?b+'T24:00':b))[0];
   dependencies.push(c.id);
   if(c===current){target=deadline;continue}
   for(const [i,m] of c.modules.entries()){

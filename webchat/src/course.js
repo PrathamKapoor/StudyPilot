@@ -193,7 +193,31 @@ $('add-lesson').onclick=addTeacherLesson;addTeacherLesson();$('teacher-course').
 $('import-course').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(courses.length>=19||file.size>750000)throw Error('Import limit reached (750 KB or 15 custom courses).');const data=validateCourse(JSON.parse(await file.text()));const c={...data,sources:[],id:'teacher-'+crypto.randomUUID(),category:'Teacher course'};courses.push(c);save();$('import-status').textContent='Imported '+c.title;selectCourse(c.id)}catch(err){$('import-status').textContent=err.message}finally{e.target.value=''}};
 // Optional AI suggestions: same fixed, consent-gated inference route. The draft never changes a course.
 $('plan-source').onchange=()=>$('plan-token-label').hidden=$('plan-source').value!=='cloud';$('prepare-plan').onclick=()=>{$('plan-prompt').value='Suggest a concise study plan for '+course().title+' with '+budget+' minutes each day. Goal: '+($('plan-goal').value.trim()||'understand the fundamentals')+'. Include practice and review. Avoid invented sources. Review only.';};
-$('ai-plan').onclick=async()=>{const prompt=$('plan-prompt').value.trim();if(!prompt){$('plan-status').textContent='Prepare and review the exact prompt first.';return}const result=$('ai-plan-result'),source=$('plan-source').value;let output='';$('ai-plan').disabled=true;$('plan-status').textContent='Requesting suggestions…';result.hidden=false;result.textContent='';emotion('thinking','Planning a route.');try{const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(source==='cloud'?{'x-study-token':$('plan-token').value}:{})},body:JSON.stringify({confirm:true,message:prompt,source,tier:'1.7b'})});if(!response.ok||!response.body)throw Error('Model unavailable or access token invalid. Your local plan still works.');const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let n;while((n=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,n).trim();buffer=buffer.slice(n+1);if(!line.startsWith('data:'))continue;try{const event=JSON.parse(line.slice(5));if(event.event==='text'){output+=event.text;result.textContent=output}}catch{}}}if(!output)throw Error('No suggestion received.');$('plan-status').textContent='AI draft only. Verify before using it.';emotion('happy','Here’s a suggested approach.')}catch(e){$('plan-status').textContent=e.message;emotion('concerned','Your local plan is still ready.')}finally{$('ai-plan').disabled=false;$('plan-token').value=''}};
+$('ai-plan').onclick=async()=>{const prompt=$('plan-prompt').value.trim();if(!prompt){$('plan-status').textContent='Prepare and review the exact prompt first.';return}const result=$('ai-plan-result'),source=$('plan-source').value;let output='';$('ai-plan').disabled=true;$('plan-status').textContent='Requesting suggestions…';result.hidden=false;result.textContent='';emotion('thinking','Planning a route.');try{const response=await fetch('/api/chat',{method:'POST',signal:AbortSignal.timeout(115000),headers:{'Content-Type':'application/json',...(source==='cloud'?{'x-study-token':$('plan-token').value}:{})},body:JSON.stringify({confirm:true,message:prompt,source,tier:'1.7b'})});if(!response.ok||!response.body)throw Error('Model unavailable or access token invalid. Your local plan still works.');const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});
+ let buffer='',completed=false;
+ try{
+  while(true){
+   const {value,done}=await reader.read();
+   if(done)break;
+   buffer+=decoder.decode(value,{stream:true});
+   if(buffer.length>128000)throw Error();
+   let n;
+   while((n=buffer.indexOf('\n'))>=0){
+    const line=buffer.slice(0,n).trim();
+    buffer=buffer.slice(n+1);
+    if(!line||line.startsWith(':'))continue;
+    if(!line.startsWith('data:')||completed)throw Error();
+    const event=JSON.parse(line.slice(5));
+    if(event.event==='text'&&typeof event.text==='string')output+=event.text;
+    else if(event.event==='done'&&event.finish==='stop')completed=true;
+    else if(!['accepted','loading'].includes(event.event))throw Error();
+    if(output.length>4096)throw Error();
+   }
+  }
+  if(!completed||!output.trim()||(buffer+decoder.decode()).trim())throw Error();
+ }finally{reader.cancel().catch(()=>{})}
+ result.textContent=output;
+ $('plan-status').textContent='AI draft only. Verify before using it.';emotion('happy','Here’s a suggested approach.')}catch{result.textContent='';result.hidden=true;$('plan-status').textContent='No complete suggestion received. Check your connection and access, then retry.';emotion('concerned','Your local plan is still ready.')}finally{$('ai-plan').disabled=false;$('plan-token').value=''}};
 // Cloud models receive only a published starter-course outline; personalize completely on-device.
 function routerPayload(){return {confirm:true,courseId:active}}
 function routerPreview(){const published=catalog.find(c=>c.id===active);return published?JSON.stringify({subject:published.title,topics:flatten(published).map(({id,title,minutes})=>({id,title,minutes}))},null,2):''}

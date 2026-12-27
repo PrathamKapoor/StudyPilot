@@ -39,8 +39,14 @@ export function mountCalendar(root,getState,course,budget,save,collect){
    $('calendar-status').textContent='Task removed.';
   },row);
   editor.append(row);
-  rows.push(()=>row.isConnected?{id:task.id,label:label.value.trim(),minutes:Number(duration.value),
-   deadline:day.value+(end.value?'T'+end.value:'')}:null);
+  rows.push(()=>{
+   if(!row.isConnected)return null;
+   if(!duration.value||!duration.checkValidity()){
+    duration.focus();throw Error('Enter 1 to 1440 whole minutes for each task.');
+   }
+   if(end.value&&!day.value){day.focus();throw Error('Choose a due date before adding a due time.')}
+   return {id:task.id,label:label.value.trim(),minutes:Number(duration.value),deadline:day.value+(end.value?'T'+end.value:'')};
+  });
  }
  function show(){
   const {calendar}=getState();
@@ -66,7 +72,10 @@ export function mountCalendar(root,getState,course,budget,save,collect){
    $('calendar-status').textContent='Task added. Enter a name and duration.';
   },editor);
   const previous=calendar?.editable||[];
-  for(const t of data.tasks)taskRow(previous.find(e=>e.id===t.id)||t);
+  for(const t of data.tasks){
+   const prior=previous.find(e=>e.id===t.id);
+   taskRow(prior?{...prior,deadline:prior.deadline&&new Date(prior.deadline+(prior.deadline.length===10?'T23:59:59':''))<new Date()?t.deadline:prior.deadline}:t);
+  }
   for(const t of previous.filter(t=>!t.id.startsWith('course-')))taskRow(t);
   [windows.value,commitments.value,work.value]=calendar?.input||getState().pendingWindows||['','',''];
   $('calendar-status').textContent=calendar?describe(calendar.result):'Set your available time and daily limit to schedule a review.';
@@ -105,6 +114,10 @@ export function mountCalendar(root,getState,course,budget,save,collect){
    '\nPrevious\n'+describe(before.result)+'\nWith review\n'+describe(after.result);
   box.append(detail);
   function set(applied){
+   if(applied&&after.cap!==budget()){
+    $('calendar-status').textContent='Daily limit changed. Recommit your timetable before applying a review.';
+    return;
+   }
    state.calendar=applied?after:before;change.applied=applied;save();show();renderChange();
   }
   if(change.declined){box.replaceChildren();action('Reconsider timetable change',()=>{delete change.declined;save();renderChange()},box);return}

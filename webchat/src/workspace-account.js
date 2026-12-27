@@ -10,13 +10,32 @@ nav?.append(account);
 
 let checking = false, guestTimer;
 const hostedTab=()=>sessionStorage.getItem('studypilot-hosted-workspace')==='1';
+const gate=document.createElement('section');
+gate.className='session-gate';
+gate.setAttribute('aria-label','Account session');
+const note=document.createElement('p');
+note.setAttribute('role','status');
+const retry=document.createElement('button');
+retry.type='button';
+retry.textContent='Retry session check';
+retry.onclick=()=>void checkSession();
+const manage=account.cloneNode(true);
+gate.append(note,retry,manage);
 function seal(){
   if (!hostedTab()) return;
   document.body.hidden=true;
   document.body.inert=true;
+  note.textContent='Checking your session…';
+  retry.hidden=true;
+  document.documentElement.append(gate);
 }
 function unavailable(){
-  if(document.body.inert) location.replace('/auth.html?account=1&error=unavailable');
+  if(document.body.inert){
+    note.textContent='Your account could not be checked. Reconnect to open this workspace.';
+    retry.hidden=false;
+    retry.disabled=false;
+    retry.focus();
+  }
   else account.title='Session check unavailable. Open Account to retry.';
 }
 // Do not restore a cached account view until the server confirms the same learner.
@@ -34,6 +53,7 @@ async function checkSession() {
   }
   if (checking || !hosted) return;
   checking = true;
+  retry.disabled=true;
   try {
     const response = await fetch('/api/web-auth?action=session', { signal: AbortSignal.timeout(8500), cache: 'no-store' });
     const id=response.ok?(await response.json()).user?.id:null;
@@ -43,13 +63,14 @@ async function checkSession() {
       signOut();location.replace('/auth.html?error=session');
     }else if(!response.ok)unavailable();
     else{
+      gate.remove();
       document.body.hidden=false;
       document.body.inert=false;
       account.removeAttribute('title');
     }
   } catch {
     unavailable();
-  } finally { checking = false; }
+  } finally { checking = false; retry.disabled=false; }
 }
 window.addEventListener('storage', event => {
   if (event.key === guestStorageKey || event.key === null) void checkSession();

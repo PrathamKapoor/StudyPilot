@@ -15,7 +15,7 @@ try:
         for width in (390,1440):
             page=browser.new_page(viewport={'width':width,'height':900},accept_downloads=True);errors=[];sent=[];page.on('pageerror',lambda e:errors.append(str(e)))
             page.set_default_timeout(10000)
-            page.route('**/api/chat',lambda r:(sent.append(r.request.post_data_json),r.fulfill(status=200,content_type='text/event-stream',body='data: {"event":"text","text":"Study and review daily."}\n\ndata: {"event":"done"}\n\n')))
+            page.route('**/api/chat',lambda r:(sent.append(r.request.post_data_json),r.fulfill(status=200,content_type='text/event-stream',body='data: {"event":"text","text":"Study and review daily."}\n\ndata: {"event":"done","finish":"stop"}\n\n')))
             page.goto(f'http://127.0.0.1:{server.server_port}/course.html')
             expect(page.locator('#course-title')).to_have_text('Data structures & algorithms');expect(page.locator('#pip-canvas')).to_have_attribute('data-rendered','true',timeout=20000);expect(page.locator('link[rel=icon]')).to_have_attribute('href','/assets/pip-icon.png')
             if os.getenv('CHAT_SHOT'):page.screenshot(path=f'/tmp/studypilot-course-{width}.png')
@@ -39,6 +39,10 @@ try:
             expect(parts).to_have_count(1)
             page.locator('#plan-view .plan-assistant').filter(has=page.locator('#plan-goal')).evaluate('(e)=>e.open=true');page.fill('#plan-goal','Midterm');page.click('#prepare-plan');expect(page.locator('#plan-prompt')).to_have_value(__import__('re').compile('.*Python programming.*Midterm.*'));assert not sent
             page.click('#ai-plan');expect(page.locator('#ai-plan-result')).to_contain_text('Study and review daily.');assert len(sent)==1 and sent[0]['confirm']
+            page.route('**/api/chat',lambda r:r.fulfill(status=200,content_type='text/event-stream',body='data: {"event":"text","text":"Partial suggestion"}\n\ndata: {"event":"error","message":"private"}\n\n'))
+            page.click('#ai-plan')
+            expect(page.locator('#plan-status')).to_contain_text('No complete suggestion')
+            expect(page.locator('#ai-plan-result')).to_be_empty()
             # Separate optional API: exact reviewed payload, no automatic schedule change.
             router_sent=[]
             def router_mock(route):

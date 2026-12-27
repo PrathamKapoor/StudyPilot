@@ -98,3 +98,12 @@ test('a new review is skipped when it would only replace already covered topic m
   assert.equal(minutes(next.result, 'old'), 20);
   assert.equal(minutes(next.result, 'new'), 0);
 });
+
+import {courseWork} from '../src/course-work.js';
+test('a past deadline is disclosed without preventing unrelated course work',()=>{
+ const old={id:'past',title:'Sculpture',deadline:'2029-12-30',modules:[{lessons:[{title:'Clay',minutes:15}]}]};
+ const work=courseWork({id:'current',title:'Studio'},[old],{},now);
+ assert.equal(work.tasks[0].deadline,undefined);
+ assert.match(work.notes.join(' '),/Past target omitted/);
+ assert.equal(allocate(plan(work.tasks),now).blocks[0].label,'Sculpture · Clay');
+});

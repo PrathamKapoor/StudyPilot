@@ -81,11 +81,13 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT / 'pu
     session='**/api/web-auth?action=session'
     context.route(session,lambda r:r.fulfill(status=503,json={'error':'offline'}))
     p.reload()
-    p.wait_for_url('**/auth.html?account=1&error=unavailable')
+    expect(p.locator('#save-progress')).not_to_be_visible()
+    expect(p.get_by_role('button',name='Retry session check')).to_be_visible()
     context.unroute(session)
     context.route(session,lambda r:r.fulfill(json=account))
-    p.goto(url+'/auth.html')
-    p.wait_for_url('**/study.html')
+    p.get_by_role('button',name='Retry session check').click()
+    expect(p.locator('#save-progress')).to_be_checked()
+    assert p.url.endswith('/course.html')
     account['user']=None
     p.reload()
     p.wait_for_url('**/auth.html?error=session')

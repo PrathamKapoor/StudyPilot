@@ -68,6 +68,10 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT / 'pu
     change.get_by_text('Decline').click()
     assert timetable.text_content() == before
     change.get_by_text('Reconsider timetable').click()
+    course.locator('#daily-budget').evaluate("e=>{e.value='20';e.dispatchEvent(new Event('change'))}")
+    change.get_by_text('Apply').click()
+    expect(timetable).to_contain_text('Daily limit changed')
+    course.locator('#daily-budget').evaluate("e=>{e.value='30';e.dispatchEvent(new Event('change'))}")
     change.get_by_text('Apply').click()
     expect(timetable).to_contain_text('17:00–17:15 · Design practice')
     change.get_by_text('Undo').click()
