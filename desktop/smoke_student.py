@@ -217,6 +217,10 @@ if __name__ == "__main__":
             page.fill("#question", "Show an example")
             page.locator("#question").press("Enter")
             expect(page.locator("#transcript .turn")).to_have_count(4)
+            page.fill('#question', 'Quiz me on what I just studied.')
+            page.locator('#question').press('Enter')
+            expect(page.get_by_role('radio').first).to_be_focused()
+            expect(page.locator('#transcript .turn')).to_have_count(4)
             screenshot(page, "04-chat")
             screenshot_matrix(page, "active-conversation")
             from datetime import date, timedelta
@@ -230,6 +234,7 @@ if __name__ == "__main__":
             revision = page.locator('details').filter(has_text='Checkpoint timetable').last
             expect(revision).to_contain_text('Review AVL rotations')
             revision.get_by_role('button', name='Decline', exact=True).click()
+            expect(revision.get_by_role('button', name='Reconsider', exact=True, include_hidden=True)).to_be_attached()
             page.get_by_text('Checkpoint timetable', exact=True).click()
             revision.get_by_role('button', name='Reconsider', exact=True).click()
             for choice in ('Apply','Undo','Apply'):

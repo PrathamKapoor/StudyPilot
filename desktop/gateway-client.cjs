@@ -38,11 +38,17 @@ async function gatewayRequest(url, envelope, { token, signal, emit, fetcher = fe
   }
   if (!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) throw Error('The gateway did not return a stream.');
   const reader = response.body.getReader(), decoder = new TextDecoder('utf-8', { fatal: true });
-  let bytes = 0, pending = '', frame = [], sequence = 0;
+  let bytes = 0, pending = '', frame = [], sequence = 0, completion = null;
   try {
     while (true) {
       const { value, done } = await reader.read();
-      if (done) throw Error('The gateway closed before reporting a result.');
+      if (done) {
+        pending += decoder.decode();
+        if (pending.trim() || frame.length) throw Error('The gateway returned an incomplete event.');
+        if (!completion) throw Error('The gateway closed before reporting a result.');
+        emit(completion);
+        return completion;
+      }
       bytes += value.byteLength;
       if (bytes > 182000) throw Error('The gateway exceeded its response limit.');
       pending += decoder.decode(value, { stream: true });
@@ -54,10 +60,12 @@ async function gatewayRequest(url, envelope, { token, signal, emit, fetcher = fe
         if (line.length || !frame.length) continue;
         const event = JSON.parse(frame.join('\n'));
         frame = [];
+        if (completion) throw Error('The gateway returned an event after completion.');
         if (!event || event.version !== 1 || event.requestId !== envelope.requestId.toLowerCase()
           || event.sequence !== ++sequence || typeof event.type !== 'string' || !event.data) throw Error('The gateway returned an invalid event.');
-        emit(event);
-        if (event.type === 'failure' || event.type === 'complete') return event;
+        if (event.type === 'complete') completion = event;
+        else emit(event);
+        if (event.type === 'failure') return event;
       }
     }
   } finally { await reader.cancel().catch(() => {}); }

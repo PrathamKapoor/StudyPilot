@@ -1800,6 +1800,16 @@ async function prepareQuestion() {
   const question = $('question').value.trim();
   if (!question) return;
   const courseRequest = visuals.interpretStudyRequest(question);
+  if (view === 'workspace' && courseRequest.type === 'generate_quiz' && activeLesson()?.quiz &&
+      /\b(?:just studied|this lesson|this material)\b/i.test(question)) {
+    const checkpoint = $('article').querySelector('.quiz');
+    if (checkpoint) {
+      $('question').value = '';
+      checkpoint.scrollIntoView({block:'center'});
+      checkpoint.querySelector('input:not(:disabled), button')?.focus();
+      return;
+    }
+  }
   if (view === 'conversation' && courseRequest.type === 'create_course' && !courseRequest.codeLike) {
     if (courseRequest.needsClarification) throw Error('Which subject should the course cover? Use its full name.');
     const topic = courseRequest.topic.slice(0, 100);
