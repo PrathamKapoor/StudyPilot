@@ -18,7 +18,7 @@ const glue = new Set(['a','an','the','and','or','of','to','for','on','in','my','
   'teach','help','me','review','practice','about','especially','focus','focusing','basics','fundamentals',
   'tree','trees','what','how','do','does','from','i','work','need','but','can','could','would','please']);
 const operations = [
-  ['deletion', /\b(?:delet(?:e|ing|ions?)|node removals?|remov(?:e|ing) (?:a |the )?nodes?)\b/g],
+  ['deletion', /\b(?:delet(?:e|ing|ions?)|node removals?|remov(?:e|ing) (?:a |the )?(?:nodes?|keys?))\b/g],
   ['rotation', /\b(?:rotat(?:e|ing|ions?))\b/g],
   ['insertion', /\b(?:insert(?:ing|ions?)?)\b/g],
   ['normalization', /\bnormal(?:ization|isation)\b/g],
@@ -45,7 +45,7 @@ function analyze(value) {
 
 function splitStudyConcepts(clause) {
   return clause.split(/\s+(?:and|versus|vs\.?|compared with)\s+/i)
-    .map(part => part.replace(/\b(?:before|for) (?:my |the )?(?:upcoming )?(?:exam|test|assessment)\b.*$/i,'').trim())
+    .map(part => part.replace(/\b(?:before|for) (?:my |the )?(?:(?:upcoming|tomorrow's|today's) )?(?:exam|test|assessment)\b.*$/i,'').trim())
     .filter(Boolean);
 }
 
@@ -114,7 +114,7 @@ function academicContext(snapshot, role, topic, options) {
     ? parts : [analyze(splitStudyConcepts(positive.join(' ')).join(' '))];
   // The complete canonical phrase still covers names such as Data Structures and Algorithms.
   if (!combined.terms.length && combined.focus.length === 1) queries.push(combined);
-  const excluded = negative.map(analyze);
+  const excluded = negative.flatMap(splitStudyConcepts).map(analyze);
   const records = new Map();
   const versions = new Map();
   const legacy = [];

@@ -61,3 +61,5 @@ python webchat/test/evaluate-local-onnx.py model-directory webchat/test/fixtures
 ```
 
 The planner exposes a local related-memory lookup. The browser worker loads pinned public model assets from its own deployment. It receives candidate topic labels only after ownership, revision, role, expiry, contradiction and negative constraints are checked. It sends neither queries nor embeddings to a provider. The Memory Center records whether a fact was entered in the profile or approved from a conversation. Learners can remove individual records and revoke task access. Corrections preserve previously restricted recipients. These settings are verified for the web application’s role filters. Independently authenticated agent grants, token savings, the sealed follow-up holdout and real cross-device continuation remain open.
+
+The frozen fixture has SHA-256 aee92685f699d48d801309b5ed940e33f65d82836e0600d495cf37fc5b053740 in its Git LF representation. Its CRLF representation hashes to 5c287c5b88f8678bb24c37fd069493c1a253167a8d20c8f304a6abda495175e9. The evaluator canonicalizes line endings to CRLF before checking integrity. The labels and content remain unchanged.

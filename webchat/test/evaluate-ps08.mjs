@@ -4,7 +4,7 @@ import { interpretStudyRequest } from '../src/study-intent.js';
 import { rankAcademicMemories } from '../src/academic-memory.js';
 
 const bytes = readFileSync(new URL('./fixtures/ps08-independent-v1.json',import.meta.url));
-const datasetSha256 = createHash('sha256').update(bytes).digest('hex');
+const datasetSha256 = createHash('sha256').update(bytes.toString('utf8').replace(/\r\n/g, '\n').replace(/\n/g, '\r\n')).digest('hex');
 if (datasetSha256 !== '5c287c5b88f8678bb24c37fd069493c1a253167a8d20c8f304a6abda495175e9') {
   throw new Error('The frozen PS08 fixture has changed.');
 }

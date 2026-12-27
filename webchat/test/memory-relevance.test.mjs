@@ -142,3 +142,12 @@ test('the embedding input is restricted before semantic scoring', async () => {
   assert.deepEqual(names(semanticAcademicCandidates(input, 'planner',
     'AVL insertion and deletion, without rotations', {owner:'learner-a'})), []);
 });
+
+test('exam timing and multiple exclusions retain their individual subjects', () => {
+  const memories = ['AVL deletion','AVL insertion','Red-Black insertion','Binary trees'].map(topic => memory(topic));
+  assert.deepEqual(retrieve("AVL deletion for tomorrow's exam", memories), ['AVL deletion']);
+  assert.deepEqual(retrieve('Help me remove a key from an AVL tree', memories), ['AVL deletion']);
+  const remaining = retrieve('DSA except AVL deletion and Red-Black insertion', memories);
+  assert.ok(!remaining.includes('AVL deletion'));
+  assert.ok(!remaining.includes('Red-Black insertion'));
+});
