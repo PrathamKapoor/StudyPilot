@@ -71,6 +71,19 @@ function relation(query, memory, lexical = () => 0) {
   return lexical(lexicalTerms(query.terms),lexicalTerms(memory.terms));
 }
 
+function matchesExclusion(exclusion, subject) {
+  if (relation(exclusion, subject) >= 65) return true;
+  if (exclusion.focus.length) return false;
+  if (exclusion.terms.length === 1) return subject.terms.includes(exclusion.terms[0]);
+  if (subject.focus.length) return false;
+
+  // Require a full lexical match so partial overlap cannot exclude a neighboring topic.
+  const excludedTerms = lexicalTerms(exclusion.terms);
+  const subjectTerms = lexicalTerms(subject.terms);
+  return excludedTerms.size >= 2 && excludedTerms.size === subjectTerms.size &&
+    [...excludedTerms].every(term => subjectTerms.has(term));
+}
+
 const roleKinds = {
   tutor: ['prior-knowledge','difficulty','study-preference'],
   planner: ['prior-knowledge','difficulty','goal'],
@@ -152,8 +165,7 @@ function academicContext(snapshot, role, topic, options) {
   }
   const eligible = [...records.values()].filter(({row,subject,ambiguous}) =>
     !ambiguous && roleKinds[role].includes(row.kind) &&
-    !excluded.some(part => part.key && (relation(part,subject) >= 65 ||
-       (!part.focus.length && part.terms.length === 1 && subject.terms.includes(part.terms[0])))));
+    !excluded.some(part => matchesExclusion(part,subject)));
   return {eligible, queries, context};
 }
 

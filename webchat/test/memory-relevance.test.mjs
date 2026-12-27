@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { relevantMemories } from '../src/learner-context.js';
+import { academicMemoryPacket, relevantMemories } from '../src/learner-context.js';
+import { semanticAcademicCandidates } from '../src/academic-memory.js';
 
 const memory = (topic, fields = {}) => ({kind:'difficulty', topic, value:'Practise independently', ...fields});
 const names = rows => rows.map(row => row.topic);
@@ -51,8 +52,7 @@ test('ranking is reproducible and prefers a more recent and confident related di
   assert.deepEqual(retrieve('AVL',[...data].reverse(),options), retrieve('AVL',data,options));
 });
 
-test('a scoped packet excludes private profile fields and is bounded', async () => {
-  const { academicMemoryPacket } = await import('../src/academic-memory.js');
+test('a scoped packet excludes private profile fields and is bounded', () => {
   const packet = academicMemoryPacket({
     profile:{name:'Private name',university:'Private institution',dailyMinutes:'30'},
     memories:[memory('AVL deletion'),memory('DNA deletion')],
@@ -109,6 +109,24 @@ test('an exclusion applies only to its clause and supports a specific excluded o
   assert.deepEqual(retrieve('Calculus',topics),['Calculus']);
 });
 
+test('a reordered exclusion overrides a positive match in a composed study objective', () => {
+  const memories = [memory('Kinetic friction coefficients'), memory('Static friction coefficients')];
+  const objective = 'Kinetic friction coefficients and static friction coefficients, except coefficients of kinetic friction';
+  assert.deepEqual(names(academicMemoryPacket({memories}, 'planner', objective).memories),
+    ['Static friction coefficients']);
+});
+
+test('an unfamiliar exclusion filters semantic candidates before scoring', () => {
+  const memories = [memory('Kinetic friction coefficients'), memory('Kinetic friction thresholds'),
+    memory('Static friction coefficients')];
+  const objective = 'Kinetic friction thresholds and static friction coefficients without the coefficient of kinetic friction';
+  const semanticScores = new Map([['Kinetic friction coefficients', .99]]);
+  assert.deepEqual(names(semanticAcademicCandidates({memories}, 'planner', objective)),
+    ['Kinetic friction thresholds', 'Static friction coefficients']);
+  assert.deepEqual(retrieve(objective, memories, {semanticScores}),
+    ['Kinetic friction thresholds', 'Static friction coefficients']);
+});
+
 test('a delayed review proposal cannot commit a newly elapsed block', async () => {
   const { addsElapsedBlock } = await import('../src/calendar-view.js');
   const old = {id:'already-done',date:'2027-03-01',start:510,end:525};
@@ -126,8 +144,7 @@ test('study memory matches tutoring language and keeps parallel concept operatio
   assert.deepEqual(new Set(retrieve('AVL deletion and Red-Black insertion.',memorySet)),new Set(['AVL deletion','Red-Black insertion']));
 });
 
-test('the embedding input is restricted before semantic scoring', async () => {
-  const { semanticAcademicCandidates } = await import('../src/academic-memory.js');
+test('the embedding input is restricted before semantic scoring', () => {
   const source = { owner:'learner-a', roles:['planner'] };
   const input = {memories:[
     memory('AVL rotations', source),

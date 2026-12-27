@@ -16,6 +16,60 @@ async function learnerRequest(payload) {
 export function reviewStudyMemories(text, status, continueAsChat) {
   const owner = currentLearnerContextOwner();
   if (!owner) return false;
+  const forget = /^\s*forget\s+(?:my\s+)?(.+?)[.!?]*\s*$/i.exec(text);
+  if (forget) {
+    const requested = forget[1].trim().toLowerCase();
+    const dialog = document.createElement('dialog');
+    const container = document.createElement('div');
+    container.className = 'chat-dialog';
+    const heading = document.createElement('h2');
+    heading.textContent = 'Review memories to forget';
+    dialog.setAttribute('aria-label', heading.textContent);
+    const feedback = document.createElement('p');
+    feedback.setAttribute('role', 'status');
+    feedback.textContent = 'Checking approved memories…';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = 'Close';
+    close.onclick = () => dialog.close();
+    container.append(heading, feedback, close);
+    dialog.append(container);
+    document.body.append(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), {once:true});
+    dialog.showModal();
+    const expectedAccount = decodeURIComponent(owner.slice('account-'.length));
+    learnerRequest({operation:'read', expectedAccount}).then(record => {
+      if (!dialog.open || owner !== currentLearnerContextOwner()) return;
+      const matches = record.memories.filter(memory => memory.topic.toLowerCase() === requested);
+      if (!matches.length) {
+        feedback.textContent = 'No approved memory has that exact topic. Open Account to review all memories.';
+        return;
+      }
+      feedback.textContent = 'Select a memory to remove it from your account.';
+      for (const memory of matches) {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = 'Forget ' + memory.topic + ' · ' + memory.value;
+        remove.onclick = async () => {
+          remove.disabled = true;
+          try {
+            const memories = record.memories.filter(row => row !== memory);
+            const result = await learnerRequest({operation:'save', expectedAccount, revision:record.revision,
+              approved:true, profile:record.profile, memories});
+            if (owner !== currentLearnerContextOwner()) return;
+            cacheLearnerContext(owner, result);
+            dialog.close();
+            status('Memory removed.');
+          } catch (error) {
+            feedback.textContent = error.message;
+            remove.disabled = false;
+          }
+        };
+        container.insertBefore(remove, close);
+      }
+    }).catch(error => { if (dialog.open) feedback.textContent = error.message; });
+    return true;
+  }
   const candidates = suggestStudyMemories(text);
   if (!candidates.length) return false;
   const dialog = document.createElement('dialog');

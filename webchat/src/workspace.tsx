@@ -393,7 +393,7 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
           <p>StudyPilot sends the public topic, experience level and any public URLs listed below. It retrieves those URLs as possible sources and may send the reviewed topic to a public index to find references. Your syllabus text and private files stay on this device.</p>
           <label>Public topic<input value={publicTopic} maxLength={100} disabled={busy} onChange={e=>setPublicTopic(e.target.value)} /></label>
           <label>Public educational URLs (optional)<textarea rows={2} maxLength={2000} value={publicUrls} disabled={busy} onChange={e=>setPublicUrls(e.target.value)} /></label>
-          <div aria-label="Outbound outline details">
+          <div role="group" aria-label="Outbound outline details">
             <p>Topic · {outlineInput.topic || 'Enter a topic'}</p>
             <p>Experience · {levelLabel}</p>
             {urls.length ? <ul>{urls.map((url,index)=><li className="gateway-input" key={index}>{url}</li>)}</ul> : <p>No public URLs included.</p>}

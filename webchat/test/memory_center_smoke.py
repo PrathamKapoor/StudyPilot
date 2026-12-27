@@ -65,12 +65,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=PUBLI
     page.get_by_role('button', name='Find related learning memories').click()
     expect(page.get_by_text('No related approved memories found.')).to_be_visible()
 
-    page.goto(origin + '/auth.html?account=1')
-    page.get_by_text('Learning profile and memory', exact=True).click()
-    page.get_by_role('checkbox', name='Keep AVL deletion').uncheck()
-    page.get_by_role('checkbox', name='Sync this reviewed profile and these memories').check()
-    page.get_by_role('button', name='Save synced learning profile').click()
-    expect(page.locator('#sync-status')).to_have_text('Learning profile synchronized.')
+    page.get_by_role('button', name='Back to chat').click()
+    page.locator('#chat-question').fill('Forget my AVL deletion')
+    page.locator('#chat-review').click()
+    page.get_by_role('button', name='Forget AVL deletion · Needs guided practice').click()
+    expect(page.locator('#chat-status')).to_have_text('Memory removed.')
     assert not profile['memories']
     print('PASS Memory Center provenance, consent, planner revocation and individual removal (fixture)')
     browser.close()
