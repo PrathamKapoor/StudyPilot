@@ -76,6 +76,26 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT / 'pu
     assert p.evaluate("Object.keys(localStorage).some(k=>k.endsWith(':account-B')&&k.startsWith('studypilot-courses'))")
     print('PASS A signout, old tab sealed, B separate, legacy ignored')
 
+    p.reload()
+    expect(p.locator('#save-progress')).to_be_checked()
+    session='**/api/web-auth?action=session'
+    context.route(session,lambda r:r.fulfill(status=503,json={'error':'offline'}))
+    p.reload()
+    p.wait_for_url('**/auth.html?account=1&error=unavailable')
+    context.unroute(session)
+    context.route(session,lambda r:r.fulfill(json=account))
+    p.goto(url+'/auth.html')
+    p.wait_for_url('**/study.html')
+    account['user']=None
+    p.reload()
+    p.wait_for_url('**/auth.html?error=session')
+    expect(p.locator('#auth-message')).to_contain_text('session expired')
+    for code, notice in [('cancelled','cancelled'),('expired','attempt expired')]:
+        p.goto(url+'/auth.html?error='+code)
+        expect(p.locator('#auth-message')).to_contain_text(notice)
+    assert p.evaluate('k=>!!localStorage.getItem(k)',key)
+    print('PASS session restore, offline lock, recovery, revocation and callback error states')
+
     assert not errors,errors
     browser.close()
     server.shutdown()

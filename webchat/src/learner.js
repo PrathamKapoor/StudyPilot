@@ -44,8 +44,10 @@ export async function selectLearner(id){
  switchScope(false);
 }
 export function signOut(){
+ const tab=sessionStorage.getItem(active);
  sessionStorage.removeItem(active);
  sessionStorage.removeItem('studypilot-hosted-workspace');
+ if(localStorage.getItem(active)!==tab)return;
  localStorage.removeItem(active);
  localStorage.removeItem(local);
 }

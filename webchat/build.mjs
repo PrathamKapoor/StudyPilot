@@ -8,7 +8,7 @@ for (const file of ['style.css','chat.css','course.css','workspace.css','auth.cs
 const study=await readFile('study.html','utf8');
 const course=await readFile('course.html','utf8');
 const fragment=name=>study.split(`<!-- BEGIN ${name} -->`)[1].split(`<!-- END ${name} -->`)[0];
-const withAccount=html=>html.replace('</head>','<script type="module" src="/dist/workspace-account.js"></script></head>');
+const withAccount=html=>html.replace('<head>','<head><script type="module" src="/dist/workspace-account.js"></script>');
 await Promise.all([
   writeFile('public/study.html',withAccount(study)),
   writeFile('public/course.html',withAccount(course).replace('<!-- SHARED CHAT -->',fragment('SHARED CHAT')).replace('<!-- CHAT DIALOGS -->',fragment('CHAT DIALOGS'))),
