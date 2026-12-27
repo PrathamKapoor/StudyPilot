@@ -11,7 +11,8 @@ import DarkVeil from './react-bits/DarkVeil';
 import SpotlightCard from './react-bits/SpotlightCard';
 import VendorList from './react-bits/AnimatedList';
 import VendorStepper, { Step as VendorStep } from './react-bits/Stepper';
-import { makeCourseDraft } from './planning';
+import { makeCourseDraft, planningOutline } from './planning';
+import {starterTopics} from './study-intent.js';
 
 type ListItem = { id: string; title: string; updated: number };
 type Answers = { topic: string; level: string; minutes: number; deadline: string; syllabus: string };
@@ -20,6 +21,7 @@ type PublicIntent = {topic:string;level:string;sourceUrls?:string[]};
 type Outline = {title:string;modules:{id:string;title:string;lessons:{id:string;title:string;minutes:number;objective:string}[]}[]};
 type GeneratedModule = Parameters<typeof materializeHostedCourse>[1][number];
 type Draft = {
+  unavailableFocus?: string[];
   sources?: LocalSource[];
   course: { id: string; title: string; description: string; category: string; modules: { title: string; lessons: { title: string; ungraded?:boolean; citation?:string; body?:string; example?:string; bodyCitations?:string[]; quiz?:{question:string; choices:string[]; correct:number; explanation:string} }[] }[] };
   budget: number;
@@ -79,7 +81,6 @@ export function mountHistory(node: HTMLElement, onOpen: (id: string) => void) {
   return (items: ListItem[], active: string, enabled: boolean) => root.render(<History items={items} active={active} enabled={enabled} />);
 }
 
-import {starterTopics} from './study-intent.js';
 import {academicMemoryPacket, currentLearnerContextOwner, localLearnerContext} from './learner-context.js';
 import {findRelatedLearningMemories} from './semantic-memory.js';
 
@@ -119,7 +120,7 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
   const suggestedMinutes = useRef(resume ? undefined : context.preferences.dailyMinutes);
   const personalizeOutline = useRef(quickOutline && !resume);
   const [answers, setAnswers] = useState<Answers>(() => resume ? stored.answers : {
-    ...defaults, minutes: context.preferences.dailyMinutes ?? defaults.minutes, topic, syllabus: quickOutline ? [starterTopics(topic),
+    ...defaults, minutes: context.preferences.dailyMinutes ?? defaults.minutes, topic, syllabus: quickOutline ? [planningOutline(topic)||starterTopics(topic),
       ...practice.map(memory => 'Guided practice with ' + memory.topic)].join('\n') : '',
   });
   const [step, setStep] = useState(() => resume ? stored.step : topic ? 2 : 1);
@@ -326,7 +327,13 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
   const valid = Boolean(answers.topic.trim() && Number.isInteger(answers.minutes) && answers.minutes >= 5 && answers.minutes <= 120);
   function build() {
     personalizeOutline.current = false;
-    try { setDraft(makeCourseDraft({...answers,sources:selected})); setError(''); }
+    try {
+      const lines=answers.syllabus.split('\n').filter(line=>!practiceLines.current.includes(line));
+      const generatedOutline=quickOutline && lines.join('\n')===(planningOutline(answers.topic)||starterTopics(answers.topic));
+      const difficulties=practiceLines.current.map(line=>line.slice('Guided practice with '.length));
+      setDraft(makeCourseDraft({...answers,syllabus:lines.join('\n'),sources:selected,generatedOutline,difficulties}));
+      setError('');
+    }
     catch (reason) { setError((reason as Error).message); }
   }
   async function approve() {
@@ -390,7 +397,8 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
     <button className="quiet" onClick={onClose}>Back to chat</button>
     {answers.topic && <p className="planning-response"><small>You</small>{original || answers.topic}</p>}
     <div className="web-plan-turn"><span className="planning-pip">Pip</span>
-      {draft ? <><h2>Review your curriculum</h2><p>{draft.course.modules.length} {draft.course.modules.length === 1 ? "module" : "modules"} · {draft.budget} minutes per day</p><p className="hint">{draft.sources ? 'Online lessons and checkpoints. Inspect every explanation and citation before approval.' : draft.hasAuthoredLessons && !quickOutline ? 'Based on the StudyPilot course library.' : 'This is a provisional outline. Generate lessons with checked references when you are ready.'}</p>
+      {draft ? <><h2>Review your curriculum</h2><p>{draft.course.modules.length} {draft.course.modules.length === 1 ? "module" : "modules"} · {draft.budget} minutes per day</p><p className="hint">{draft.sources ? 'Online lessons and checkpoints. Inspect every explanation and citation before approval.' : draft.hasAuthoredLessons ? 'Ready to study. Planned entries are optional and do not count toward completion.' : 'No lesson is available for this topic yet. Edit answers to attach source material, or try the course library.'}</p>
+        {draft.unavailableFocus?.length ? <p className="hint">Attach a source to cover {draft.unavailableFocus.join(', ')}.</p> : null}
         <label>Course title<input value={draft.course.title} maxLength={100} onChange={e => setDraft({ ...draft, course: { ...draft.course, title: e.target.value } })} /></label>
         {draft.course.modules.map((module, i) => <details key={i} open={i === 0}><summary>{module.title}</summary>
           <label>Module title<input value={module.title} maxLength={100} onChange={e => {

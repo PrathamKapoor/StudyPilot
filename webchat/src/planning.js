@@ -3,13 +3,64 @@ import {localDate,validDay} from './semester.js';
 
 export const PLANNED_COURSE_KEY='studypilot-approved-plan';
 const normalize=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const courseAliases={python:['python'],dbms:['dbms','database management system','database management systems'],ds:['data structures','data structures and algorithms','dsa'],quantum:['quantum computing']};
+const aliases={
+ 'AVL rotations':['avl','avl tree','avl trees','avl rotation','avl rotations','adelson velsky landis'],
+ 'Binary search trees':['bst','bsts','binary search tree'],
+ 'Red-Black insertion':['red black','red black tree','red black trees','rb tree','rb trees','recoloring'],
+ 'Red-Black deletion':['red black','red black tree','red black trees','rb tree','rb trees'],
+ 'AVL and Red-Black tradeoffs':['red black','red black tree','red black trees','rb tree','rb trees'],
+ 'Normalization':['normalisation','normal forms'],
+};
+const contains=(text,phrase)=>(' '+text+' ').includes(' '+phrase+' ');
+const library=catalog.flatMap(course=>course.modules.flatMap(module=>module.lessons.map(lesson=>({course,module,lesson}))));
+
+function focusedLessons(query, within) {
+ const text=normalize(query).replace(/^(?:guided practice with|worked examples and practice with|extra practice with) /,'')
+  .replace(/ fundamentals$/,'');
+ const words=text.split(' ').filter(word=>word.length>3 && !['with','from','about','using','practice','explain','compare'].includes(word));
+ if(!text)return [];
+ const matches=library.flatMap(row=>{
+  if(within && row.course!==within)return [];
+  const title=normalize(row.lesson.title), module=normalize(row.module.title), objective=normalize(row.lesson.objective);
+  const names=aliases[row.lesson.title]||[];
+  const score=text===title?5:contains(text,title)?4:text===module?3:names.includes(text)?3:
+   words.length>=2&&words.every(word=>contains(objective,word))?2:0;
+  return score?[{...row,score}]:[];
+ });
+ const best=Math.max(0,...matches.map(row=>row.score));
+ return matches.filter(row=>row.score===best).map(({course,module,lesson})=>({course,module,lesson}));
+}
+
 export function matchLibrary(title){
  const q=normalize(title).replace(/^(learn|study) /,'');
- const aliases={python:['python','python programming'],dbms:['dbms','database management systems','database management system'],ds:['data structures','dsa'],quantum:['quantum computing']};
  if(!q||q.length<2)return;
- const hits=catalog.filter(c=>[normalize(c.title),...aliases[c.id]||[]].some(a=>(' '+q+' ').includes(' '+a+' ')));
+ const hits=catalog.filter(c=>[normalize(c.title),...courseAliases[c.id]||[]].some(a=>contains(q,a)));
+ if(!hits.length)hits.push(...new Set(focusedLessons(q).map(row=>row.course)));
  if(hits.length>1)throw Error('Choose one course: '+hits.map(c=>c.title).join(' or '));
  return hits[0];
+}
+
+function focusTopics(title) {
+ const [,focus]=title.split(/\s+(?:especially|focusing on|focus on|with emphasis on)\s+/i,2);
+ return focus?focus.split(/\s*(?:,|\s+(?:and|n|&)\s+)\s*/i).filter(Boolean):[];
+}
+
+function resolveLibrary(title, course) {
+ const focus=focusTopics(title);
+ if(focus.length)return focus.flatMap(part=>focusedLessons(part,course));
+ const exact=course&&[normalize(course.title),...courseAliases[course.id]||[]].includes(normalize(title));
+ return exact?library.filter(row=>row.course===course):focusedLessons(title,course);
+}
+
+export function planningOutline(topic) {
+ try {
+  const lessons=resolveLibrary(topic,matchLibrary(topic));
+  return [...new Set(lessons.map(row=>row.lesson.title))].join('\n');
+ } catch {
+  // The draft review presents the ambiguity and allows the learner to edit it.
+  return '';
+ }
 }
 const checks=[
  {topic:'dna repair',
@@ -179,20 +230,44 @@ export function makeCourseDraft(answers) {
  const sections=[...new Map(lines.map(t=>[normalize(t),t])).values()];
  if(sections.length>20||sections.some(x=>x.length>100))throw Error('Review your outline. Use at most 20 unique titles, each up to 100 characters. Nothing has been dropped.');
  const existing=matchLibrary(title);
- const modules=existing&&!sections.length?structuredClone(existing.modules):(sections.length?sections:[title]).map(topic=>{
-  const related=existing?.modules.flatMap(m=>m.lessons).filter(l=>normalize(l.title).includes(normalize(topic)))||[];
+ const used=new Set();
+ const planned=[];
+ const modules=[];
+ function add(title, lessons) {
+  const fresh=lessons.filter(lesson=>{
+   const key=normalize(lesson.title);
+   if(used.has(key))return false;
+   used.add(key);
+   return true;
+  });
+  if(fresh.length)modules.push({title,lessons:structuredClone(fresh)});
+ }
+ const requested=resolveLibrary(title,existing);
+ const priorities=(answers.difficulties||[]).flatMap(topic=>focusedLessons(topic,existing)).map(row=>row.lesson.title);
+ const explicit=sections.length && !answers.generatedOutline;
+ if(!explicit && requested.length){
+  const ordered=[...requested].sort((a,b)=>Number(priorities.includes(b.lesson.title))-Number(priorities.includes(a.lesson.title)));
+  for(const row of ordered){
+   const last=modules.at(-1);
+   if(last?.title===row.module.title && !used.has(normalize(row.lesson.title))){
+    last.lessons.push(structuredClone(row.lesson));
+    used.add(normalize(row.lesson.title));
+   } else add(row.module.title,[row.lesson]);
+  }
+ }
+ for(const topic of (explicit || !requested.length ? (sections.length && !answers.generatedOutline ? sections : [title]) : [])){
+  const related=focusedLessons(topic,existing).map(row=>row.lesson);
   const lesson=grounded(topic,sources,entries);
-  return {title:topic,lessons:lesson?[lesson]:related.length?structuredClone(related):[{
+  if(lesson||related.length){add(topic,lesson?[lesson]:related);continue;}
+  planned.push({title:topic,lessons:[{
    title:topic,minutes:25,ungraded:true,objective:'Add a source for '+topic+'.',
    body:'Outline only. This unit needs supporting material before it can be assessed.',
    example:'Use an example from your course notes. Explain the steps without looking, then compare.',
    quiz:{question:'Ungraded practice · How confident are you?',choices:['Ready to explain','Need a hint','Need an example','Need a source'],correct:0,explanation:'Self-review does not earn mastery.'}
-  }]};
- });
- if(existing&&sections.length){
-  const used=new Set(modules.flatMap(m=>m.lessons.map(l=>l.title)));
-  const remaining=existing.modules.flatMap(m=>m.lessons).filter(l=>!used.has(l.title));
-  if(remaining.length)modules.push({title:'Additional library lessons',lessons:structuredClone(remaining)});
+  }]});
  }
- return {course:validateCourse({id:'planned-'+crypto.randomUUID(),title,description,category,modules,deadline:answers.deadline}),budget,hasAuthoredLessons:Boolean(existing),duplicates:lines.length-sections.length};
+ const hasAuthoredLessons=modules.length>0;
+ const unavailableFocus=explicit?[]:focusTopics(title).filter(topic=>!focusedLessons(topic,existing).length);
+ if(explicit || !hasAuthoredLessons)modules.push(...planned);
+ return {course:validateCourse({id:'planned-'+crypto.randomUUID(),title,description,category,modules,deadline:answers.deadline}),budget,hasAuthoredLessons,unavailableFocus,duplicates:lines.length-sections.length};
 }

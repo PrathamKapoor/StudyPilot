@@ -47,6 +47,7 @@ jobs:
       - run: python test/guest_transfer_smoke.py
       - run: python test/hosted_course_smoke.py
       - run: python test/memory_center_smoke.py
+      - run: python test/curated_course_smoke.py
       - uses: actions/cache@v4
         with:
           path: webchat/semantic-assets

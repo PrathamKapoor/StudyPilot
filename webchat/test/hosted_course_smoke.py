@@ -89,7 +89,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=PUBLIC)) as s
     expect(page.get_by_label('Learning topic')).to_have_value('Data Structures and Algorithms especially AVL and Red-Black trees')
     expect(page.locator('.planning-response')).to_contain_text(original)
     syllabus = page.get_by_label('Syllabus outline').input_value()
-    assert 'AVL' in syllabus and 'Red-Black trees' in syllabus
+    assert 'AVL rotations' in syllabus and 'Red-Black insertion' in syllabus
     assert not sent, 'The original planning request must stay on the device'
     page.get_by_role('button', name='Review course draft').click()
     expect(page.get_by_role('heading', name='Review your curriculum')).to_be_visible()

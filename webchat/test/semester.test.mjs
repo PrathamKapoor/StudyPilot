@@ -111,3 +111,19 @@ test('demo upstream failures remain bounded and never change provider',async t=>
  }
  clock.mock.restore();
 });
+
+test('focused courses start with authored lessons and do not append unrelated content',()=>{
+ const draft=(topic,extra={})=>makeCourseDraft({topic,level:'Starting out',minutes:25,...extra}).course.modules.flatMap(m=>m.lessons);
+ for(const topic of ['AVL rotations','DSA focusing on AVL rotations']){
+  const lessons=draft(topic);
+  assert.deepEqual(lessons.map(l=>l.title),['AVL rotations']);
+  assert.ok(lessons[0].body && lessons[0].example && lessons[0].quiz && !lessons[0].ungraded);
+ }
+ const combined=draft('DSA especially AVL and Red-Black trees',{difficulties:['Red-Black deletion']});
+ assert.equal(combined[0].title,'Red-Black deletion');
+ assert.deepEqual(new Set(combined.map(l=>l.title)),new Set(['AVL rotations','Red-Black insertion','Red-Black deletion','AVL and Red-Black tradeoffs']));
+ for(const topic of ['DSA','Python','DBMS','quantum computing'])assert.ok(draft(topic).every(l=>!l.ungraded));
+ assert.deepEqual(draft('Python',{syllabus:'A topic from my notes\nFunctions'}).map(l=>[l.title,Boolean(l.ungraded)]),
+  [['Functions',false],['A topic from my notes',true]]);
+ assert.ok(draft('Python for machine learning').every(l=>l.ungraded));
+});
