@@ -156,6 +156,10 @@ async function review(offerMemory = true){
   $('chat-question').value='';
   return;
  }
+ if(!embedded && plan.type==='generate_quiz' && /\b(?:just studied|this material|these notes)\b/i.test(q)) {
+  practice();
+  return;
+ }
  const previous=retry?.epoch===epoch&&retry.question===q?retry:null;
  pending={q,epoch,omit:previous?.edited??false,urls:previous?.urls??[...publicLessonUrls]};
  $('chat-public-sources').hidden=!pending.urls.length;
