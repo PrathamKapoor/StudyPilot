@@ -120,3 +120,7 @@ Expired targets are disclosed but no longer treated as schedulable deadlines. Pr
 - Materialize a shared web evidence entry for the same public URL, locator and excerpt. Each lesson keeps its own quotation and receives the same deletion label for shared evidence.
 - Keep approved public URL selection for desktop module continuation. Older profiles can review public references recovered from already cited evidence.
 - Preserve terminal validation when an upstream model repeats a finish marker. Treat a length-limited stream as incomplete even if its usage arrives.
+
+### D-030. Use locally evaluated language inference
+
+Use a pinned browser embedding model for uncertain study requests and opt-in related-memory lookup. Check public model assets at build time and keep the deterministic path available offline. Apply record permissions and exclusions before ranking. Keep the shared frozen evaluation fixture intact and report local model measurements separately from product acceptance.

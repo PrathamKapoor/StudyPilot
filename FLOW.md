@@ -114,3 +114,7 @@ Review and attach source material, then approve the draft. A blocked popup opens
 When reopening a hosted workspace, wait for a matching session before showing the saved course. An unavailable initial check keeps the course hidden and offers retry in place or a link to Account. An old tab cannot clear a newer learner's active scope. Local device and guest sessions remain separate.
 
 For an unfamiliar subject, provide four distinct definitions in one source, one per line, using “means”, “denotes” or “is defined as”. An explicit syllabus takes precedence. Compare the quiz against the displayed source and page or line. An incorrect answer proposes review inside eligible windows. Check the minutes that fit and the commitments preserved before applying. Undo restores the previous plan.
+
+## Review a learning memory
+
+Open Account, expand Learning profile and memory, and inspect the Memory Center. Expand a memory to see its origin and which learning tools can use it. Approve and save permission changes. Uncheck Keep and save to remove one memory. The planner can look up related approved topics locally. The study request and memory embeddings stay in the browser.

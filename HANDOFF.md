@@ -1,5 +1,9 @@
 # StudyPilot handoff
 
+## Portable learner memory
+
+The active development branch is feature/portable-learner-memory. The prior branch record preserves engineering history. The [PS08 evidence](docs/PS08-COMPLIANCE.md) tracks frozen benchmark results, implementation limits and the remaining live account and independent agent acceptance.
+
 ## Cloudflare commissioning sprint
 
 The account owner confirmed Free eligibility. The account token and pinned model passed direct qualification, and the additive quota migration was applied to the independently matched development Neon endpoint. The quota check used a rolled-back fixture. Live Cloudflare chat, outline, module and checkpoint generation passed through a local production-mode gateway with a synthetic identity. Keep this evidence separate from actual Preview OAuth and learner traffic. Three independent reviews found regressions in learner scope, evidence reuse and desktop course continuation. The follow-up has focused tests for those cases. Real model output still needs cross-subject educational acceptance. See [Preview commissioning](docs/PREVIEW-INFERENCE.md) and the [acceptance matrix](docs/SEMESTER-REPAIR.md).

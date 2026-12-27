@@ -124,3 +124,7 @@ Keep the existing React Bits stepper, theme and Pip. Timetable editing adds date
 At 360 × 720 in dark Chrome the first focus outline touched its label. Increased label spacing and inspected again with a populated task. The editor fits 360 CSS pixels and the focus outline clears the label. Add task focuses the title and removing the final row returns focus to Add task. Keep the 44 pixel controls and reduced motion setting. No new decorative effects were needed. Native revision shows course, lesson and reason. Focus suggests an editable duration and displays the local learning goal.
 
 The hosted session retry stays on the current page while account content remains hidden. The weekly native planner now exposes Earliest start and Finish by. Test time inputs with both keyboard and pointer.
+
+## Memory Center
+
+In Account, expandable permissions expose provenance and recipient choices without crowding the initial profile form. The learner confirms changes using the existing sync approval. The planner offers an on-device related-memory lookup with a status announcement and clears displayed results when the account snapshot changes.
