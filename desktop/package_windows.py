@@ -70,12 +70,15 @@ def main():
         (app / "desktop/build-info.json").write_text(json.dumps(metadata) + "\n", encoding="utf-8")
         (app / "webchat/server").mkdir(parents=True)
         shutil.copy2(ROOT / "webchat/server/desktop-release.cjs", app / "webchat/server/desktop-release.cjs")
+        (app / "webchat/src").mkdir()
+        for filename in ("planning.js", "curriculum.js", "semester.js", "timetable.js"):
+            shutil.copy2(ROOT / "webchat/src" / filename, app / "webchat/src" / filename)
         for filename in ("main.cjs","preload.cjs","workspace.cjs","privacy.cjs","catalog.cjs","catalog.json","AGENTS.md","index.html","style.css","renderer.js","mascot.js","mascot.bundle.js","dialogue.json","dialogue.bundle.js","student.html","student.css","student-theme.css","student-shell.bundle.js","student-shell.bundle.css","student-ui.js","student.cjs","student-preload.cjs","profiles.cjs","learning.cjs","conversation.cjs","studypilot.svg","geist-sans.woff2","geist-mono.woff2","geist-license.txt"):
             shutil.copy2(ROOT/"desktop"/filename,app/"desktop"/filename)
         shutil.copy2(ROOT/"desktop/studypilot.png",app/"desktop/studypilot.png")
         shutil.copytree(ROOT/"desktop/intro",app/"desktop/intro")
         shutil.copy2(ROOT/"webchat/src/react-bits/LICENSE.md",app/"LICENSE-react-bits.md")
-        for filename in ("academic.cjs","adaptive.cjs","curriculum-approval.cjs","gateway-client.cjs","google-handoff.cjs","hosted-session.cjs"):
+        for filename in ("academic.cjs","adaptive.cjs","calendar.cjs","curriculum-approval.cjs","gateway-client.cjs","google-handoff.cjs","hosted-session.cjs"):
             shutil.copy2(ROOT/"desktop"/filename,app/"desktop"/filename)
         shutil.copy2(ROOT/"hosted/allocate.cjs",app/"hosted/allocate.cjs")
         for dep in ("three","esbuild"):
