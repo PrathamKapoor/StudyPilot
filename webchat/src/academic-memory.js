@@ -44,7 +44,9 @@ function analyze(value) {
 
 function relation(query, memory) {
   if (!query.key || !memory.key) return 0;
-  if (query.key === memory.key && (query.focus.length || query.terms.length >= 2)) return 100;
+  const genericOperation = !query.focus.length && query.terms.length === 1 &&
+    operations.some(([operation]) => query.terms[0] === operation);
+  if (query.key === memory.key && !genericOperation) return 100;
   const hasSpecificTerms = query.terms.length > 0;
   if (query.focus.length && memory.focus.length) {
     if (hasSpecificTerms && (query.terms.length !== memory.terms.length ||
@@ -88,8 +90,13 @@ function visible(row, options) {
 export function rankAcademicMemories(snapshot, role, topic, options = {}) {
   if (!Object.hasOwn(roleKinds,role) || typeof topic !== 'string' || topic.length > 180) return [];
   const context = {now:Date.now(), ...options};
-  const [positive, ...negative] = topic.split(/\b(?:skip|exclude|except|not|without)\b/i);
-  const query = analyze(positive);
+  const positive = [], negative = [];
+  for (const clause of topic.split(/[,;]/)) {
+    const [included,...excluded] = clause.split(/\b(?:skip|exclude|except|not|without)\b/i);
+    positive.push(included);
+    negative.push(...excluded);
+  }
+  const query = analyze(positive.join(' '));
   const excluded = negative.map(analyze);
   const records = new Map();
   const versions = new Map();
@@ -121,7 +128,8 @@ export function rankAcademicMemories(snapshot, role, topic, options = {}) {
   }
   return [...records.values()].flatMap(({row,subject,updated,ambiguous}) => {
     if (ambiguous || !roleKinds[role].includes(row.kind) ||
-        excluded.some(part => part.key && relation(part,subject) >= 65)) return [];
+        excluded.some(part => part.key && (relation(part,subject) >= 65 ||
+          (!part.focus.length && part.terms.length === 1 && subject.terms.includes(part.terms[0]))))) return [];
     const related = relation(query,subject);
     if (related < 60) return [];
     const confidence = Number.isFinite(row.confidence) ? Math.max(0,Math.min(1,row.confidence)) : .5;

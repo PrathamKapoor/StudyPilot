@@ -101,3 +101,10 @@ test('unclassified paraphrases need several distinctive anchors', () => {
   assert.deepEqual(retrieve('How do coefficients of kinetic friction vary?',memories),['Kinetic friction coefficients']);
   assert.deepEqual(retrieve('How does friction work?',memories),[]);
 });
+
+test('an exclusion applies only to its clause and supports a specific excluded operation', () => {
+  const topics = [memory('AVL deletion'),memory('AVL rotations'),memory('Binary trees'),memory('Genetics'),memory('Calculus')];
+  assert.deepEqual(new Set(retrieve('BSTs, not AVL, and genetics',topics)),new Set(['Binary trees','Genetics']));
+  assert.deepEqual(retrieve('AVL without deletion',topics), ['AVL rotations','Binary trees']);
+  assert.deepEqual(retrieve('Calculus',topics),['Calculus']);
+});

@@ -1,3 +1,4 @@
+import { academicTopicKey } from './academic-memory.js';
 import { applyReviewedMemories, suggestStudyMemories } from './memory-candidates.js';
 import { cacheLearnerContext, currentLearnerContextOwner } from './learner-context.js';
 
@@ -63,6 +64,11 @@ export function reviewStudyMemories(text, status, continueAsChat) {
     const selected = fields.filter(row => row.checked.checked && row.topic.value.trim())
       .map(row => ({...row.candidate,topic:row.topic.value.trim()}));
     if (!selected.length) { feedback.textContent = 'Select at least one fact to save.'; return; }
+    const keys = selected.map(row => academicTopicKey(row.topic));
+    if (keys.some(key => !key) || new Set(keys).size !== keys.length) {
+      feedback.textContent = 'Use a distinct, specific topic for each selected memory.';
+      return;
+    }
     approve.disabled = true;
     close.disabled = true;
     chat.disabled = true;
