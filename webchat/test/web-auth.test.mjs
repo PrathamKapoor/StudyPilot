@@ -115,13 +115,13 @@ test('learner sync uses the authenticated owner and rejects a foreign origin bef
       return { status: 200, record: { revision: 0, profile: {}, memories: [] } };
     },
   });
-  const body = { operation:'read' };
+  const body = { operation:'read', expectedAccount:'learner-a' };
   const cookie = '__Secure-neon-auth.session_token=synthetic';
   assert.equal((await invoke(handler, 'action=learner', { method:'POST', body })).status, 401);
   assert.equal((await invoke(handler, 'action=learner', { method:'POST', body, cookie, requestOrigin:'https://foreign.example' })).status, 403);
   assert.deepEqual(outcomes, []);
   assert.equal((await invoke(handler, 'action=learner', { method:'POST', body, cookie })).status, 200);
-  assert.deepEqual(outcomes, [{ owner:'https://test.neon.tech:learner-a',payload:body }]);
+  assert.deepEqual(outcomes, [{ owner:'https://test.neon.tech:learner-a',payload:{operation:'read'} }]);
 });
 
 test('learner sync rejects mistaken writes after the authenticated account changes', async () => {
@@ -135,6 +135,8 @@ test('learner sync rejects mistaken writes after the authenticated account chang
   const request=body=>invoke(handler,'action=learner',{method:'POST',body,cookie});
   assert.equal((await request({operation:'clear',revision:1,expectedAccount:'learner-a'})).status,409);
   assert.equal((await request({operation:'clear',revision:1})).status,409);
+  assert.equal((await request({operation:'read'})).status,409);
+  assert.equal((await request({operation:'read',expectedAccount:'learner-a'})).status,409);
   assert.equal(writes,0);
   assert.equal((await request({operation:'clear',revision:1,expectedAccount:'learner-b'})).status,200);
   assert.equal(writes,1);

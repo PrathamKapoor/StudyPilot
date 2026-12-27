@@ -100,7 +100,7 @@ export function createWebAuth({ env = process.env, fetcher = fetch, streamInfere
           const subject = base.origin + ':' + data.user.id;
           if (action === 'learner') {
             const {expectedAccount, ...payload} = req.body || {};
-            if ((payload.operation !== 'read' || expectedAccount !== undefined) && expectedAccount !== data.user.id) {
+            if (expectedAccount !== data.user.id) {
               return res.status(409).json({ error: 'Your signed-in learner changed. Open Account again.' });
             }
             learner ||= createLearnerStore(env);

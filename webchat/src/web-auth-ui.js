@@ -118,7 +118,7 @@ async function openWorkspace() {
   const owner = user.id;
   await selectLearner(owner);
   sessionStorage.removeItem(learnerContextKey);
-  const synced = await call('learner', { operation:'read' }).catch(() => null);
+  const synced = await call('learner', { operation:'read', expectedAccount:owner }).catch(() => null);
   if (user?.id !== owner) return;
   if (synced) cacheLearnerContext('account-'+encodeURIComponent(owner), synced);
   sessionStorage.setItem('studypilot-hosted-workspace', '1');
