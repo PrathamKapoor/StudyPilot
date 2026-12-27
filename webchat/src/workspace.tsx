@@ -334,7 +334,6 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
           {!nextModule && <button className="primary" disabled={!valid} onClick={reviewHosted}>Review complete online course</button>}
           <button className="quiet" disabled={busy} onClick={()=>{setHosted(undefined);setProgress('')}}>Discard online generation</button>
         </fieldset>}
-        <p className="planner-live-status" role="status" aria-live="polite" aria-atomic="true">{progress}</p>
         {sources.length>0 && <fieldset><legend>Attach {selected.length} of {sources.length} local materials</legend>
           {sources.map((source,i)=><label key={i}><input type="checkbox" checked={chosen.includes(i)} onChange={e=>choose(e.target.checked?[...chosen,i]:chosen.filter(x=>x!==i))}/>{source.label}</label>)}
         </fieldset>}
@@ -346,7 +345,8 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
           save(answers, step, enabled);setRemember(enabled);if(enabled)setPriorTopic('');
         }} /> Save this draft, approved course and selected extracts for 7 days since last save. Otherwise kept in memory until exit.</label>
       </>}
-      {error && <p role="alert" aria-atomic="true">{error}</p>}
+      <p className="planner-live-status" role="status" aria-live="polite" aria-atomic="true">{progress}</p>
+      <p className="planner-live-status" role="alert" aria-atomic="true">{error}</p>
     </div>
   </section>;
 }

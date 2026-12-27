@@ -2,7 +2,7 @@
 
 ## Hosted curriculum feedback
 
-The planner announces outline preparation, completion, stop and handoff through an atomic status region. Errors remain alerts. A course tab remembers each saved course revision as it is observed and rejects a stale save when that course was changed or deleted elsewhere. The semester planner reports an expired saved task as a shortfall and keeps scheduling feasible tasks.
+The planner announces outline preparation, completion, stop and handoff through an atomic status region. Errors remain alerts. A course tab remembers each saved course revision as it is observed and rejects a stale save when that course was changed or deleted elsewhere. When a local revision invalidates a dependent calendar, that tab updates its baseline only if it still has the preceding state. Web learner switches update the active local scope after the transition succeeds. Desktop module continuation reuses approved public URLs in the request review. The semester planner reports an expired saved task as a shortfall and keeps scheduling feasible tasks.
 
 ## Desktop learner journey
 

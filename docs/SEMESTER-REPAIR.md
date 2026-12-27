@@ -108,3 +108,5 @@ The web unit suite passed 115 tests, desktop passed 36, Python passed 65, and th
 | 23, 24, 29 | Partial | The hosted planner has persistent polite status and visible keyboard focus. Manual assistive technology verification remains open. |
 
 The existing finding statuses remain in effect. The revision does not carry a stable release approval.
+
+Exact-revision independent reviews by Codex Luna, Codex Sol and Antigravity Gemini on 7e58696 identified a stale same-tab learner key, lost desktop curriculum URLs, duplicate evidence preventing web approval, an overly narrow passage match, and false conflicts during local dependency invalidation. The follow-up includes regressions for these defects, previously accepted desktop profiles, prior deadline validation, and planner approval controls at constrained sizes. Google initiation for the earlier protected Preview reached the live Google redirect from the development Neon relay. That evidence ends before personal consent and before the callback.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {selectLearner} from '../src/learner.js';
+import {scopedKey, selectLearner, signOut} from '../src/learner.js';
 import {startGuest} from '../src/guest-session.js';
 
 class Storage extends Map {
@@ -31,4 +31,21 @@ test('two pending guest upgrades cannot copy the same records twice',async()=>{
  assert.equal(localStorage.getItem(prefix+'account-first'),'synthetic');
  assert.equal(localStorage.getItem(prefix+'account-second'),null);
  assert.equal(localStorage.getItem(prefix+guest),null);
+});
+
+test('a confirmed same-tab learner switch retires the previous scoped key', async () => {
+ global.localStorage = new Storage();
+ global.sessionStorage = new Storage();
+ global.confirm = () => false;
+ startGuest(localStorage);
+ await selectLearner(null);
+ const key = 'studypilot-courses-v1';
+ const guestKey = scopedKey(key);
+ assert.match(guestKey, /:guest-/);
+ await selectLearner('alice');
+ assert.equal(scopedKey(key), key + ':account-alice');
+ await selectLearner('bob');
+ assert.equal(scopedKey(key), key + ':account-bob');
+ signOut();
+ assert.match(scopedKey(key), /:device-/);
 });

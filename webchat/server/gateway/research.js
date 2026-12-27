@@ -11,6 +11,7 @@ const catalog = [
     url: 'https://math-cs.gordon.edu/ntic/ntic2020/section-define-congruences.html', title: 'Number Theory · Toward Congruences',
     usage: 'Linked open textbook. Consult the edition license.' },
   { terms: /\b(unit economics|contribution margins?|break[- ]even|cost.volume.profit|variable costs?)\b/i, publisher: 'OpenStax',
+    passage: /\b(?:sales revenue|fixed costs?|variable costs?|contribution margins?)\b/i,
     url: 'https://openstax.org/books/principles-managerial-accounting/pages/3-summary', title: 'Managerial Accounting · Cost-Volume-Profit Analysis',
     usage: 'Linked open textbook. Consult the edition license.' },
   { terms: /\b(primary sources?|secondary sources?|historiograph\w*|historical (?:argument|evidence|interpretation)|source provenance)\b/i, publisher: 'OpenStax',
@@ -107,26 +108,32 @@ const tokensOf = input => (input.normalize('NFKC').toLowerCase().match(/[\p{L}\p
   .filter(token=>!stopWords.has(token))
   .map(token=>token.length>4&&token.endsWith('s')&&!/(?:ss|us|is)$/.test(token)?token.slice(0,-1):token);
 
-function relevant(rows, query) {
-  const queryTokens=[...new Set(tokensOf(query))].slice(0,18);
-  const windows = rows.flatMap(({ locator, text }) => {
+function relevant(rows, query, passage) {
+  const queryTokens = [...new Set(tokensOf(query))].slice(0,18);
+  const scored = rows.flatMap(({ locator, text }) => {
+    const heading = tokensOf(locator).filter(word => queryTokens.includes(word)).length;
     const excerpts = [];
-    // Keep overlapping windows so evidence near the end of a paragraph can still be cited.
+    // Select one complete-word window per paragraph. Overlaps retain terms that
+    // would otherwise straddle the boundary without duplicating a citation.
     for (let offset = 0; offset < text.length; offset += 800) {
-      const excerpt = text.slice(offset, offset + 1000).trim();
-      excerpts.push({ locator, text: excerpt });
+      let excerpt = text.slice(offset, offset + 1000);
+      if (offset && text[offset - 1] !== ' ' && text[offset] !== ' ') excerpt = excerpt.replace(/^\S+\s+/, '');
+      if (offset + 1000 < text.length && text[offset + 1000] !== ' ') excerpt = excerpt.replace(/\s+\S+$/, '');
+      excerpt = excerpt.trim();
+      const words = new Set(tokensOf(excerpt));
+      const direct = queryTokens.filter(word => words.has(word)).length;
+      if ((direct || heading >= 2 && passage?.test(excerpt)) && publicText(excerpt,1000)) {
+        excerpts.push({ locator, text: excerpt, score: direct*3+heading+Number(excerpt.length>=150) });
+      }
       if (offset + 1000 >= text.length) break;
     }
-    return excerpts;
+    return excerpts.sort(compareEvidence).slice(0,1);
   });
-  const scored = windows.map(row => {
-    const words = new Set(tokensOf(row.text));
-    const locator = new Set(tokensOf(row.locator));
-    const direct = queryTokens.filter(word=>words.has(word)).length;
-    const heading = queryTokens.filter(word=>locator.has(word)).length;
-    return { ...row, direct, score:direct*3+heading+Number(row.text.length>=150) };
-  }).filter(row=>row.direct>0 && publicText(row.text,1000));
-  return scored.sort((a,b)=>b.score-a.score||b.text.length-a.text.length).slice(0,2);
+  return scored.sort(compareEvidence).slice(0,2);
+}
+
+function compareEvidence(a,b) {
+  return b.score-a.score||b.text.length-a.text.length;
 }
 
 export async function research(topic, supplied, { signal, fetcher = fetchPublic } = {}) {
@@ -147,7 +154,8 @@ export async function research(topic, supplied, { signal, fetcher = fetchPublic 
       else if (response.kind === 'text') identified = { title: '', rows: response.text.split(/\r?\n\s*\n/).slice(0, 500)
         .map((text, index) => ({ locator: 'Paragraph ' + (index + 1), text: clipped(text, 1800) })) };
       else throw Error('Unsupported format.');
-      const selected = relevant(identified.rows, topic);
+      const passage = item.terms?.test(topic) ? item.passage : undefined;
+      const selected = relevant(identified.rows, topic, passage);
       if (!selected.length) throw Error('No relevant passage.');
       return selected.map(row => ({
         id: 's-' + createHash('sha256').update(url.href + '\n' + row.locator + '\n' + row.text).digest('hex').slice(0, 14),

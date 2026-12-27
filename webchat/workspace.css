@@ -105,7 +105,9 @@ button,.secondary,.upload-label{border-radius:8px}
 .web-plan-turn .stepper__pane--leaving{visibility:hidden}
 .web-plan-turn .stepper__button--next{background:var(--accent);color:#000}
 .web-plan-turn details{border-block-start:1px solid var(--line);padding-block:10px}
-.web-plan-turn footer{position:sticky;bottom:0;display:flex;justify-content:space-between;gap:8px;padding-block:9px 3px;background:var(--side)}
+.web-plan-turn footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.web-plan-turn :is(details,fieldset){min-width:0;overflow-wrap:anywhere}
+.web-plan-turn details :is(ol,ul){padding-inline-start:22px}
 .checkbox-row{display:flex;align-items:center;gap:7px;line-height:1.4}
 .checkbox-row input{accent-color:var(--accent)}
 dialog,.chat-dialog{background:var(--side);color:var(--text);border-color:var(--line)}

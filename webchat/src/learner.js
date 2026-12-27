@@ -5,23 +5,24 @@ const local='studypilot-device-learner';
 const guest='studypilot-guest-learner';
 const personal=['studypilot-courses-v1','studypilot-chat-history-v1','studypilot-save-chats','studypilot-web-planning-v1','pip-idle-minutes'];
 const key=(scope,base)=>base+':'+scope;
+let scope;
 function device(slot){
  let id=localStorage.getItem(slot);
  if(!id){id=crypto.randomUUID();localStorage.setItem(slot,id)}
  return id;
 }
 export async function selectLearner(id){
- const scope=id?'account-'+encodeURIComponent(id):'guest-'+device(guest);
+ const nextScope=id?'account-'+encodeURIComponent(id):'guest-'+device(guest);
  const initial=sessionStorage.getItem(active);
  function switchScope(canMove){
   const shared=localStorage.getItem(active);
-  if(initial?.startsWith('guest-')&&shared!==initial&&shared!==scope){
+  if(initial?.startsWith('guest-')&&shared!==initial&&shared!==nextScope){
    throw Error('Another tab changed the active learner. Reload before signing in.');
   }
   if(canMove&&id&&initial===shared&&initial==='guest-'+localStorage.getItem(guest)&&guestSession(localStorage).status==='active'){
    const source=personal.map(name=>[name,localStorage.getItem(key(initial,name))]);
    const available=source.filter(([,value])=>value!==null);
-   const occupied=()=>personal.some(name=>localStorage.getItem(key(scope,name))!==null);
+   const occupied=()=>personal.some(name=>localStorage.getItem(key(nextScope,name))!==null);
    if(available.length&&!occupied()&&confirm('Move this guest’s saved courses, drafts and chats into your empty account on this device?')){
     if(localStorage.getItem(active)!==initial||occupied()||guestSession(localStorage).status!=='active'||
        source.some(([name,value])=>localStorage.getItem(key(initial,name))!==value)){
@@ -29,22 +30,24 @@ export async function selectLearner(id){
     }
     const copied=[];
     try{
-     for(const [name,value] of available){localStorage.setItem(key(scope,name),value);copied.push(name)}
+     for(const [name,value] of available){localStorage.setItem(key(nextScope,name),value);copied.push(name)}
     }catch(e){
-     for(const name of copied)localStorage.removeItem(key(scope,name));
+     for(const name of copied)localStorage.removeItem(key(nextScope,name));
      throw e;
     }
     for(const [name] of available)localStorage.removeItem(key(initial,name));
    }
   }
-  sessionStorage.setItem(active,scope);
-  localStorage.setItem(active,scope);
+  sessionStorage.setItem(active,nextScope);
+  localStorage.setItem(active,nextScope);
+  scope=nextScope;
  }
  if(navigator.locks)return navigator.locks.request('studypilot-learner-transfer',()=>switchScope(true));
  switchScope(false);
 }
 export function signOut(){
  const tab=sessionStorage.getItem(active);
+ scope=undefined;
  sessionStorage.removeItem(active);
  sessionStorage.removeItem('studypilot-hosted-workspace');
  if(localStorage.getItem(active)!==tab)return;
@@ -61,7 +64,6 @@ function current(){
  if(tab||shared)return 'locked-'+crypto.randomUUID();
  return 'device-'+device(local);
 }
-let scope;
 export function scopedKey(name){
  if(!personal.includes(name))return name;
  try{scope??=current()}catch{scope='temporary-'+crypto.randomUUID()}

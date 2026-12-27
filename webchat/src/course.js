@@ -33,14 +33,16 @@ function retention(){
 let revision;
 const courseRevisions=new Map();
 try{revision=localStorage.getItem(KEY)}catch{}
-function storageEntry(data){
- return JSON.stringify([data?.progress?.[active],data?.custom?.find(c=>c.id===active),data?.consent?.includes(active)]);
+function storageEntry(data,id){
+ return JSON.stringify([data?.progress?.[id],data?.custom?.find(c=>c.id===id),data?.consent?.includes(id)]);
+}
+function baselineFor(id){
+ return courseRevisions.has(id)?courseRevisions.get(id):storageEntry(JSON.parse(revision||'{}'),id);
 }
 function outdated(){
  const latest=localStorage.getItem(KEY);
  if(!courseRevisions.has(active)&&latest===revision)return false;
- const baseline=courseRevisions.has(active)?courseRevisions.get(active):storageEntry(JSON.parse(revision||'{}'));
- return baseline!==storageEntry(JSON.parse(latest||'{}'));
+ return baselineFor(active)!==storageEntry(JSON.parse(latest||'{}'),active);
 }
 window.addEventListener('storage',e=>{
  if(e.key!==KEY&&e.key!==null)return;
@@ -64,15 +66,24 @@ function save(force=false){
    if(!catalog.some(c=>c.id===active))custom.push(course());
    else if(course().sources)kept[active].catalogSources=structuredClone(course().sources);
   }else{ids.delete(active);delete kept[active];purgeThreads([active])}
-  const prev=data.custom.find(c=>c.id===active);
+  const prev=data.custom.find(c=>c.id===active),invalidatedHere=[];
   if(!saved||JSON.stringify([prev?.sources,data.progress?.[active]?.confirmed])!==JSON.stringify([course().sources,stats().confirmed])){
-   for(const [id,state] of Object.entries(kept))if(id!==active&&state.calendar?.dependencies?.includes(active))invalidate(state);
+   for(const [id,state] of Object.entries(kept)){
+    if(id===active||!state.calendar?.dependencies?.includes(active))continue;
+    if(baselineFor(id)===storageEntry(data,id))invalidatedHere.push(id);
+    kept[id]={...state};
+    invalidate(kept[id]);
+   }
   }
   if(custom.length>15)throw Error('Library full');
   const next=ids.size?{last:Date.now(),consent:[...ids],custom,active:saved?active:[...ids][0],lessonId:saved?lessonId:'0:0',progress:kept,budget:saved?budget:data.budget}:null;
   if(!next)localStorage.removeItem(KEY);
   else localStorage.setItem(KEY,JSON.stringify(next));
-  courseRevisions.set(active,storageEntry(next));
+  courseRevisions.set(active,storageEntry(next,active));
+  for(const id of invalidatedHere){
+   invalidate(progress[id]);
+   courseRevisions.set(id,storageEntry(next,id));
+  }
   return true;
  }catch{
   if(force){if(saved)consent.delete(active);else consent.add(active)}

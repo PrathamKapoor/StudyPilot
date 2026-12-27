@@ -2,7 +2,7 @@
 
 ## Hosted planner accessibility
 
-The outline and handoff status stay in a mounted live region. Successful requests and stops use a polite announcement. Failures use an alert. Keyboard focus is visibly outlined on planner controls in both themes. Manual NVDA verification remains open.
+The outline and handoff status stay in a mounted live region. Successful requests and stops use a polite announcement. Failures use an alert. Keyboard focus is visibly outlined on planner controls in both themes. Course approval follows the lesson evidence and assessment in document flow so these controls cannot obscure the review. Manual NVDA verification remains open.
 
 ## Authentication and release integration
 

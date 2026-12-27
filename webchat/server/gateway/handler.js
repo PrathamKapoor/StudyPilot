@@ -141,12 +141,15 @@ async function execute({ type, fields }, { identity, signal, emit, infer, retrie
     if (type === 'module') return cleanModule(generated, outline, moduleId, evidence.sources);
     return cleanQuestions(generated, evidence.sources);
   };
-  let result = await infer({ ...options, messages }), draft;
-  try { draft = validate(result.text); }
+  let result, draft;
+  try {
+    result = await infer({ ...options, messages });
+    draft = validate(result.text);
+  }
   catch (error) {
-    if (error.code !== 'validation_failed' || Date.now() - started > 18000) throw error;
+    if (!['validation_failed', 'completion_limit'].includes(error.code) || Date.now() - started > 18000) throw error;
     signal.throwIfAborted();
-    const retry = [...messages, { role: 'user', content: 'Return the complete draft again, correcting this validation error: ' + error.message }];
+    const retry = [...messages, { role: 'user', content: 'Return a shorter, complete draft with all required fields. Fix this validation error: ' + error.message }];
     result = await infer({ ...options, messages: retry });
     draft = validate(result.text);
   }

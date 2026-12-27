@@ -39,3 +39,23 @@ test('the displayed excerpt includes material matched near the end of a long pas
   assert.ok(result.sources[0].excerpt.includes(tail));
   assert.ok(result.sources[0].excerpt.length <= 1000);
 });
+
+test('a trusted topic heading can use a related substantive passage without repeated query words',async()=>{
+ const evidence='To find the amount available for overhead, subtract the total variable costs from sales revenue.';
+ const result=await research('unit economics',[],{
+   signal:new AbortController().signal,
+   fetcher:async()=>({kind:'html',text:'<h2>Unit economics</h2><p>'+evidence+'</p>'}),
+ });
+ assert.equal(result.sources[0].excerpt,evidence);
+});
+
+test('overlapping windows from a single paragraph do not duplicate evidence',async()=>{
+ const before='Network traffic details and practical information. '.repeat(18);
+ const after='Additional text with operational implementation details. '.repeat(14);
+ const result=await research('congestion window',['https://example.edu/reading'],{
+   signal:new AbortController().signal,
+   fetcher:async()=>({kind:'html',text:'<p>'+before+'The congestion window limits unacknowledged data. '+after+'</p>'}),
+ });
+ assert.equal(result.sources.length,1);
+ assert.match(result.sources[0].excerpt,/congestion window limits/);
+});

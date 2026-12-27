@@ -125,10 +125,18 @@ export async function readCompletion(response, onText, signal, expectedModel, on
     if (message.usage) usage = message.usage;
     const choice = message.choices?.[0];
     if (!choice) return;
+    if (finish) {
+      // Workers AI repeats the terminal marker with an empty delta.
+      if (choice.finish_reason !== finish || Object.keys(choice.delta ?? {}).length) {
+        throw incomplete('The model continued producing choices after completion.');
+      }
+      return;
+    }
     if (choice.finish_reason != null) {
-      if (finish && choice.finish_reason !== finish) throw incomplete('The model reported inconsistent completion.');
       finish = choice.finish_reason;
-      if (finish !== 'stop') throw incomplete(finish === 'length' ? 'The model reached its response limit.' : 'The model did not finish its answer.');
+      if (finish !== 'stop' && !(requireModel && finish === 'length')) {
+        throw incomplete(finish === 'length' ? 'The model reached its response limit.' : 'The model did not finish its answer.');
+      }
     }
     if (choice.delta?.tool_calls || choice.delta?.function_call) throw incomplete('The model attempted an unsupported action.');
     const text = choice.delta?.content;
@@ -155,9 +163,11 @@ export async function readCompletion(response, onText, signal, expectedModel, on
         else if (line.startsWith('data:')) frame.push(line.slice(5).replace(/^ /, ''));
       }
     }
-    if (!ended || finish !== 'stop' || !output.trim()) throw incomplete('The model connection ended before the answer finished.');
+    if (!ended || !finish) throw incomplete('The model connection ended before the answer finished.');
     if (requireModel && !modelSeen) throw incomplete('The service did not identify the pinned model.');
     onUsage?.(usage);
+    if (finish === 'length') throw new GatewayError('completion_limit', 'The model reached its response limit.', { recoverable: true });
+    if (!output.trim()) throw incomplete('The model connection ended before the answer finished.');
     return output;
   } finally { await reader.cancel().catch(() => {}); }
 }
@@ -174,18 +184,19 @@ export function createInference(providers, { now = Date.now, deadlineMs = 44_000
       try {
         const timeLimit = structured ? Math.min(deadlineMs, attemptMs + 16_000) : attemptMs;
         const attempt = AbortSignal.any([deadline, AbortSignal.timeout(timeLimit)]);
+        const completionBudget = provider.completionBudget?.(maxTokens, structured) ?? maxTokens;
         let reservation, neurons = null;
         if (provider.meter) {
           if (!meter) throw new GatewayError('quota_unavailable', 'Online study capacity could not be checked.', { status:503, recoverable:true });
-          reservation = await meter.reserve(provider.meter.reserveNeurons(messages,maxTokens));
+          reservation = await meter.reserve(provider.meter.reserveNeurons(messages,completionBudget));
         }
         let text;
         try {
           attempt.throwIfAborted();
-          const response = await provider.request(messages, maxTokens, attempt, structured);
+          const response = await provider.request(messages, completionBudget, attempt, structured);
           text = await readCompletion(response, chunk => { published = true; onText(chunk); }, attempt, provider.model,
             usage => { if (provider.meter) neurons = provider.meter.usageNeurons(usage); }, !!provider.meter,
-            provider.meter ? Math.min(2_500_000, 24_000 + maxTokens*768) : CEILING);
+            provider.meter ? Math.min(2_500_000, 24_000 + completionBudget*768) : CEILING);
         } finally {
           if (reservation && neurons !== null) await meter.reconcile(reservation,neurons).catch(()=>{});
         }

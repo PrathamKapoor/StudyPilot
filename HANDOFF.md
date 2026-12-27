@@ -2,7 +2,7 @@
 
 ## Cloudflare commissioning sprint
 
-The account owner confirmed Free eligibility. The account token and pinned model passed direct qualification, and the additive quota migration was applied to the independently matched development Neon endpoint. The quota check used a rolled-back fixture. Live Cloudflare chat, outline, module and checkpoint generation passed through a local production-mode gateway with a synthetic identity. Keep this evidence separate from actual Preview OAuth and learner traffic. See [Preview commissioning](docs/PREVIEW-INFERENCE.md) and the [acceptance matrix](docs/SEMESTER-REPAIR.md).
+The account owner confirmed Free eligibility. The account token and pinned model passed direct qualification, and the additive quota migration was applied to the independently matched development Neon endpoint. The quota check used a rolled-back fixture. Live Cloudflare chat, outline, module and checkpoint generation passed through a local production-mode gateway with a synthetic identity. Keep this evidence separate from actual Preview OAuth and learner traffic. Three independent reviews found regressions in learner scope, evidence reuse and desktop course continuation. The follow-up has focused tests for those cases. Real model output still needs cross-subject educational acceptance. See [Preview commissioning](docs/PREVIEW-INFERENCE.md) and the [acceptance matrix](docs/SEMESTER-REPAIR.md).
 
 ## 1. Current phase
 Semester repair candidate for review against desktop/student-course-player. See [audit matrix](docs/SEMESTER-REPAIR.md).

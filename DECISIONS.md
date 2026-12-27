@@ -114,3 +114,9 @@ Expired targets are disclosed but no longer treated as schedulable deadlines. Pr
 - The dedicated account is owner-confirmed Free and the pin is @cf/openai/gpt-oss-20b. Development workers and student inference have separate credentials.
 - Permit bounded upstream framing overhead on the Cloudflare stream. Preserve downstream text, citation, terminal event and token limits. Present only validated citations in a completed answer.
 - Rank the same evidence window returned to the learner. Require matching words in the passage itself and treat the section heading as supplemental evidence.
+
+### D-029. Keep generated evidence reusable within an approved course
+
+- Materialize a shared web evidence entry for the same public URL, locator and excerpt. Each lesson keeps its own quotation and receives the same deletion label for shared evidence.
+- Keep approved public URL selection for desktop module continuation. Older profiles can review public references recovered from already cited evidence.
+- Preserve terminal validation when an upstream model repeats a finish marker. Treat a length-limited stream as incomplete even if its usage arrives.

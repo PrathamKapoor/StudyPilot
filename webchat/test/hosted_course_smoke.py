@@ -128,6 +128,11 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=PUBLIC)) as s
     page.get_by_role('button',name='Generate reviewed module').click()
     page.get_by_role('button',name='Review complete online course').click()
     expect(page.get_by_text('Which movement describes infiltration?')).to_be_visible()
+    actions = page.locator('.web-plan-turn footer')
+    for dimensions in ({'width':360,'height':580},{'width':1366,'height':768}):
+        page.set_viewport_size(dimensions)
+        assert actions.evaluate('footer => footer.getBoundingClientRect().top >= footer.previousElementSibling.getBoundingClientRect().bottom')
+    page.set_viewport_size({'width':390,'height':844})
     with page.expect_popup() as popup:
         page.get_by_role('button',name='Approve course in new tab').click()
     course=popup.value

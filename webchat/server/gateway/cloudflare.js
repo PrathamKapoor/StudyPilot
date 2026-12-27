@@ -30,6 +30,10 @@ export function cloudflareProvider(env, fetcher) {
   const endpoint = 'https://api.cloudflare.com/client/v4/accounts/' + env.CLOUDFLARE_ACCOUNT_ID + '/ai/v1/chat/completions';
   return {
     name:'cloudflare', model:CLOUDFLARE_MODEL, meter:{reserveNeurons,usageNeurons},
+    completionBudget(maxTokens, structured) {
+      // Reasoning tokens count against the same allowance as the JSON content.
+      return structured ? Math.ceil(maxTokens * 1.25) : maxTokens;
+    },
     request(messages,maxTokens,signal,structured) {
       // JSON mode requires the response to end at the JSON value. The legacy
       // gateway prompt's text sentinel is used by a different upstream route.
@@ -40,7 +44,7 @@ export function cloudflareProvider(env, fetcher) {
         method:'POST',redirect:'error',signal,
         headers:{ Authorization:'Bearer '+env.CLOUDFLARE_API_TOKEN,'Content-Type':'application/json' },
         body:JSON.stringify({model:CLOUDFLARE_MODEL,messages:cloudflareMessages,max_tokens:maxTokens,stream:true,
-          stream_options:{include_usage:true},reasoning_effort:'low',
+          stream_options:{include_usage:true},reasoning_effort:'low',temperature:structured?0.2:0.4,
           ...(structured ? {response_format:{type:'json_object'}} : {})}),
       });
     },

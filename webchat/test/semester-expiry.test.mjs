@@ -36,9 +36,7 @@ test('a proposal reports expired work as missing and uses only unique unblocked 
   assert.equal(next.tasks.find(task => task.id === attempt.id)?.minutes, 3);
 });
 
-test('an expired review deadline leaves the active allocation available', () => {
-  const next = propose(plan, {...attempt, deadline: '2030-01-01'}, now);
-
-  assert.deepEqual(next.tasks, plan.tasks);
-  assert.deepEqual(next.result, allocate(plan, now));
+test('rejects a newly proposed review with a past target', () => {
+  assert.throws(() => propose(plan, {...attempt, deadline: '2030-01-01'}, now), /Target is in the past/);
+  assert.equal(allocate(plan, now).blocks[0].id, active.id);
 });

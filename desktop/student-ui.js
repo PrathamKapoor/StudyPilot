@@ -701,7 +701,7 @@ function generateModule(plan, target, localCourse) {
     modal('Review generated module', section, button('Approve module and open lesson', async () => {
       await update('gateway-approve-module', { approve: true, courseId: localCourse?.id, minutes: plan.minutes,
         outline: plan.outline, module: content, sources: evidence, level: plan.fields.level, topic: plan.fields.topic,
-        academicSubject: plan.academicSubject });
+        academicSubject: plan.academicSubject, reviewedSourceUrls: plan.sources });
       const id = activeCourse().modules.at(-1).lessons[0].id;
       hostedDraft = null; draft = null;
       $('dialog').close();
@@ -929,6 +929,8 @@ function renderLesson(restore = true) {
   const next = index < all.length - 1 ? button('Next →', () => openLesson(all[index + 1].id)) :
     outstanding ? button('Generate next module', () => generateModule({
       outline: course.gatewayOutline, minutes: course.minutes, fields: course.gatewayIntent || { topic: course.title, level: 'beginner' },
+      sources: course.gatewaySourceUrls
+        ?? [...new Set(Object.values(course.gatewayEvidence || {}).flatMap(rows => rows.map(row => row.url)))].slice(0, 3),
     }, outstanding, course)) : button('Return to course overview', () => openView('library'));
   const done = button(record.complete ? 'Undo completion' : 'Mark complete', async () => {
     await progressChange(course, lesson, 'complete', !record.complete);

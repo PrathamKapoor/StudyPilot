@@ -87,7 +87,7 @@ function prepare({windows,busy,cap,tasks,pinned=[]},now,{allowExpired=false}={})
   item.requested=Math.max(0,task.minutes-credit);
   if(credit)pinnedPerTask.set(task.id,Math.max(0,credit-task.minutes));
  }
- return {work,free,fixed};
+ return {work,free,fixed,today,firstMinute};
 }
 
 function place(work,free,fixed){
@@ -119,11 +119,12 @@ const topicKey=topic=>String(topic??'').trim().replace(/\s+/g,' ').toLowerCase()
 export function propose(plan,attempt,now=new Date()){
  if(attempt.correct||plan.tasks.some(t=>t.id===attempt.id))return null;
  // Saved deadlines can expire between proposals, leaving no eligible minutes for that work.
- const {work,free,fixed}=prepare(plan,now,{allowExpired:true});
+ const {work,free,fixed,today,firstMinute}=prepare(plan,now,{allowExpired:true});
  const misses=attempt.misses||1;
  const desired=plan.reviewPolicy?.minutes??Math.min(30,15+5*Math.max(0,misses-1));
  if(!Number.isInteger(desired)||desired<1||desired>60)throw Error('Review duration must be 1 to 60 whole minutes.');
  const due=dueAt(attempt.deadline);
+ if(!beforeDeadline(today,firstMinute,due))throw Error('Target is in the past.');
  const order=deadline=>deadline?.order??Infinity;
  const cutoffs=new Map([...work.map(item=>item.due),due,null].map(deadline=>[order(deadline),deadline]));
  const slack=[],index=new Map();

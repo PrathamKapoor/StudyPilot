@@ -6,6 +6,7 @@ export function materializeHostedCourse(outline, modules, answers) {
     throw Error('Generate and review every module before approving this course.');
   }
   const sources = new Map();
+  const normalize = text => text.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
   const course = {
     id: 'hosted-' + crypto.randomUUID(), title: outline.title,
     description: 'Online course draft · Review the lessons and citations before studying.',
@@ -20,7 +21,6 @@ export function materializeHostedCourse(outline, modules, answers) {
           if (!lesson?.citations?.length) throw Error('A lesson has no verified evidence.');
           const citations = lesson.citations.map(({sourceId,quote})=>{
             const source = generated.sources.find(row => row.id === sourceId);
-            const normalize = (text) => text.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
             if (!source || typeof source.excerpt !== 'string' || typeof quote !== 'string' ||
               !normalize(quote) || !normalize(source.excerpt).includes(normalize(quote))) {
               throw Error('A citation does not match a retrieved source.');
@@ -29,8 +29,14 @@ export function materializeHostedCourse(outline, modules, answers) {
             if (!url || typeof source.title !== 'string' || typeof source.locator !== 'string') {
               throw Error('A citation has invalid public source details.');
             }
-            const label = 'Public evidence · '+module.id+' · '+sourceId;
-            sources.set(label,{label,kind:'text',text:source.title+'\n'+url+'\n'+source.excerpt});
+            const key = JSON.stringify([url, source.locator, source.excerpt]);
+            let evidence = sources.get(key);
+            if (!evidence) {
+              evidence = { label: 'Public evidence · '+(sources.size+1)+' · '+sourceId, kind:'text',
+                text:source.title+'\n'+url+'\n'+source.excerpt };
+              sources.set(key,evidence);
+            }
+            const { label } = evidence;
             return {label,url,text:label+' · '+source.title+' · '+source.locator+' · '+url+' · “'+quote+'”'};
           });
           const {question, choices, correct, explanation} = lesson.assessment;

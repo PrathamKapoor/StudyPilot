@@ -18,6 +18,15 @@ function readableSource(source) {
 
 function approveModule(input, previous) {
   if (input.approve !== true || !input.outline || !input.module || !Array.isArray(input.sources) || input.sources.length > 5) fail();
+  if (input.reviewedSourceUrls !== undefined) {
+    if (!Array.isArray(input.reviewedSourceUrls) || input.reviewedSourceUrls.length > 3) fail();
+    for (const value of input.reviewedSourceUrls) {
+      if (typeof value !== 'string' || value.length > 2000) fail();
+      let url;
+      try { url = new URL(value); } catch { fail(); }
+      if (url.protocol !== 'https:' || !domain.test(url.hostname) || url.username || url.password || url.port || url.search) fail();
+    }
+  }
   const outline = input.outline;
   if (!Array.isArray(outline.modules) || outline.modules.length < 1 || outline.modules.length > 5) fail();
   const names = new Set(), lessonNames = new Set();
@@ -64,6 +73,7 @@ function approveModule(input, previous) {
   return {
     ...previous, ...clean, created: previous?.created || Date.now(), activeLesson: previous?.activeLesson || approved[0].id,
     progress: previous?.progress || {}, materials: previous?.materials || [], gatewayOutline: normalized,
+    gatewaySourceUrls: previous?.gatewaySourceUrls || input.reviewedSourceUrls,
     gatewayIntent: previous?.gatewayIntent || { level: ['beginner', 'intermediate', 'review'].includes(input.level) ? input.level : 'beginner',
       topic: text(input.topic || normalized.title, 180, true) },
     gatewayModules: [...accepted, { remoteId: module.id, localId: localModule.id, lastLesson: approved.at(-1).id }],

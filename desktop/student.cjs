@@ -285,7 +285,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       const record = { ...clean, created: previous?.created || Date.now(), progress: previous?.progress || {},
         materials: previous?.materials || [], timetable: previous?.timetable || null, activeLesson: kept ? previous.activeLesson : first,
         gatewayOutline: previous?.gatewayOutline, gatewayModules: previous?.gatewayModules, gatewayEvidence: previous?.gatewayEvidence,
-        gatewayIntent: previous?.gatewayIntent, academicSubject: previous?.academicSubject };
+        gatewayIntent: previous?.gatewayIntent, gatewaySourceUrls: previous?.gatewaySourceUrls, academicSubject: previous?.academicSubject };
       if (input.academicSubject) {
         const { semesterId, subjectId } = input.academicSubject;
         academicStore.subject(academicStore.semester(data, semesterId), subjectId);

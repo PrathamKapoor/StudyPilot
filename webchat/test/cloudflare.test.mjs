@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeProviders, createInference } from '../server/gateway/providers.js';
-import { CLOUDFLARE_MODEL, estimateNeurons, usageNeurons } from '../server/gateway/cloudflare.js';
+import { CLOUDFLARE_MODEL, estimateNeurons, reserveNeurons, usageNeurons } from '../server/gateway/cloudflare.js';
 
 const env = {
   STUDYPILOT_STUDENT_PROVIDER:'cloudflare',
@@ -83,4 +83,38 @@ test('large Cloudflare framing fits its generation allowance without raising the
  assert.equal((await infer({...input(),maxTokens:500,meter})).text,'a'.repeat(200));
  const generic=createInference([{name:'fixture',model:CLOUDFLARE_MODEL,request:async()=>sse(...rows)}]);
  await assert.rejects(generic({...input(),maxTokens:500}),/stream was too large/);
+});
+
+test('a valid length-limited Cloudflare stream can settle measured usage without succeeding',async()=>{
+ let settled;
+ const response=sse(
+   {model:CLOUDFLARE_MODEL,choices:[{delta:{content:'Provisional content.'}}]},
+   {model:CLOUDFLARE_MODEL,choices:[{finish_reason:'length'}]},
+   {model:CLOUDFLARE_MODEL,choices:[],usage:{prompt_tokens:120,completion_tokens:330,total_tokens:450}},
+ );
+ const options=input();
+ const infer=createInference(makeProviders(env,async(_url,request)=>{
+   assert.equal(JSON.parse(request.body).max_tokens,413);
+   return response;
+ }));
+ await assert.rejects(infer({...options,structured:true,meter:{
+   async reserve(amount){
+     assert.equal(amount,reserveNeurons(options.messages,413));
+     return 'lease';
+   },
+   async reconcile(_lease,amount){settled=amount;},
+ }}),{code:'completion_limit'});
+ assert.equal(settled,estimateNeurons(120,330));
+});
+
+test('Workers AI can repeat an empty finish marker and cannot add content after it',async()=>{
+ const done={model:CLOUDFLARE_MODEL,choices:[{delta:{},finish_reason:'stop'}]};
+ const fixtures=[
+  sse(answer(CLOUDFLARE_MODEL),done,done,{model:CLOUDFLARE_MODEL,choices:[],usage:{prompt_tokens:15,completion_tokens:38,total_tokens:53}}),
+  sse(answer(CLOUDFLARE_MODEL),{model:CLOUDFLARE_MODEL,choices:[{delta:{content:'Bad tail.'},finish_reason:'stop'}]}),
+ ];
+ const meter={reserve:async()=> 'lease',reconcile:async()=>{}};
+ const infer=createInference(makeProviders(env,async()=>fixtures.shift()));
+ assert.equal((await infer({...input(),meter})).text,'Example.');
+ await assert.rejects(infer({...input(),meter}),/continued producing choices/);
 });
