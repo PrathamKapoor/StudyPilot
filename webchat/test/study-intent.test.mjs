@@ -100,3 +100,7 @@ test('a beginner course keeps its subject while retaining the original request',
   assert.equal(result.topic, 'thermodynamics.');
   assert.equal(result.original, input);
 });
+
+test('course subjects omit the introductory preposition', () => {
+  assert.equal(interpretStudyRequest('Plan a course in behavioural economics.').topic, 'behavioural economics.');
+});

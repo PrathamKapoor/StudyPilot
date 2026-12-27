@@ -17,7 +17,7 @@ const studyAliases = [
 function planningTopic(text) {
   return text
     .replace(/^(?:a\s+)?(?:course|study plan)\b/i, '')
-    .replace(/^(?:(?:\s*(?:a|on|about|for me|for|to|learn|study|covering)\b)+\s*)/i, '')
+    .replace(/^(?:(?:\s*(?:a|in|on|about|for me|for|to|learn|study|covering)\b)+\s*)/i, '')
     .replace(/\s+from scratch(?=[.!?]*$)/i, '')
     .trim();
 }
