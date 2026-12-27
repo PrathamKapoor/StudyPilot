@@ -206,3 +206,8 @@ test('the final item in a comma-separated exclusion list remains excluded', () =
   const memories = ['AVL deletion','AVL insertion','Red-Black insertion'].map(topic => memory(topic));
   assert.deepEqual(retrieve('DSA except AVL deletion, AVL insertion, and Red-Black insertion', memories), []);
 });
+
+test('a two-item except list keeps its final item excluded', () => {
+  const memories = ['AVL deletion','AVL insertion'].map(topic => memory(topic));
+  assert.deepEqual(retrieve('DSA except AVL deletion, and AVL insertion', memories), []);
+});
