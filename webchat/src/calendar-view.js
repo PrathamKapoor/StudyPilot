@@ -1,5 +1,14 @@
 import {allocate,availability,describe,localDate,clock,propose} from './semester.js';
 
+export function addsElapsedBlock(proposed, previous, now = new Date()) {
+ const today = localDate(now);
+ const minute = now.getHours()*60 + now.getMinutes() + Number(Boolean(now.getSeconds() || now.getMilliseconds()));
+ const signature = ({id,date,start,end}) => JSON.stringify([id,date,start,end]);
+ const kept = new Set(previous.map(signature));
+ return proposed.some(block => !kept.has(signature(block)) &&
+  (block.date < today || block.date === today && block.start < minute));
+}
+
 export function mountCalendar(root,getState,course,budget,save,collect){
  const $=id=>document.getElementById(id);
  const field=(label,example)=>{
@@ -116,6 +125,10 @@ export function mountCalendar(root,getState,course,budget,save,collect){
   function set(applied){
    if(applied&&after.cap!==budget()){
     $('calendar-status').textContent='Daily limit changed. Recommit your timetable before applying a review.';
+    return;
+   }
+   if(applied && addsElapsedBlock(after.result.blocks,before.result.blocks)){
+    $('calendar-status').textContent='A proposed study time has passed. Recommit your timetable for an updated review.';
     return;
    }
    state.calendar=applied?after:before;change.applied=applied;save();show();renderChange();

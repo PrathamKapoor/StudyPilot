@@ -150,7 +150,7 @@ export function grounded(topic,sources,entries){
    if(result<0)return;
    if(!result||!/[.!]$/.test(sentence))continue;
    const before=source.text.slice(0,match.index);
-   if(/(?:myth|incorrect|false|untrue|disputed|misconception|not true|false that|wrong that|incorrect that)\s*[:.]*\s*$/i.test(before)||
+   if(/(?:myth|incorrect|false|untrue|disputed|misconception|not true|false that|wrong that|incorrect that)(?:\s+(?:statements?|claims?|examples?|answers?))?\s*[:.]*\s*$/i.test(before)||
       /^\s*(?:this|that|the previous statement)\s+(?:claim\s+)?is\s+(?:false|incorrect|wrong)/i.test(source.text.slice(match.index+match[0].length)))return;
    const page=[...before.matchAll(/\[Page (\d+)\]/gi)].at(-1)?.[1];
    if(sentence.length>9000)return;

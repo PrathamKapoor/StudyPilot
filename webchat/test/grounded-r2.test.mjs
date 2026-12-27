@@ -72,3 +72,9 @@ test('determiners, qualifications and adjacent retractions',()=>{
   assert.equal(lesson('DNA repair',[source(text)]).ungraded,true,text);
  }
 });
+
+test('an explicitly incorrect example cannot become graded lesson evidence',()=>{
+ const claim='Unit tests check individual components of software.';
+ assert.equal(lesson('Software engineering',[source('Incorrect statements:\n'+claim)]).ungraded,true);
+ assert.equal(lesson('Software engineering',[source('Verified statements:\n'+claim)]).ungraded,undefined);
+});

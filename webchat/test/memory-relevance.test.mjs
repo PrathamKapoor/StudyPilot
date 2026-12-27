@@ -108,3 +108,13 @@ test('an exclusion applies only to its clause and supports a specific excluded o
   assert.deepEqual(retrieve('AVL without deletion',topics), ['AVL rotations','Binary trees']);
   assert.deepEqual(retrieve('Calculus',topics),['Calculus']);
 });
+
+test('a delayed review proposal cannot commit a newly elapsed block', async () => {
+  const { addsElapsedBlock } = await import('../src/calendar-view.js');
+  const old = {id:'already-done',date:'2027-03-01',start:510,end:525};
+  const added = {id:'review',date:'2027-03-01',start:540,end:555};
+  const future = {id:'review',date:'2027-03-01',start:600,end:615};
+  const now = new Date(2027,2,1,9,30);
+  assert.equal(addsElapsedBlock([old,added],[old],now),true);
+  assert.equal(addsElapsedBlock([old,future],[old],now),false);
+});
