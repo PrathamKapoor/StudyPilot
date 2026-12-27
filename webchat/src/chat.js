@@ -128,12 +128,19 @@ function clearMaterials(){
  document.querySelectorAll('#chat-thread .sources').forEach(n=>n.remove());
  document.dispatchEvent(new Event('studypilot:cleared'));status('Materials and links cleared.');
 }
+import {interpretStudyRequest} from './study-intent.js';
+
 function review(){
  if(working)throw Error('A request is running.');
  const q=$('chat-question').value.trim();
  if(!q)throw Error('Enter a question.');
- const plan=/^(?:please\s+)?(?:(?:i (?:want|would like|need) to|help me)\s+(?:learn|study)|(?:plan|create|build)\s+(?:me\s+)?(?:a\s+)?course\s+(?:on|about|for)|learn)\s+(.+)/i.exec(q);
- if(!embedded&&plan){openPlanner(plan[1].slice(0,100));$('chat-question').value='';return}
+ const plan=interpretStudyRequest(q);
+ if(!embedded&&plan.type==='create_course'&&!plan.codeLike){
+  if(plan.needsClarification){status('Which subject should the course cover? Add its full name to your request.');$('chat-question').focus();return}
+  openPlanner(plan.topic.slice(0,100),plan.original);
+  $('chat-question').value='';
+  return;
+ }
  const previous=retry?.epoch===epoch&&retry.question===q?retry:null;
  pending={q,epoch,omit:previous?.edited??false,urls:previous?.urls??[...publicLessonUrls]};
  $('chat-public-sources').hidden=!pending.urls.length;
@@ -195,9 +202,12 @@ async function send(){
  }catch(error){
   if(req.epoch!==epoch)return;
   shown.parentElement.remove();
-  const state=controller.signal.aborted?'Reply stopped.':'Reply interrupted.';
+  const state=controller.signal.aborted?'Reply stopped.':partial?'Reply interrupted.':'';
   output.textContent=partial?state+' Partial text was not saved.\n\n'+partial:
-   state+' Use Find evidence or Recall practice with your materials.';
+   state||error.message;
+  if(error.code==='no_verified_sources'&&!embedded){
+   output.parentElement.append(button('Start a provisional course outline',()=>openPlanner(reviewed.slice(0,100),reviewed),'quiet'));
+  }
   retry={epoch,question:edited?reviewed:req.q,text:reviewed,edited,urls};
   $('chat-question').value=edited?reviewed:req.q;
   status(controller.signal.aborted?'Reply stopped.':error.message);
@@ -226,7 +236,7 @@ const background=$('background-style');
 background.value=preference('studypilot-background','grain');
 if(!background.value)background.value='grain';
 function showBackdrop(){backdrop(background.value,!embedded&&!$('chat-empty').hidden&&!document.hidden)}
-function openPlanner(topic=''){if(working)return;$('chat-empty').hidden=true;$('plan-conversation').hidden=false;layout.classList.add('planning');planner(topic);pane('chat');showBackdrop()}
+function openPlanner(topic='', original=''){if(working)return;$('chat-empty').hidden=true;$('plan-conversation').hidden=false;layout.classList.add('planning');planner(topic, original);pane('chat');showBackdrop()}
 function closePlanner(){$('plan-conversation').hidden=true;layout.classList.remove('planning');planner();$('chat-empty').hidden=Boolean(messages.length);showBackdrop()}
 function scopedArchive(){
  const scope=document.body.dataset.chatScope;

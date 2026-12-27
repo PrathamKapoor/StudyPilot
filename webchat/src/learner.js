@@ -1,4 +1,5 @@
 import {guestSession} from './guest-session.js';
+import {learnerContextKey} from './learner-context.js';
 
 const active='studypilot-current-learner';
 const local='studypilot-device-learner';
@@ -48,6 +49,7 @@ export async function selectLearner(id){
 export function signOut(){
  const tab=sessionStorage.getItem(active);
  scope=undefined;
+ sessionStorage.removeItem(learnerContextKey);
  sessionStorage.removeItem(active);
  sessionStorage.removeItem('studypilot-hosted-workspace');
  if(localStorage.getItem(active)!==tab)return;
@@ -75,6 +77,7 @@ export function guard(){
  function verify(){
   if(expected!==localStorage.getItem(active)||expected?.startsWith('account-')&&expected!==sessionStorage.getItem(active)){
    document.body.replaceChildren();
+   sessionStorage.removeItem(learnerContextKey);
    sessionStorage.removeItem(active);
    sessionStorage.removeItem('studypilot-hosted-workspace');
    location.replace('/auth.html?error=session');

@@ -1,4 +1,5 @@
 import {selectLearner,signOut,legacyExport} from './learner.js';
+import {learnerContextKey} from './learner-context.js';
 import { endGuest, guestSession, startGuest } from './guest-session.js';
 
 const $ = id => document.getElementById(id);
@@ -114,7 +115,12 @@ async function call(action, body) {
 
 async function openWorkspace() {
   if (!user?.id) return;
-  await selectLearner(user.id);
+  const owner = user.id;
+  await selectLearner(owner);
+  sessionStorage.removeItem(learnerContextKey);
+  const synced = await call('learner', { operation:'read' }).catch(() => null);
+  if (user?.id !== owner) return;
+  if (synced) sessionStorage.setItem(learnerContextKey, JSON.stringify({owner:'account-'+encodeURIComponent(owner),record:synced}));
   sessionStorage.setItem('studypilot-hosted-workspace', '1');
   endGuest(localStorage);
   location.replace('/study.html');
@@ -277,3 +283,74 @@ $('auth-logout').onclick = () => run(async () => {
 });
 try{legacyExport(panel)}catch{}
 restore();
+
+
+const syncPanel = $('sync-panel');
+const syncForm = $('sync-form');
+const syncStatus = $('sync-status');
+const memoryList = $('sync-memory-list');
+let syncState, syncBusy = false;
+
+function renderSync(record) {
+  syncState = record;
+  for (const name of ['name','university','degree','semester','language','goal']) {
+    syncForm.elements[name].value = record.profile[name] || '';
+  }
+  syncForm.elements.topic.value = '';
+  syncForm.elements.difficulty.value = '';
+  syncForm.elements.approve.checked = false;
+  memoryList.replaceChildren();
+  for (const memory of record.memories) {
+    const label = document.createElement('label');
+    const keep = document.createElement('input');
+    keep.type = 'checkbox';
+    keep.checked = true;
+    keep.name = 'keep-memory';
+    label.append(keep, ' Keep ' + memory.topic + ' · ' + memory.value);
+    memoryList.append(label);
+  }
+  syncForm.hidden = false;
+}
+
+async function syncAction(payload) {
+  if (syncBusy) return;
+  syncBusy = true;
+  const owner = user?.id;
+  syncStatus.textContent = 'Checking your learning profile…';
+  try {
+    const record = await call('learner', payload);
+    if (user?.id !== owner) return;
+    renderSync(record);
+    syncStatus.textContent = payload.operation === 'save' ? 'Learning profile synchronized.' :
+      payload.operation === 'clear' ? 'Synced learning profile cleared.' : 'Review what to sync across devices.';
+  } catch (problem) {
+    syncStatus.textContent = problem.message;
+  } finally { syncBusy = false; }
+}
+
+syncPanel.addEventListener('toggle', () => {
+  if (syncPanel.open && user) void syncAction({ operation:'read' });
+});
+syncForm.onsubmit = event => {
+  event.preventDefault();
+  if (!syncState || !syncForm.elements.approve.checked) return;
+  const data = new FormData(syncForm);
+  const profile = Object.fromEntries(['name','university','degree','semester','language','goal']
+    .map(name => [name,String(data.get(name)||'').trim()]).filter(([,value]) => value));
+  const memories = syncState.memories.filter((_,index) => memoryList.querySelectorAll('input')[index].checked);
+  const topic = String(data.get('topic')||'').trim();
+  const value = String(data.get('difficulty')||'').trim();
+  if (Boolean(topic) !== Boolean(value)) { syncStatus.textContent = 'Enter both a topic and its learning difficulty.'; return; }
+  if (topic) {
+    const index = memories.findIndex(row => row.kind==='difficulty' && row.topic.toLowerCase()===topic.toLowerCase());
+    const next = { kind:'difficulty', topic, value };
+    if (index < 0) memories.push(next);
+    else memories[index] = next;
+  }
+  void syncAction({operation:'save',approved:true,revision:syncState.revision,profile,memories});
+};
+$('sync-clear').onclick = () => {
+  if (syncState?.revision && confirm('Clear the synced profile and approved memories on all devices?')) {
+    void syncAction({operation:'clear',revision:syncState.revision});
+  }
+};

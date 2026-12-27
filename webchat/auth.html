@@ -213,6 +213,26 @@
               <button class="submit-btn" type="submit">Save and open workspace</button>
             </form>
 
+            <details id="sync-panel">
+              <summary>Learning profile and memory</summary>
+              <p id="sync-status" role="status">Open this panel to check your synced profile.</p>
+              <form id="sync-form" class="auth-form" hidden>
+                <p>Only the fields and memories reviewed here are shared across devices. Files, transcripts and existing local coursework stay on this device.</p>
+                <label>Preferred name <input class="field-input" name="name" maxlength="100"></label>
+                <label>University <input class="field-input" name="university" maxlength="100"></label>
+                <label>Degree <input class="field-input" name="degree" maxlength="100"></label>
+                <label>Semester <input class="field-input" name="semester" maxlength="30"></label>
+                <label>Preferred language <input class="field-input" name="language" maxlength="40"></label>
+                <label>Learning goal <input class="field-input" name="goal" maxlength="160"></label>
+                <div id="sync-memory-list" aria-label="Approved memories"></div>
+                <label>New memory topic <input class="field-input" name="topic" maxlength="80" placeholder="AVL deletion"></label>
+                <label>New learning difficulty <input class="field-input" name="difficulty" maxlength="160" placeholder="Describe what you want Pip to remember"></label>
+                <label><input type="checkbox" name="approve" required> Sync this reviewed profile and these memories</label>
+                <button class="submit-btn" type="submit">Save synced learning profile</button>
+                <button id="sync-clear" class="guest-btn" type="button">Clear synced profile and memories</button>
+              </form>
+            </details>
+
             <div class="account-actions">
               <a id="auth-open-workspace" class="submit-btn link-as-btn" href="/study.html" hidden>Open workspace</a>
               <button id="auth-logout" class="guest-btn" type="button">Sign out</button>

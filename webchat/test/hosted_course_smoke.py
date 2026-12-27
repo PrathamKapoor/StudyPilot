@@ -83,6 +83,17 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=PUBLIC)) as s
     page.set_default_timeout(8000)
     origin=f'http://127.0.0.1:{server.server_port}'
     page.goto(origin+'/study.html')
+    original = 'plan a cource for me to lean DSA especially AV;L and RB treees'
+    page.locator('#chat-question').fill(original)
+    page.locator('#chat-review').click()
+    expect(page.get_by_label('Learning topic')).to_have_value('Data Structures and Algorithms especially AVL and Red-Black trees')
+    expect(page.locator('.planning-response')).to_contain_text(original)
+    syllabus = page.get_by_label('Syllabus outline').input_value()
+    assert 'AVL' in syllabus and 'Red-Black trees' in syllabus
+    assert not sent, 'The original planning request must stay on the device'
+    page.get_by_role('button', name='Review course draft').click()
+    expect(page.get_by_role('heading', name='Review your curriculum')).to_be_visible()
+    page.get_by_role('button', name='Back to chat').click()
     page.locator('#chat-question').fill('How does soil take in water?')
     page.locator('#chat-review').click()
     page.locator('#chat-send').click()

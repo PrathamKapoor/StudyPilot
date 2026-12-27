@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { streamGateway } from './v1/inference.js';
+import { createLearnerStore } from '../server/learner-sync.js';
 
 const endpoint = '/api/web-auth';
 const stateKey = 'studypilot_auth_state';
@@ -33,7 +34,8 @@ function parseCookies(header = '') {
 const sessionPresent = user => typeof user?.id === 'string' && user.id.length <= 200 && user.id.length > 0;
 const visibleUser = user => ({ id: user.id, name: typeof user.name === 'string' ? user.name.slice(0, 100) : '' });
 
-export function createWebAuth({ env = process.env, fetcher = fetch, streamInference = ({ req, res, identity }) => streamGateway(req, res, identity) } = {}) {
+export function createWebAuth({ env = process.env, fetcher = fetch, streamInference = ({ req, res, identity }) => streamGateway(req, res, identity), learnerStore } = {}) {
+  let learner = learnerStore;
   return async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -81,7 +83,7 @@ export function createWebAuth({ env = process.env, fetcher = fetch, streamInfere
       return { ok: upstream.ok, status: upstream.status, data };
     }
     try {
-      if (action === 'inference') {
+      if (action === 'inference' || action === 'learner') {
         if (!cookieHeader) return res.status(401).json({ error: { message: 'Sign in to use online inference.' } });
         const lifetime = new AbortController();
         const disconnect = () => lifetime.abort();
@@ -95,7 +97,13 @@ export function createWebAuth({ env = process.env, fetcher = fetch, streamInfere
           if (!ok || !data?.session || !sessionPresent(data.user)) {
             return res.status(401).json({ error: { message: 'Sign in to use online inference.' } });
           }
-          return await streamInference({ req, res, identity: { subject: base.origin + ':' + data.user.id, mode: 'hosted' } });
+          const subject = base.origin + ':' + data.user.id;
+          if (action === 'learner') {
+            learner ||= createLearnerStore(env);
+            const result = await learner(subject, req.body);
+            return res.status(result.status).json(result.status === 200 ? result.record : { error: result.error });
+          }
+          return await streamInference({ req, res, identity: { subject, mode: 'hosted' } });
         } catch (error) {
           if (!lifetime.signal.aborted && !res.destroyed) throw error;
           return;

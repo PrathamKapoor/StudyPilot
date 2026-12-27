@@ -2,8 +2,12 @@ import { createHash } from 'node:crypto';
 import { parseDocument } from 'htmlparser2';
 import { fetchPublic, validateUrl } from '../../api/syllabus.js';
 import { GatewayError, publicText } from './providers.js';
+import { interpretStudyRequest } from '../../src/study-intent.js';
 
 const catalog = [
+  { terms: /\b(red[-– ]black|rb trees?|balanced search trees?)\b/i, publisher: 'Princeton University',
+    url: 'https://algs4.cs.princeton.edu/33balanced/', title: 'Algorithms · Balanced Search Trees',
+    usage: 'Linked university course material. Consult publisher terms before reuse.' },
   { terms: /\b(tcp|congestion control|congestion windows?|slow start|network congestion)\b/i, publisher: 'RFC Editor',
     url: 'https://www.rfc-editor.org/rfc/rfc5681.html', title: 'RFC 5681 · TCP Congestion Control',
     usage: 'Linked Internet standard. Consult the document’s copyright and reuse terms.' },
@@ -136,15 +140,64 @@ function compareEvidence(a,b) {
   return b.score-a.score||b.text.length-a.text.length;
 }
 
-export async function research(topic, supplied, { signal, fetcher = fetchPublic } = {}) {
+const discoveryCache = new Map();
+
+export async function discoverEducational(topic, signal, fetcher = fetch) {
+  const key = [...new Set(tokensOf(topic))].slice(0, 12).join(' ');
+  if (!key) return [];
+  const cached = discoveryCache.get(key);
+  if (cached && cached.expires > Date.now()) return cached.links;
+  const endpoint = new URL('https://en.wikipedia.org/w/api.php');
+  endpoint.search = new URLSearchParams({ action: 'query', generator: 'search', gsrnamespace: '0',
+    gsrsearch: key, gsrlimit: '3', prop: 'extlinks', elprotocol: 'https', ellimit: '25', format: 'json', formatversion: '2' });
+  const response = await fetcher(endpoint, {
+    headers: { 'User-Agent': 'StudyPilot-Educational-Discovery/1.0 (https://github.com/PrathamKapoor/StudyPilot)' },
+    redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]),
+  });
+  if (!response.ok || !response.body) return [];
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf8', { fatal: true });
+  let text = '', bytes = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 120000) return [];
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+  } finally { void reader.cancel().catch(() => {}); }
+  const body = JSON.parse(text);
+  const links = new Set();
+  for (const page of Array.isArray(body.query?.pages) ? body.query.pages.slice(0, 3) : []) {
+    for (const result of Array.isArray(page.extlinks) ? page.extlinks.slice(0, 25) : []) {
+      try {
+        const url = educationalUrl(result.url);
+        url.hash = '';
+        links.add(url.href);
+      } catch { /* An index entry is not a trusted source. */ }
+    }
+  }
+  const selected = [...links].slice(0, 3);
+  if (selected.length) {
+    if (discoveryCache.size >= 80) discoveryCache.delete(discoveryCache.keys().next().value);
+    discoveryCache.set(key, { links: selected, expires: Date.now() + 180000 });
+  }
+  return selected;
+}
+
+export async function research(topic, supplied, { signal, fetcher = fetchPublic, discover = fetcher === fetchPublic ? discoverEducational : null } = {}) {
+  const intent = interpretStudyRequest(topic);
+  const query = intent.type === 'create_course' && intent.topic ? intent.topic : topic;
   const selected = supplied?.length ? supplied.map(value => {
     const url = educationalUrl(value).href;
     return catalog.find(item => item.url === url) || { url };
   })
-    : catalog.filter(item => item.terms.test(topic)).slice(0, 3);
+    : catalog.filter(item => item.terms.test(query)).slice(0, 3);
   const unique = [...new Map(selected.map(item => [item.url, item])).values()].slice(0, 3);
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
-  const results = await Promise.all(unique.map(async item => {
+  async function readSource(item) {
     const url = educationalUrl(item.url);
     try {
       const response = await fetcher(url, { signal: timeout });
@@ -155,7 +208,7 @@ export async function research(topic, supplied, { signal, fetcher = fetchPublic 
         .map((text, index) => ({ locator: 'Paragraph ' + (index + 1), text: clipped(text, 1800) })) };
       else throw Error('Unsupported format.');
       const passage = item.terms?.test(topic) ? item.passage : undefined;
-      const selected = relevant(identified.rows, topic, passage);
+      const selected = relevant(identified.rows, query, passage);
       if (!selected.length) throw Error('No relevant passage.');
       return selected.map(row => ({
         id: 's-' + createHash('sha256').update(url.href + '\n' + row.locator + '\n' + row.text).digest('hex').slice(0, 14),
@@ -165,7 +218,16 @@ export async function research(topic, supplied, { signal, fetcher = fetchPublic 
         availability: 'retrieved',
       }));
     } catch { return { url: url.href, reason: 'source_unverified' }; }
-  }));
+  }
+  const results = await Promise.all(unique.map(readSource));
+  if (!supplied?.length && discover && !results.some(Array.isArray) && !timeout.aborted) {
+    const links = await discover(query, timeout).catch(() => []);
+    const seen = new Set(unique.map(item => item.url));
+    const fresh = links.filter(url => !seen.has(url)).flatMap(value => {
+      try { return [{ url: educationalUrl(value).href }]; } catch { return []; }
+    }).slice(0, 3);
+    results.push(...await Promise.all(fresh.map(readSource)));
+  }
   signal.throwIfAborted();
   return { sources: results.filter(Array.isArray).flat().slice(0, 5), warnings: results.filter(result => !Array.isArray(result)) };
 }

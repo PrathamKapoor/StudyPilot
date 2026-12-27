@@ -47,8 +47,8 @@ test('validated partial text reaches the caller before completion and a later fa
  });
  controller.enqueue(new TextEncoder().encode(frame(1,'chat_delta',{text:'Work in progress'})));
  const observed = await Promise.race([first, new Promise(resolve=>setTimeout(()=>resolve('waiting'),50))]);
- controller.enqueue(new TextEncoder().encode(frame(2,'failure',{message:'Connection ended.'})));
+ controller.enqueue(new TextEncoder().encode(frame(2,'failure',{code:'interrupted',message:'Private upstream details.'})));
  controller.close();
- await assert.rejects(pending,/Connection ended/);
+ await assert.rejects(pending,{code:'interrupted'});
  assert.equal(observed,'Work in progress');
 });

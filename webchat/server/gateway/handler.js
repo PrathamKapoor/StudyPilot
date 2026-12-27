@@ -99,7 +99,7 @@ async function execute({ type, fields }, { identity, signal, emit, infer, retrie
   for (const source of evidence.sources) emit('source', source);
   for (const warning of evidence.warnings) emit('research_warning', warning);
   if (type === 'research') return { sourceCount: evidence.sources.length };
-  if (!evidence.sources.length) {
+  if (!evidence.sources.length && type !== 'outline') {
     throw new GatewayError('no_verified_sources', 'Add an authoritative public source relevant to this topic.', { status: 422, recoverable: true });
   }
   const template = type === 'outline' && avlOutline(fields.topic);
@@ -155,9 +155,10 @@ async function execute({ type, fields }, { identity, signal, emit, infer, retrie
     result = await infer({ ...options, messages: retry });
     draft = validate(result.text);
   }
-  emit(type, { draft, reviewRequired: true });
+  const provisional = type === 'outline' && !evidence.sources.length;
+  emit(type, { draft, reviewRequired: true, ...(provisional ? { provisional } : {}) });
   if (type === 'module') emit('validation', coverage(outline, [draft]));
-  return { provider: result.provider, model: result.model, reviewRequired: true };
+  return { provider: result.provider, model: result.model, reviewRequired: true, ...(provisional ? { provisional } : {}) };
 }
 
 export function createGateway(env = process.env, services = {}) {

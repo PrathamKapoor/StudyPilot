@@ -78,6 +78,9 @@ export function mountHistory(node: HTMLElement, onOpen: (id: string) => void) {
   return (items: ListItem[], active: string, enabled: boolean) => root.render(<History items={items} active={active} enabled={enabled} />);
 }
 
+import {starterTopics} from './study-intent.js';
+import {localLearnerContext, relevantMemories} from './learner-context.js';
+
 const draftKey = scopedKey('studypilot-web-planning-v1');
 const defaults: Answers = { topic: '', level: 'Starting out', minutes: 25, deadline: '', syllabus: '' };
 function savedDraft() {
@@ -89,7 +92,7 @@ function savedDraft() {
   return null;
 }
 
-function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
+function Planner({ topic, original, onClose }: { topic: string; original: string; onClose: () => void }) {
   const [stored] = useState(savedDraft);
   const revision = useRef(stored?.updated);
   function checkRevision(){
@@ -101,7 +104,13 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
     revision.current=undefined;
   }
   const resume = stored && (!topic || stored.answers.topic.toLocaleLowerCase() === topic.toLocaleLowerCase());
-  const [answers, setAnswers] = useState<Answers>(() => resume ? stored.answers : { ...defaults, topic });
+  const [learner] = useState(() => localLearnerContext());
+  const [practice] = useState<{kind:string;topic:string;value:string}[]>(() =>
+    relevantMemories(learner, 'planner', topic).filter((memory: {kind:string}) => memory.kind === 'difficulty'));
+  const [answers, setAnswers] = useState<Answers>(() => resume ? stored.answers : {
+    ...defaults, topic, syllabus: original ? [starterTopics(topic),
+      ...practice.map(memory => 'Guided practice with ' + memory.topic)].join('\n') : '',
+  });
   const [step, setStep] = useState(() => resume ? stored.step : topic ? 2 : 1);
   const [remember, setRemember] = useState(Boolean(resume));
   const [priorTopic, setPriorTopic] = useState<string>(resume?'':stored?.answers.topic||'');
@@ -119,7 +128,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   });
   const [chosen, choose] = useState<number[]>([]);
   const selected = sources.filter((_,i)=>chosen.includes(i));
-  const [advanced, setAdvanced] = useState(false);
+  const [advanced, setAdvanced] = useState(Boolean(original));
   const [draft, setDraft] = useState<Draft>();
   const [error, setError] = useState('');
   const [online, setOnline] = useState(false);
@@ -155,7 +164,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
       if(outline.modules.every((row: {id?:string})=>typeof row.id==='string')) setHosted({intent,outline,modules:[]});
       setAdvanced(true);
       setOnline(false);
-      setProgress(result.provider ? 'Online outline added. Review it before building your course.' :
+      setProgress(result.provisional ? 'Provisional outline ready. Review it while we look for evidence for individual lessons.' : result.provider ? 'Online outline added. Review it before building your course.' :
         'StudyPilot library outline added. Review it before building your course.');
     } catch (problem) {
       if (controller.signal.aborted) setProgress('Outline request stopped.');
@@ -289,7 +298,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
   ];
   return <section className="web-planner" aria-label="Course planning">
     <button className="quiet" onClick={onClose}>Back to chat</button>
-    {answers.topic && <p className="planning-response"><small>You</small>{answers.topic}</p>}
+    {answers.topic && <p className="planning-response"><small>You</small>{original || answers.topic}</p>}
     <div className="web-plan-turn"><span className="planning-pip">Pip</span>
       {draft ? <><h2>Review your curriculum</h2><p>{draft.course.modules.length} modules · {draft.duplicates} duplicate lines combined. Edit answers to revise.</p><p className="hint">{draft.sources ? 'Online lessons and checkpoints. Inspect every explanation and citation before approval.' : draft.hasAuthoredLessons ? 'Based on the StudyPilot course library.' : 'A self-study outline based on your topic and syllabus. Add source material as you work through it.'}</p>
         <label>Course title<input value={draft.course.title} maxLength={100} onChange={e => setDraft({ ...draft, course: { ...draft.course, title: e.target.value } })} /></label>
@@ -304,6 +313,8 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
         <footer><button className="secondary" onClick={() => setDraft(undefined)}>Edit answers</button><button className="primary" disabled={!draft.course.title.trim() || draft.course.modules.some(module => !module.title.trim() || module.lessons.some(lesson => !lesson.title.trim()))} onClick={approve}>Approve course in new tab <ArrowRight size={15} /></button></footer>
       </> : <>
         <h2>{advanced ? 'Planning preferences' : questions[step - 1]}</h2>
+        {original && <p>Let’s plan a course on <strong>{answers.topic}</strong>. Review the provisional outline and adjust it to fit your goals.</p>}
+        {original && practice.length > 0 && <p>Added practice based on your approved learning memories. It stays in the local outline.</p>}
         {advanced ? <><div className="advanced-fields">{fields}</div><button className="primary" disabled={!valid} onClick={build}>Review course draft</button></>
           : <Stepper step={step} onStepChange={next => { setStep(next); save(answers, next, remember); }} onFinalStepCompleted={build}
             frame={false} width="100%" accentColor="#FF6B00" completeButtonText="Review course draft" nextButtonProps={{ disabled: !valid }}>
@@ -311,7 +322,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
           </Stepper>}
         {!hosted && <button className="secondary" type="button" disabled={busy} onClick={() => { setPublicTopic(answers.topic); setOnline(!online); }}>Suggest an outline online</button>}
         {online && <fieldset><legend>Review public topic</legend>
-          <p>StudyPilot sends the public topic, experience level and any public URLs listed below. It retrieves those URLs as possible sources. Your syllabus text and private files stay on this device.</p>
+          <p>StudyPilot sends the public topic, experience level and any public URLs listed below. It retrieves those URLs as possible sources and may send the reviewed topic to a public index to find references. Your syllabus text and private files stay on this device.</p>
           <label>Public topic<input value={publicTopic} maxLength={100} disabled={busy} onChange={e=>setPublicTopic(e.target.value)} /></label>
           <label>Public educational URLs (optional)<textarea rows={2} maxLength={2000} value={publicUrls} disabled={busy} onChange={e=>setPublicUrls(e.target.value)} /></label>
           <div aria-label="Outbound outline details">
@@ -353,7 +364,7 @@ function Planner({ topic, onClose }: { topic: string; onClose: () => void }) {
 
 export function mountPlanner(node: HTMLElement, onClose: () => void) {
   const root = createRoot(node);
-  return (topic?: string) => root.render(topic === undefined ? null : <Planner key={topic} topic={topic} onClose={onClose} />);
+  return (topic?: string, original = '') => root.render(topic === undefined ? null : <Planner key={topic + original} topic={topic} original={original} onClose={onClose} />);
 }
 
 export function renderReply(node: HTMLElement, source: string) {

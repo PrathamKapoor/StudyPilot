@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { interpretStudyRequest, starterTopics } from '../src/study-intent.js';
+
+const exact = 'plan a cource for me to lean DSA especially AV;L and RB treees';
+
+test('the production failure keeps the original text and both requested emphases', () => {
+ const result = interpretStudyRequest(exact);
+ assert.equal(result.original, exact);
+ assert.equal(result.type, 'create_course');
+ assert.equal(result.topic, 'Data Structures and Algorithms especially AVL and Red-Black trees');
+ assert.match(starterTopics(result.topic), /Compare AVL and Red-Black trees/);
+});
+
+test('technical syntax, ambiguity, and multilingual requests are treated explicitly', () => {
+ assert.equal(interpretStudyRequest('explain red black deletion').type, 'explain_concept');
+ assert.equal(interpretStudyRequest('teach me avl n rb trees').type, 'create_course');
+ assert.equal(interpretStudyRequest('kal exam hai avl samjha de').type, 'explain_concept');
+ assert.equal(interpretStudyRequest('i wanna lern data strctures').topic, 'data structures');
+ assert.equal(interpretStudyRequest('make a 5 day plan for SE').needsClarification, true);
+ const code = interpretStudyRequest('explain x=y+1');
+ assert.equal(code.codeLike, true);
+ assert.equal(code.topic, 'x=y+1');
+ assert.equal(interpretStudyRequest('explain that', {topic:'heat transfer'}).topic, 'heat transfer');
+});
+
+const subjects = [
+ 'AVL deletion', 'behavioural economics', 'photon polarization', 'soil mechanics', 'fiscal federalism',
+ 'French prosody', 'visual perception', 'SQL normalization', 'tourism policy', 'vector calculus',
+ 'Fouling in heat exchangers', 'accounting reserves', 'queueing networks', 'document provenance', 'ritual history',
+ 'labor economics', 'digital logic', 'ornithology', 'public health statistics', 'operational research',
+];
+const scenarios = [
+ ['create_course', topic => 'i wanna lern '+topic],
+ ['create_course', topic => 'make me a cource on '+topic],
+ ['explain_concept', topic => 'could you expain '+topic],
+ ['compare_topics', topic => 'compare '+topic+' with its closest alternative'],
+ ['generate_quiz', topic => 'quiz me on '+topic],
+ ['revise_topic', topic => 'recap '+topic],
+ ['solve_question', topic => 'calculate a basic '+topic+' example'],
+ ['find_resources', topic => 'recommend resources for '+topic],
+ ['create_timetable', topic => 'build a timetable for '+topic],
+ ['analyse_syllabus', topic => 'review the syllabus for '+topic],
+ ['general_conversation', topic => 'I liked my class about '+topic],
+];
+test('220 varied local benchmark utterances retain their subject and route safely', () => {
+ let correct = 0, total = 0;
+ for (const topic of subjects) for (const [expected, sentence] of scenarios) {
+  const input = sentence(topic);
+  const result = interpretStudyRequest(input);
+  total++;
+  correct += Number(result.type === expected);
+  assert.equal(result.original, input);
+  if (expected === 'explain_concept' || expected === 'create_course') assert.equal(result.topic, topic);
+ }
+ assert.equal(total, 220);
+ assert.ok(correct/total >= 0.95, 'correct routes: '+correct+' / '+total);
+ console.log('Locally authored benchmark: '+correct+' / '+total+' matching intents.');
+});

@@ -1,29 +1,70 @@
 const endpoint = '/api/web-auth?action=inference';
 
+const recoveryMessages = {
+  authentication_required: 'Sign in from Account to study online. You can continue planning locally.',
+  no_verified_sources: 'I couldn’t verify a reading for this topic. Try a narrower topic, attach a reference, or start with a provisional outline.',
+  provider_quota: 'Online study has reached its request limit. Continue with your local course and try online again later.',
+  provider_unavailable: 'Online study is temporarily unavailable. Your local material is still available.',
+  network_failure: 'Could not connect to online study. Check your connection and retry.',
+  retrieval_timeout: 'Public references took too long to load. Try a narrower topic or attach a reference.',
+  interrupted: 'The connection ended before a complete answer arrived. Retry when you’re ready.',
+  validation_failed: 'The generated draft did not pass its learning checks. Try a narrower topic or retry.',
+  citation_missing: 'I couldn’t confirm citations for this reply. Retry or attach a relevant reference.',
+  citation_invalid: 'I couldn’t confirm citations for this reply. Retry or attach a relevant reference.',
+};
+
+export class StudentInferenceError extends Error {
+  constructor(code, message = Object.hasOwn(recoveryMessages, code) ? recoveryMessages[code] : 'Online study could not finish. Try again.', recoverable = true) {
+    super(message);
+    this.name = 'StudentInferenceError';
+    this.code = code;
+    this.recoverable = recoverable;
+  }
+}
+
+function safeFailure(data, fallback) {
+  const code = typeof data?.code === 'string' && /^[a-z_]{1,40}$/.test(data.code) ? data.code : fallback;
+  return new StudentInferenceError(code, undefined, data?.recoverable !== false);
+}
+
+
 /**
  * @param {string} type
  * @param {object} input
  * @param {{signal?: AbortSignal, fetcher?: typeof fetch, requestId?: string, onEvent?: (event: any) => void}} options
  */
 export async function studentInference(type, input, { signal, fetcher = fetch, requestId = crypto.randomUUID(), onEvent } = {}) {
-  const response = await fetcher(endpoint, {
+  let response;
+  try {
+    response = await fetcher(endpoint, {
     method: 'POST', credentials: 'same-origin', redirect: 'error',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ version: 1, requestId, type, publicOnly: true, input }),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(65000)]) : AbortSignal.timeout(65000),
-  });
-  if (response.status === 401) throw Error('Sign in from Account to study online. Local evidence and recall are available.');
-  if (response.status === 503) throw Error('Online study is temporarily unavailable. Try again shortly.');
-  if (response.status === 429) throw Error('Online study has reached its request limit. Try again shortly.');
-  if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
-    throw Error('Online inference is unavailable. Your local material is still available.');
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new StudentInferenceError('network_failure');
+  }
+  if (!response.ok) {
+    const fallback = ({401:'authentication_required',429:'provider_quota',503:'provider_unavailable'})[response.status] || 'request_failed';
+    const isJson = response.headers.get('content-type')?.includes('application/json');
+    const length = Number(response.headers.get('content-length'));
+    const payload = isJson && length > 0 && length <= 2048 ? await response.json().catch(() => null) : null;
+    throw safeFailure(payload?.error, fallback);
+  }
+  if (!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+    throw new StudentInferenceError('provider_unavailable');
   }
   const reader = response.body.getReader(), decoder = new TextDecoder('utf-8', { fatal: true });
   let bytes = 0, sequence = 0, buffer = '', terminal = null;
   const events = [];
   try {
     while (true) {
-      const { value, done } = await reader.read();
+      const { value, done } = await reader.read().catch(error => {
+        if (signal?.aborted) throw error;
+        throw new StudentInferenceError('interrupted');
+      });
       signal?.throwIfAborted();
       if (done) break;
       bytes += value.byteLength;
@@ -41,12 +82,12 @@ export async function studentInference(type, input, { signal, fetcher = fetch, r
         catch { throw Error('The gateway returned an invalid reply.'); }
         if (terminal || event?.version !== 1 || event.requestId !== requestId || event.sequence !== ++sequence ||
           !event.data || typeof event.type !== 'string') throw Error('The gateway returned an unexpected event.');
-        if (event.type === 'failure') throw Error(event.data.message || 'Online inference is unavailable.');
+        if (event.type === 'failure') throw safeFailure(event.data, 'request_failed');
         if (event.type === 'complete') terminal = event.data;
         else { events.push(event); onEvent?.(event); }
       }
     }
-    if (!terminal || (buffer + decoder.decode()).trim()) throw Error('The reply ended before it was complete.');
+    if (!terminal || (buffer + decoder.decode()).trim()) throw new StudentInferenceError('interrupted');
     return { events, result: terminal };
   } finally { void reader.cancel().catch(() => {}); }
 }
