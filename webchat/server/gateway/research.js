@@ -197,17 +197,17 @@ export async function research(topic, supplied, { signal, fetcher = fetchPublic,
     : catalog.filter(item => item.terms.test(query)).slice(0, 3);
   const unique = [...new Map(selected.map(item => [item.url, item])).values()].slice(0, 3);
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
-  async function readSource(item) {
+  async function readSource(item, activeSignal = timeout) {
     const url = educationalUrl(item.url);
     try {
-      const response = await fetcher(url, { signal: timeout });
+      const response = await fetcher(url, { signal: activeSignal });
       let identified;
       if (response.kind === 'html') identified = extractHtml(response.text);
-      else if (response.kind === 'pdf') identified = await extractPdf(response.base64, timeout);
+      else if (response.kind === 'pdf') identified = await extractPdf(response.base64, activeSignal);
       else if (response.kind === 'text') identified = { title: '', rows: response.text.split(/\r?\n\s*\n/).slice(0, 500)
         .map((text, index) => ({ locator: 'Paragraph ' + (index + 1), text: clipped(text, 1800) })) };
       else throw Error('Unsupported format.');
-      const passage = item.terms?.test(topic) ? item.passage : undefined;
+      const passage = item.terms?.test(query) ? item.passage : undefined;
       const selected = relevant(identified.rows, query, passage);
       if (!selected.length) throw Error('No relevant passage.');
       return selected.map(row => ({
@@ -219,14 +219,15 @@ export async function research(topic, supplied, { signal, fetcher = fetchPublic,
       }));
     } catch { return { url: url.href, reason: 'source_unverified' }; }
   }
-  const results = await Promise.all(unique.map(readSource));
+  const initial = !supplied?.length && discover ? AbortSignal.any([timeout, AbortSignal.timeout(6500)]) : timeout;
+  const results = await Promise.all(unique.map(item => readSource(item, initial)));
   if (!supplied?.length && discover && !results.some(Array.isArray) && !timeout.aborted) {
     const links = await discover(query, timeout).catch(() => []);
     const seen = new Set(unique.map(item => item.url));
     const fresh = links.filter(url => !seen.has(url)).flatMap(value => {
       try { return [{ url: educationalUrl(value).href }]; } catch { return []; }
     }).slice(0, 3);
-    results.push(...await Promise.all(fresh.map(readSource)));
+    results.push(...await Promise.all(fresh.map(item => readSource(item))));
   }
   signal.throwIfAborted();
   return { sources: results.filter(Array.isArray).flat().slice(0, 5), warnings: results.filter(result => !Array.isArray(result)) };

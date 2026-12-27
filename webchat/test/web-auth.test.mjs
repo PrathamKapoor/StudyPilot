@@ -104,3 +104,22 @@ test('disconnect during session verification does not dispatch gateway work', as
   await invoke(handler, 'action=inference', { method:'POST', body:{},
     cookie:'__Secure-neon-auth.session_token=browser-session', onResponse:res=>{disconnected=res} });
 });
+
+test('learner sync uses the authenticated owner and rejects a foreign origin before storage', async () => {
+  const outcomes = [];
+  const handler = createWebAuth({
+    env: { NEON_AUTH_URL: neon, STUDYPILOT_WEB_AUTH_ORIGIN: origin },
+    fetcher: async () => Response.json({ user: { id: 'learner-a' }, session }),
+    learnerStore: async (owner, payload) => {
+      outcomes.push({ owner, payload });
+      return { status: 200, record: { revision: 0, profile: {}, memories: [] } };
+    },
+  });
+  const body = { operation:'read' };
+  const cookie = '__Secure-neon-auth.session_token=synthetic';
+  assert.equal((await invoke(handler, 'action=learner', { method:'POST', body })).status, 401);
+  assert.equal((await invoke(handler, 'action=learner', { method:'POST', body, cookie, requestOrigin:'https://foreign.example' })).status, 403);
+  assert.deepEqual(outcomes, []);
+  assert.equal((await invoke(handler, 'action=learner', { method:'POST', body, cookie })).status, 200);
+  assert.deepEqual(outcomes, [{ owner:'https://test.neon.tech:learner-a',payload:body }]);
+});
