@@ -178,3 +178,10 @@ test('a learner can review separate strengths and weaknesses from a longer intro
     ['study-preference', 'Study availability'],
   ]);
 });
+
+test('an approved availability memory sets planning time only for an authorized planner', () => {
+  const item = {kind:'study-preference', topic:'Study availability', value:'45 minutes every evening', roles:['planner']};
+  assert.equal(academicMemoryPacket({profile:{},memories:[item]}, 'planner', 'Marine ecology').preferences.dailyMinutes, 45);
+  assert.equal(academicMemoryPacket({profile:{dailyMinutes:'20'},memories:[item]}, 'planner', 'Marine ecology').preferences.dailyMinutes, 20);
+  assert.equal(academicMemoryPacket({profile:{},memories:[{...item,roles:['tutor']}]}, 'planner', 'Marine ecology').preferences.dailyMinutes, undefined);
+});

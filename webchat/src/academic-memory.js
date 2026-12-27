@@ -86,7 +86,7 @@ function matchesExclusion(exclusion, subject) {
 
 const roleKinds = {
   tutor: ['prior-knowledge','difficulty','study-preference'],
-  planner: ['prior-knowledge','difficulty','goal'],
+  planner: ['prior-knowledge','difficulty','goal','study-preference'],
   revision: ['prior-knowledge','difficulty','goal'],
   assessment: ['prior-knowledge','difficulty'],
   timetable: ['goal','study-preference'],
@@ -204,7 +204,15 @@ export function rankAcademicMemories(snapshot, role, topic, options = {}) {
 }
 
 export function academicMemoryPacket(snapshot, role, objective, options) {
-  const dailyMinutes = Number(snapshot?.profile?.dailyMinutes);
+  let dailyMinutes = Number(snapshot?.profile?.dailyMinutes);
+  if (!Number.isInteger(dailyMinutes) && role === 'planner') {
+    const candidates = academicContext(snapshot, role, objective, options ?? {})?.eligible
+      .filter(({row}) => row.kind === 'study-preference' && row.topic.toLowerCase() === 'study availability') ?? [];
+    if (candidates.length === 1) {
+      const match = /^(\d{1,3}) minutes every (?:day|evening|morning)$/i.exec(candidates[0].row.value);
+      if (match) dailyMinutes = Number(match[1]);
+    }
+  }
   const preferences = {};
   if (['planner','revision','timetable'].includes(role) &&
       Number.isInteger(dailyMinutes) && dailyMinutes >= 5 && dailyMinutes <= 120) {
