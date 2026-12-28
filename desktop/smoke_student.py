@@ -217,6 +217,7 @@ if __name__ == "__main__":
             page.fill("#question", "Show an example")
             page.locator("#question").press("Enter")
             expect(page.locator("#transcript .turn")).to_have_count(4)
+            expect(page.locator('#send')).to_be_enabled()
             page.fill('#question', 'Quiz me on what I just studied.')
             page.locator('#question').press('Enter')
             expect(page.get_by_role('radio').first).to_be_focused()

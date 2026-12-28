@@ -87,7 +87,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, sync_playwright()
 
         page.goto(origin+'/course.html?subject=python')
         page.locator('#tab-syllabus').click()
-        page.locator('#syllabus-view details').evaluate('(element)=>element.open=true')
+        page.get_by_text('Local data preferences',exact=True).click()
         page.locator('#save-progress').check()
         page.goto(origin+'/about.html')
         expect(page.locator('header [data-try]')).to_have_attribute('href','/course.html')

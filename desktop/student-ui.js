@@ -1813,7 +1813,8 @@ async function sendQuestion(prepared) {
     if (profile !== thisProfile || !next) return;
     data = next;
     refreshShelf();
-    $('question').value = ''; passage = '';
+    if($('question').value.trim()===prepared.question)$('question').value = '';
+    passage = '';
     $('chat-status').textContent = '';
     emotion('happy');
     renderChat();
