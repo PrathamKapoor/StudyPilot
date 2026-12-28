@@ -3,7 +3,7 @@
 StudyPilot is a local-first student learning companion developed by Pratham Kapoor. Pip, an original animated 3D bookmark, accompanies the student through reading, source-grounded questions and active recall.
 
 **Live:** https://ask-pip.vercel.app
-**Desktop:** Windows portable builds are published as GitHub releases when the native verification workflow passes.
+**Desktop:** Windows portable builds are published as GitHub releases when the native verification workflow passes. Windows v1.2.0 supports offline study. Its online AI requires developer configuration. Use the [web workspace](https://ask-pip.vercel.app/study.html) for online study.
 
 ## What you can do
 

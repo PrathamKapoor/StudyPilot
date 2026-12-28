@@ -4,6 +4,8 @@ if (info) fetch('/api/desktop-release', { signal: AbortSignal.timeout(6500) }).t
   return response.json();
 }).then(release => {
   info.textContent = 'Version ' + release.version + ' · ' + release.platform + ' · ' + (release.size / 1024 ** 2).toFixed(1) + ' MB';
+  const notice = document.getElementById('desktop-inference-notice');
+  if (notice && release.version !== '1.2.0') notice.hidden = true;
   if (release.checksum) {
     const link = document.getElementById('desktop-checksum');
     link.href = release.checksum;
