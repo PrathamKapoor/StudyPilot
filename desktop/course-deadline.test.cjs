@@ -26,6 +26,8 @@ test('desktop plan acceptance rejects stale previews and invalidates plans when 
  let state=await command('plan-accept',{courseId:draft.id,minutes:20,preview:JSON.stringify(preview.days)});
  assert.equal(state.courses[0].timetable.invalidated,undefined);
  state=await command('progress',{courseId:draft.id,lessonId:draft.modules[0].lessons[0].id,field:'complete',value:true});
+ assert.equal(state.courses[0].timetable.invalidated,undefined); // Reading alone does not change assessed work.
+ state=await command('progress',{courseId:draft.id,lessonId:draft.modules[0].lessons[0].id,field:'reset-assessment'});
  assert.equal(state.courses[0].timetable.invalidated,true);
  const refreshed=await command('plan',{courseId:draft.id});
  state=await command('plan-accept',{courseId:draft.id,minutes:20,preview:JSON.stringify(refreshed.days)});
