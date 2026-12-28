@@ -78,10 +78,10 @@ const maximumPattern=new RegExp(String.raw`\b(?:at most|up to|no (?:more|greater
 const avlFactorPattern=/\bbalance factor\b/i;
 const factorValuePattern=new RegExp(String.raw`\bbalance factor\s+(?:of|is|equals?)\s+${quantity}\b`,'i');
 const allowedFactorPattern=new RegExp(String.raw`\b(?:permits?|allows?|accepts?)\s+(?:an?\s+)?balance factor\s+of\s+${quantity}\b`,'i');
-const localScope=/\b(?:during (?:an? )?(?:insertion|deletion)|(?:before|prior to|until) (?:the |a )?(?:rotation|rebalancing|balancing)|transient(?:ly)?|red[ -]black|treap|splay)\b/i;
+const localScope=/\b(?:during (?:an? )?(?:insertion|deletion)|(?:before|prior to|until) (?:the |an? )?(?:(?:left|right|single|double|first|second) )?(?:rotation|rotating|rebalancing|balancing)|intermediate (?:steps?|states?)|transient(?:ly)?|red[ -]black|treap|splay)\b/i;
 
 function avlInvariantClaim(text){
- if(!avlName.test(text)||localScope.test(text))return null;
+ if(!avlName.test(text)||localScope.test(text)||text.includes('?'))return null;
  // Only compare explicitly identified AVL rules. An operational imbalance,
  // another structure or a discussion of a false claim is not an invariant.
  const normalized=text.normalize('NFKC').replace(/\s+/g,' ').replace(/−/g,'-')
@@ -100,6 +100,7 @@ function avlInvariantClaim(text){
  if(!match||bound&&!magnitude)return null;
  const word=match[1].toLowerCase();
  const value=numberWords.includes(word)?numberWords.indexOf(word):Number(word);
+ if(bound&&value<0)return null;
  return {feature:'avl balance invariant',kind:bound?'maximum':'asserted',value:Math.abs(value)};
 }
 
