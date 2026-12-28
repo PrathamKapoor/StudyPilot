@@ -6,7 +6,7 @@ export function learnerSyncConfig(env) {
   try {
     const db = new URL(url);
     if (db.protocol !== 'postgresql:' || !db.hostname.endsWith('.neon.tech')) return null;
-    if (env.VERCEL_ENV === 'production') {
+    if (env.VERCEL_ENV === 'production' || env.VERCEL_ENV === 'preview') {
       const identity = new URL(env.NEON_AUTH_URL || env.STUDYPILOT_NEON_NEON_AUTH_BASE_URL);
       // Neon Auth identifies the compute for the login branch. A pooled database URL
       // may append "-pooler" to the name of the same compute.
@@ -15,6 +15,10 @@ export function learnerSyncConfig(env) {
       if (identity.protocol !== 'https:' || !identity.hostname.endsWith('.neon.tech') ||
           !identity.hostname.includes('.neonauth.') || !authCompute.startsWith('ep-') ||
           authCompute !== databaseCompute) return null;
+      if (env.VERCEL_ENV === 'preview') {
+        const productionCompute = env.STUDYPILOT_PREVIEW_PRODUCTION_COMPUTE;
+        if (!/^ep-[a-z0-9-]+$/.test(productionCompute || '') || authCompute === productionCompute) return null;
+      }
     }
     return { url, key };
   } catch {

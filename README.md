@@ -1,31 +1,47 @@
 # StudyPilot
 
-StudyPilot is a local-first student learning companion developed by Pratham Kapoor. Pip, an original animated 3D bookmark, accompanies the student through reading, source-grounded questions and active recall.
+StudyPilot is a local-first learning workspace for web and Windows. It helps learners turn a question or syllabus into a course, study from local material, and practise with checkpoints. Pip is the animated study companion.
 
-**Live:** https://ask-pip.vercel.app
-**Desktop:** Windows portable builds are published as GitHub releases when the native verification workflow passes. Windows v1.2.0 supports offline study. Its online AI requires developer configuration. Use the [web workspace](https://ask-pip.vercel.app/study.html) for online study.
+[Try StudyPilot](https://ask-pip.vercel.app/) · [Windows releases](https://github.com/PrathamKapoor/StudyPilot/releases) · [PS08 capabilities and evidence](docs/PS08-COMPLIANCE.md)
 
-## What you can do
+![StudyPilot browser workspace showing a draft course](docs/preview/handoff-1440.jpg)
 
-- Import local notes, PDF, DOCX and public syllabus URLs, then search and link relevant excerpts.
-- Study in a focused browser workspace with an animated, customizable Pip.
-- Practice recall without model inference; mark difficult passages for another attempt.
-- Use source suggestions from a locally trained passage ranker, with explicit review before remote inference.
-- Build and approve a course in the native desktop app, study its lessons with Pip, and resume through an encrypted local profile.
-- Choose a local-first workflow that does not upload raw course files, uses lossless extract compression, and erases volatile web sessions after inactivity.
+## Learner memory and PS08
 
-StudyPilot evolved from the LearningPanda PS08 prototype. The original [Carryleaf](https://github.com/PrathamKapoor/Carryleaf) project remains separate and unchanged. This repository preserves shared learning engine modules because the desktop application depends on them. It does not contain student materials or private model credentials.
+- **Review before saving.** In a signed-in browser workspace, Pip can propose individual study preferences, prior knowledge and difficulties from a short learner statement. Review each fact and select the ones to save. The memory operation sends the selected structured facts. Hosted chat is a separate action with its own outbound review.
+- **Use approved context.** The planner can suggest a daily study budget and guided practice from relevant, approved memories. The learner can request related memories explicitly. Roles such as Course Planner and Pip Tutor determine which tasks can use a record. The optional semantic worker runs on-device when the pinned assets are installed and falls back to lexical retrieval when unavailable.
+- **Correct, withdraw or forget.** A learner can replace outdated information, remove a task's permission, or forget an individual memory. Corrections preserve existing role restrictions. Account synchronization depends on a configured Neon service and rejects stale revisions. Local study remains available when synchronization is unavailable.
+- **Study locally.** Courses, notes, recall practice and checkpoint feedback are available without hosted inference. Windows stores local profiles encrypted using the learner's passphrase. Browser autosave is optional. The desktop encrypted profile and optional browser account sync are separate.
 
-## Run
+![StudyPilot Memory Center showing memory-review controls](docs/preview/memory-1440.jpg)
 
-Web client: `cd webchat && npm ci && npm run build && npm test`. Deploy this directory to Vercel with build output `public` and the included functions. See [web documentation](webchat/README.md).
+## Architecture
 
-Desktop: Node.js 24 and Python, install `pypdf==6.21.4`, then `npm ci && npm run build:renderer && npm start`. See the [desktop student preview and acceptance evidence](docs/DESKTOP-STUDENT-PREVIEW.md) or the [original v1.0.0 release instructions](docs/RELEASE-1.0.0.md).
+| Layer | Responsibility |
+| --- | --- |
+| Browser | Local planning, course reader, evidence review, approved-context ranking, and optional on-device semantic worker |
+| Windows desktop | Electron course and chat workspace, encrypted profiles, and a bundled local Python service for document study |
+| Optional hosted services | Neon Auth and Google OAuth, Neon learner sync, and a quota-limited inference gateway with server-side provider configuration |
 
-## Quality and privacy
+The public source implements the workflows described here. Internal Edition 3 experiments and private evaluation assets are outside this distribution. Hosted configuration and credentials are operated separately.
 
-[Model evaluation](docs/MODEL-EVALUATION.md) documents live synthetic model tests and their failures. [Retrieval research](webchat/research/README.md) documents trained ranker metrics, limitations and reproduction. The hosted GGUF weights are unchanged; training only the small ranker avoids exposing student data and requiring paid accelerators.
+## Run locally
 
-The public shared inference demo is temporary and quota limited. A dedicated Fly worker requires a scoped token. No paid subscriptions are required by the local functionality. Vercel Hobby is for personal/noncommercial use; Fly credits are finite. Production commercial deployment requires separate review of hosting terms and funding. No independent security audit or uptime guarantee is claimed.
+Use Node.js 24 and Python 3.13 x64. From a clean checkout:
 
-Run the Python and Node regression suites with `python -m unittest -q` and `npm test`; browser tests are in `smoke*.py` and `webchat/test/smoke.py`. See [inference worker deployment and access](hosted/sprite-worker/README.md).
+```powershell
+npm ci
+npm ci --prefix webchat
+npm --prefix webchat run build
+python -m http.server 8080 --bind 127.0.0.1 --directory webchat/public
+```
+
+Open http://127.0.0.1:8080/study.html for offline browser study. To run the desktop development build, install `pypdf==6.21.4`, run `npm run build:renderer`, then `npm start`. See [the Windows release instructions](docs/RELEASE-1.2.2.md) and [hosted configuration](webchat/README.md).
+
+Run `npm test`, `npm --prefix webchat test`, and `python -m unittest -q`. Browser acceptance tests use synthetic fixtures where indicated. Hosted deployment requires authorized service settings. See [the environment variable reference](webchat/.env.example).
+
+## Limitations and AI development disclosure
+
+Retrieval and personalization operate within the documented scopes. The public evidence does not establish independent cross-agent identity grants, long-term learning outcomes, or measured token savings. Real account persistence requires a configured authenticated store. User review governs what is sent online. Preview services can differ from production.
+
+OpenAI ChatGPT and Codex assisted with development, documentation, tests, and release preparation. The narrated demo uses generated speech and original instrumental music. The app's optional hosted inference is a separate user-facing feature. Human maintainers control publication and external service configuration.

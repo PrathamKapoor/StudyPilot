@@ -129,3 +129,25 @@ test('production sync uses its identity branch and rejects a different compute',
  assert.equal((await disabled('production-user', {operation:'read'})).status, 503);
  assert.equal(calls, 1);
 });
+
+test('preview sync requires an explicit production compute exclusion and a matching isolated branch', async () => {
+ const env = {
+   STUDYPILOT_LEARNER_SYNC: '1',
+   VERCEL_ENV: 'preview',
+   NEON_AUTH_URL: 'https://ep-preview.neonauth.example.neon.tech/neondb/auth',
+   NEON_DATABASE_URL: 'postgresql://fixture@ep-preview-pooler.example.neon.tech/neondb',
+   STUDYPILOT_QUOTA_SUBJECT_KEY: 'synthetic testing key of at least 32 characters',
+ };
+ const neverConnect = () => assert.fail('Invalid Preview configuration must not connect');
+ for (const override of [
+   {},
+   {STUDYPILOT_PREVIEW_PRODUCTION_COMPUTE: 'ep-preview'},
+   {STUDYPILOT_PREVIEW_PRODUCTION_COMPUTE: 'ep-production', NEON_DATABASE_URL: env.NEON_DATABASE_URL.replace('ep-preview', 'ep-production')},
+ ]) {
+   const read = createLearnerStore({...env, ...override}, neverConnect);
+   assert.equal((await read('preview-user', {operation:'read'})).status, 503);
+ }
+ const read = createLearnerStore({...env, STUDYPILOT_PREVIEW_PRODUCTION_COMPUTE: 'ep-production'},
+   () => ({query: async () => []}));
+ assert.equal((await read('preview-user', {operation:'read'})).status, 200);
+});

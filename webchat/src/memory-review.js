@@ -1,5 +1,5 @@
 import { academicTopicKey } from './academic-memory.js';
-import { applyReviewedMemories, suggestStudyMemories } from './memory-candidates.js';
+import { applyReviewedMemories, matchingStudyMemory, suggestStudyMemories } from './memory-candidates.js';
 import { cacheLearnerContext, currentLearnerContextOwner } from './learner-context.js';
 
 async function learnerRequest(payload) {
@@ -95,8 +95,11 @@ export function reviewStudyMemories(text, status, continueAsChat) {
     topic.setAttribute('aria-label',candidate.kind === 'difficulty' ? 'Topic to practise' :
       candidate.kind === 'prior-knowledge' ? 'Topic you already know' : 'Preference topic');
     label.append(checked, description);
-    group.append(label,topic);
-    return {group,checked,topic,candidate};
+    const correction = document.createElement('p');
+    correction.setAttribute('aria-live', 'polite');
+    correction.hidden = true;
+    group.append(label, topic, correction);
+    return {group, checked, topic, candidate, correction};
   });
   const approve = document.createElement('button');
   approve.textContent = 'Save selected memories';
@@ -116,6 +119,19 @@ export function reviewStudyMemories(text, status, continueAsChat) {
   // Read the revision at review time so a correction or deletion elsewhere wins.
   const expectedAccount = decodeURIComponent(owner.slice('account-'.length));
   const baseline = learnerRequest({operation:'read',expectedAccount}).catch(() => null);
+  baseline.then(record => {
+    if (!record || !dialog.open || owner !== currentLearnerContextOwner()) return;
+    for (const {candidate, topic, correction} of fields) {
+      const showCorrection = () => {
+        const current = record.memories.find(memory => matchingStudyMemory(memory, {...candidate, topic: topic.value.trim()}));
+        correction.hidden = !current || current.value === candidate.value;
+        correction.textContent = correction.hidden ? '' :
+          'Current memory: ' + current.value + ' Selecting this update keeps the existing permissions.';
+      };
+      topic.addEventListener('input', showCorrection);
+      showCorrection();
+    }
+  });
   form.onsubmit = async event => {
     event.preventDefault();
     const selected = fields.filter(row => row.checked.checked && row.topic.value.trim())
