@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approvedSnapshot } from '../server/learner-sync.js';
+import { approvedSnapshot, createLearnerStore } from '../server/learner-sync.js';
 import { relevantMemories } from '../src/learner-context.js';
 
 const input = { revision:0, approved:true, profile:{semester:'VI', university:'Example University'},
@@ -67,4 +67,35 @@ test('correcting study availability preserves its existing recipient restriction
 test('availability with an excluded day is not silently generalized', async () => {
  const {suggestStudyMemories} = await import('../src/memory-candidates.js');
  assert.equal(suggestStudyMemories('I have 45 minutes every evening except Wednesday.').length, 0);
+});
+
+test('production sync uses its identity branch and rejects a different compute', async () => {
+ const env = {
+   STUDYPILOT_LEARNER_SYNC: '1',
+   VERCEL_ENV: 'production',
+   NEON_AUTH_URL: 'https://ep-production.neonauth.example.neon.tech/neondb/auth',
+   NEON_DATABASE_URL: 'postgresql://fixture@ep-production-pooler.example.neon.tech/neondb',
+   STUDYPILOT_QUOTA_SUBJECT_KEY: 'synthetic testing key of at least 32 characters',
+ };
+ let calls = 0;
+ const connect = url => {
+   assert.equal(url, env.NEON_DATABASE_URL);
+   return {query: async (query, args) => {
+     calls++;
+     assert.match(query, /where owner = \$1/);
+     assert.match(args[0], /^[a-f0-9]{64}$/);
+     return [];
+   }};
+ };
+ const chosen = createLearnerStore(env, connect);
+ assert.deepEqual(await chosen('production-user', {operation:'read'}), {
+   status:200, record:{revision:0, profile:{}, memories:[]}
+ });
+ const mismatch = createLearnerStore({
+   ...env, NEON_DATABASE_URL: env.NEON_DATABASE_URL.replace('ep-production', 'ep-development')
+ }, connect);
+ assert.equal((await mismatch('production-user', {operation:'read'})).status, 503);
+ const disabled = createLearnerStore({...env, STUDYPILOT_LEARNER_SYNC:'0'}, connect);
+ assert.equal((await disabled('production-user', {operation:'read'})).status, 503);
+ assert.equal(calls, 1);
 });

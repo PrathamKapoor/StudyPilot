@@ -1,3 +1,5 @@
+import { learnerSyncConfig } from '../server/learner-sync-config.js';
+
 export default function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -14,7 +16,7 @@ export default function handler(req, res) {
     branch: process.env.VERCEL_GIT_COMMIT_REF || null,
     features: {
       auth: Boolean(process.env.NEON_AUTH_URL || process.env.STUDYPILOT_NEON_NEON_AUTH_BASE_URL),
-      learnerSync: process.env.STUDYPILOT_LEARNER_SYNC === '1',
+      learnerSync: Boolean(learnerSyncConfig(process.env)),
       desktopRelease: true,
       semanticWorker: true,
       adaptiveScheduling: true,

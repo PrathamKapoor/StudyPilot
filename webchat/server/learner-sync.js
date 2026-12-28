@@ -2,6 +2,7 @@ import {memorySourceLabels, validMemoryPermissions} from '../src/memory-permissi
 
 import { createHmac } from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
+import { learnerSyncConfig } from './learner-sync-config.js';
 
 const profileFields = { name: 100, language: 40, timezone: 80, university: 100, degree: 100, semester: 30, goal: 160, dailyMinutes: 3 };
 const memoryKinds = new Set(['prior-knowledge', 'difficulty', 'study-preference', 'goal']);
@@ -34,15 +35,13 @@ export function approvedSnapshot(value) {
   };
 }
 
-export function createLearnerStore(env) {
-  const url = env.NEON_DATABASE_URL || env.STUDYPILOT_NEON_DATABASE_URL;
-  const key = env.STUDYPILOT_QUOTA_SUBJECT_KEY;
-  if (env.STUDYPILOT_LEARNER_SYNC !== '1' || env.VERCEL_ENV === 'production' || !url || typeof key !== 'string' || key.length < 32) {
+export function createLearnerStore(env, connect = neon) {
+  const config = learnerSyncConfig(env);
+  if (!config) {
     return async () => ({ status: 503, error: 'Profile sync is unavailable here. Local study remains available.' });
   }
-  const db = new URL(url);
-  if (db.protocol !== 'postgresql:' || !db.hostname.endsWith('.neon.tech')) throw Error('Learner database not configured');
-  const sql = neon(url);
+  const { url, key } = config;
+  const sql = connect(url);
   const run = (query, args) => sql.query(query, args, { fetchOptions:{ signal:AbortSignal.timeout(6000) } });
 
   return async function learner(subject, payload) {
