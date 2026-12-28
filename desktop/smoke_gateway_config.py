@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from smoke_student import launch, stop
 
@@ -19,6 +19,10 @@ def verify():
         try:
             assert page.evaluate("window.study.action('entry-auth-status')") == {"available": True}
             assert page.evaluate("window.study.action('gateway-check')") == "authentication_required"
+            page.fill('#profile-name', 'Portable guest')
+            page.fill('#passphrase', 'Synthetic portable guest profile')
+            page.click('#profile-submit')
+            expect(page.locator('#chat-mode')).to_have_text('Offline lesson help')
         finally:
             stop(process)
     print("Packaged desktop discovers its production sign-in and gateway without environment configuration.")

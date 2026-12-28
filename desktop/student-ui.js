@@ -176,7 +176,7 @@ function connectionDialog(initialMode = 'signin') {
   if (connected) {
     children.push(button('Sign out of AI', async () => {
       await action('gateway-session', { token: null });
-      connected = false; gatewayStatus = await action('gateway-check');
+      connected = false; offlineHelp = true; gatewayStatus = await action('gateway-check');
       renderGatewayStatus(); $('dialog').close();
     }));
   } else if (emailAvailable && gatewayStatus !== 'offline') {
@@ -401,7 +401,7 @@ $('profile-form').onsubmit = async event => {
     const status = await action('status');
     registry = status.sources; emailAvailable = status.hostedEmailAvailable;
     gatewayStatus = status.gatewayAvailable ? 'authentication_required' : 'offline';
-    connected = status.gatewayAuthenticated; offlineHelp = !status.gatewayAvailable;
+    connected = status.gatewayAuthenticated; offlineHelp = !connected;
     const unlocked = profile;
     action('gateway-check').then(value => {
       if (profile === unlocked && !connected) { gatewayStatus = value; renderGatewayStatus(); }
@@ -669,7 +669,7 @@ async function gatewayTask(type, fields) {
     const result = await study.gateway(envelope);
     if (profile !== owner || result.type !== 'complete') {
       const code = result.data.code;
-      if (code === 'unauthorized') connected = false;
+      if (code === 'unauthorized') { connected = false; offlineHelp = true; }
       gatewayStatus = gatewayLabels[code] ? code : code === 'cancelled' ? 'connected' : 'incomplete';
       throw Error(result.data.message || 'Generation did not finish.');
     }
@@ -1803,7 +1803,7 @@ async function sendQuestion(prepared) {
   try {
     const result = mode ? await study.gateway(prepared.envelope, { threadId: prepared.threadId }) : null;
     if (mode && result.type === 'failure') {
-      if (result.data.code === 'unauthorized') connected = false;
+      if (result.data.code === 'unauthorized') { connected = false; offlineHelp = true; }
       gatewayStatus = gatewayLabels[result.data.code] ? result.data.code : result.data.code === 'cancelled' ? 'connected' : 'incomplete';
       renderGatewayStatus();
       throw Error(result.data.message);

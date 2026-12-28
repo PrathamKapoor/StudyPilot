@@ -98,7 +98,7 @@ def test_hosted():
             page.fill("#profile-name", "Development student")
             page.fill("#passphrase", "Test-only local passphrase")
             page.click("#profile-submit")
-            expect(page.locator("#chat-mode")).to_have_text("Authentication required")
+            expect(page.locator("#chat-mode")).to_have_text("Offline lesson help")
             page.click("#ai-settings")
             page.get_by_label("Hosted email").fill(os.environ["PILOT_TEST_EMAIL"])
             page.get_by_label("Hosted password").fill(os.environ["PILOT_TEST_PASSWORD"])
