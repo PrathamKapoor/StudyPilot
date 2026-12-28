@@ -835,44 +835,53 @@ function renderDraft(root) {
   commands.append(button('Add module', () => {
     draft.modules.push({ id: crypto.randomUUID(), title: 'New module', lessons: [newLesson()] }); openView('planner');
   }), button('Preview timetable', async () => {
-    const days = await action('plan-draft', draft);
-    modal('Draft timetable', timetableList(days, draft.deadline), button('Back to draft', () => $('dialog').close(), 'primary'));
+    const plan = await action('plan-draft', {...draft,academicSubject:planning?.academicSubject});
+    modal('Draft timetable', timetableList(plan), button('Back to draft', () => $('dialog').close(), 'primary'));
   }), button('Discard draft', () => { draft = null; openView('planner'); }, 'quiet'), button('Approve course', async () => {
     await update('course-save', { ...draft, academicSubject: planning?.academicSubject });
     draft = null; planning = null; openView('workspace');
   }, 'primary'));
   root.append(commands);
   const existing = data.courses.find(item => item.id === draft.id);
-  if (existing) root.append(button('Review timetable', () => showPlan(existing, draft.minutes, draft.deadline), 'quiet'));
+  if (existing) root.append(button('Review timetable', () => showPlan(existing, draft.minutes), 'quiet'));
 }
 function combined(node) { node.classList.add('full'); return node; }
 function newLesson() {
   return { id: crypto.randomUUID(), title: 'New lesson', objective: 'Describe the main idea in your own words.', body: 'Add your course explanation.',
     type: 'Reading', minutes: 25, example: '', requires: [], sources: [], quiz: null };
 }
-function timetableList(days, deadline) {
+function timetableList({days,summary,feasibility}) {
   const content = make('div');
-  if (deadline) {
-    const remaining = Math.max(0, Math.ceil((Date.parse(deadline + 'T23:59:59') - Date.now()) / 86400000));
-    content.append(make('p', days.length > remaining ? 'The suggested timetable extends past your target date. Increase daily time or move the date.' : 'This schedule fits before your target date.'));
+  if (summary) content.append(make('p',summary));
+  if (feasibility?.shortfallMinutes) {
+    content.append(make('p','Keep the target and study the lessons that fit first. Edit your availability in Checkpoint timetable to preview more work.'));
+    const deferred=make('ul');
+    for(const item of feasibility.missing)deferred.append(make('li',item.label+' · '+item.minutes+' min unscheduled'));
+    content.append(deferred);
   }
-  if (!days.length) content.append(make('p', 'You have no remaining lessons or revisions due.'));
+  if (!days.length&&!feasibility?.requiredMinutes) content.append(make('p', 'You have no remaining lessons or revisions due.'));
+  const hhmm = value => String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');
   for (const [index, day] of days.entries()) {
-    content.append(make('h3', 'Day ' + (index + 1) + ' · ' + day.minutes + ' min'));
+    content.append(make('h3', (day.date||'Day '+(index+1))+' · '+day.minutes+' min'));
     const list = make('ul');
-    for (const item of day.items) list.append(make('li', (item.revision ? 'Review: ' : '') + item.title + ' · ' + item.minutes + ' min'));
+    for (const item of day.items) {
+      const slot=day.date&&!feasibility.assumedWindows ? hhmm(item.start)+'–'+hhmm(item.end)+' · ' : '';
+      list.append(make('li',slot+(item.revision?'Review: ':'')+item.title+' · '+item.minutes+' min'));
+    }
     content.append(list);
   }
   return content;
 }
-async function showPlan(course, minutes = course.minutes, deadline = course.deadline) {
-  const days = await action('plan', { courseId: course.id, minutes });
-  const content = timetableList(days, deadline);
-  if (course.timetable) content.prepend(make('p', 'Last accepted ' + new Date(course.timetable.accepted).toLocaleDateString() + '.', 'muted'));
+async function showPlan(course, minutes = course.minutes) {
+  const plan = await action('plan', { courseId: course.id, minutes });
+  const content = timetableList(plan);
+  if (course.timetable) content.prepend(make('p', course.timetable.invalidated ?
+    'Your academic calendar changed. Review this timetable again before using it.' :
+    'Last accepted '+new Date(course.timetable.accepted).toLocaleDateString()+'.','muted'));
   const limit = input(minutes, 'number'); limit.min = 5; limit.max = 120;
-  content.append(field('Minutes available per day', limit), button('Preview new limit', () => showPlan(course, Number(limit.value), deadline)));
+  content.append(field('Minutes available per day', limit), button('Preview new limit', () => showPlan(course, Number(limit.value))));
   modal('Suggested timetable', content, button('Dismiss', () => $('dialog').close()), button('Accept timetable', async () => {
-    await update('plan-accept', { courseId: course.id, minutes });
+    await update('plan-accept', { courseId: course.id, minutes, preview:JSON.stringify(plan.days) });
     if (draft?.id === course.id) draft.minutes = minutes;
     $('dialog').close();
   }, 'primary'));
@@ -1312,13 +1321,16 @@ function renderChat() {
     const learner = data.academic?.learner || {};
     const due = data.courses.flatMap(course => Object.values(course.progress)).filter(record => record.reviewAt && record.reviewAt <= Date.now()).length;
     const dayNumber = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
-    const now = new Date(), today = data.courses.flatMap(course => {
-      if (!course.timetable) return [];
-      const day = course.timetable.days[dayNumber(now) - dayNumber(new Date(course.timetable.accepted))];
+    const now=new Date();
+    const todayKey=[now.getFullYear(),now.getMonth()+1,now.getDate()].map(part=>String(part).padStart(2,'0')).join('-');
+    const today = data.courses.flatMap(course => {
+      if (!course.timetable || course.timetable.invalidated) return [];
+      const days=course.timetable.days;
+      const day=days.some(value=>value.date)?days.find(value=>value.date===todayKey):
+        days[dayNumber(now)-dayNumber(new Date(course.timetable.accepted))];
       return (day?.items || []).filter(item => item.revision || !course.progress[item.lessonId]?.complete)
         .map(item => item.title + ' · ' + item.minutes + ' min');
     });
-    const todayKey = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, '0')).join('-');
     const exams = (data.academic?.semesters || []).filter(row => !row.archived).flatMap(row => row.deadlines)
       .filter(row => row.kind === 'Exam' && row.date >= todayKey).sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, 3).map(row => row.title + ' · ' + row.date);

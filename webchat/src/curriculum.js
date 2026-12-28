@@ -1,4 +1,5 @@
 import {lessonPacks} from './lesson-packs.js';
+import {planBeforeDeadline} from './semester.js';
 
 // Original introductory course content. Each lesson has a worked example and assessed concept.
 const lesson=(title,minutes,objective,body,example,question,choices,correct,explanation)=>({title,minutes,objective,body,example,quiz:{question,choices,correct,explanation}});
@@ -66,7 +67,8 @@ export const catalog=[
  ...lessonPacks,
 ];
 export function flatten(course){return course.modules.flatMap((m,mi)=>m.lessons.map((l,li)=>({...l,id:mi+':'+li,module:m.title,moduleIndex:mi})))}
-export function makeSchedule(lessons, minutesPerDay, progress = {}) {
+export function makeSchedule(lessons, minutesPerDay, progress = {}, options = {}) {
+  if(options.deadline)return makeDatedSchedule(lessons,minutesPerDay,progress,options).days;
   if (!Number.isInteger(minutesPerDay) || minutesPerDay < 1) {
     throw new RangeError('Choose a positive daily study budget.');
   }
@@ -89,6 +91,26 @@ export function makeSchedule(lessons, minutesPerDay, progress = {}) {
   }
   if (day.lessons.length) days.push(day);
   return days;
+}
+export function makeDatedSchedule(lessons,minutesPerDay,progress,options){
+  const pending=lessons.filter(lesson=>!lesson.ungraded&&!progress[lesson.id]?.passed);
+  const reviews=lessons.filter(lesson=>!lesson.ungraded&&progress[lesson.id]?.passed&&progress[lesson.id]?.wrong)
+   .map(lesson=>({...lesson,id:'review-'+lesson.id,lessonId:lesson.id,title:'Review '+lesson.title,minutes:15,review:true}));
+  const index=new Map([...pending,...reviews].map(lesson=>[lesson.id,lesson]));
+  const feasibility=planBeforeDeadline([...index.values()].map(lesson=>({
+    id:lesson.id,label:lesson.title,minutes:lesson.minutes,review:lesson.review,
+  })),minutesPerDay,options);
+  const days=new Map();
+  const parts=new Map(),seen=new Map();
+  for(const block of feasibility.blocks)parts.set(block.id,(parts.get(block.id)||0)+1);
+  for(const block of feasibility.blocks){
+    if(!days.has(block.date))days.set(block.date,{number:days.size+1,date:block.date,minutes:0,lessons:[]});
+    const day=days.get(block.date),lesson=index.get(block.id),minutes=block.end-block.start;
+    const part=(seen.get(block.id)||0)+1;seen.set(block.id,part);
+    day.lessons.push({...lesson,id:lesson.lessonId||lesson.id,minutes,start:block.start,end:block.end,part,parts:parts.get(block.id)});
+    day.minutes+=minutes;
+  }
+  return {days:[...days.values()],feasibility};
 }
 export function validateCourse(c){if(!c||typeof c.title!=='string'||!c.title.trim()||c.title.length>100||typeof c.description!=='string'||c.description.length>1000||!Array.isArray(c.modules)||c.modules.length<1||c.modules.length>20)throw Error('Invalid course title, description or module list.');
  let i=0;const str=(v,n)=>typeof v==='string'&&v.trim()&&v.length<=n;for(const m of c.modules){if(!str(m.title,100)||!Array.isArray(m.lessons)||!m.lessons.length||m.lessons.length>30)throw Error('Every module needs a title and lesson.');for(const l of m.lessons){if(++i>80||!str(l.title,100)||!str(l.objective,500)||!str(l.body,12000)||!str(l.example,4000)||!Number.isInteger(l.minutes)||l.minutes<5||l.minutes>120||!l.quiz||!str(l.quiz.question,500)||!Array.isArray(l.quiz.choices)||l.quiz.choices.length<2||l.quiz.choices.length>5||!l.quiz.choices.every(v=>str(v,350))||!Number.isInteger(l.quiz.correct)||l.quiz.correct<0||l.quiz.correct>=l.quiz.choices.length||!str(l.quiz.explanation,800))throw Error('Every lesson needs valid content and two to five quiz choices.')}}return c}

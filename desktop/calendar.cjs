@@ -3,9 +3,7 @@ const { randomUUID } = require('node:crypto');
 const { allocate, availability, propose, describe, localDate } = require('../webchat/src/semester.js');
 const { days } = require('./academic.cjs');
 
-function commit(data, course, input, now = new Date()) {
-  const windows = availability(input.windows);
-  if (!windows.length || windows.some(w => w.date < localDate(now))) throw Error('Add a current or future study window.');
+function academicSchedule(data,now) {
   const terms = (data.academic?.semesters || []).filter(term => !term.archived);
   const minute = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
   const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -28,10 +26,10 @@ function commit(data, course, input, now = new Date()) {
     }
   }
   const overdue = new Set();
-  const relevantDeadlines = item => {
+  const relevantDeadlines = (item,includeElapsed=false) => {
     const subject = item.academicSubject;
     return terms.filter(term=>term.id===subject?.semesterId)
-      .flatMap(term=>(term.deadlines || []).filter(row=>row.subjectId===subject.subjectId&&row.date>=localDate(now)));
+      .flatMap(term=>(term.deadlines || []).filter(row=>row.subjectId===subject.subjectId&&(includeElapsed||row.date>=localDate(now))));
   };
   const deadline = item => {
     const dates = relevantDeadlines(item).map(row=>{
@@ -43,6 +41,28 @@ function commit(data, course, input, now = new Date()) {
     return [item.deadline, ...dates].filter(date=>date && (date.includes('T') ? date>current : date>=localDate(now)))
       .sort((a,b)=>(a.length===10?a+'T24:00':a).localeCompare(b.length===10?b+'T24:00':b))[0];
   };
+  return {busy,overdue,relevantDeadlines,examTime,deadline};
+}
+
+function previewConstraints(data,course,now = new Date()){
+  const {busy,deadline,relevantDeadlines}=academicSchedule(data,now);
+  const calendar=course.calendar;
+  const windows=calendar?.windows||(course.studyWindows?availability(course.studyWindows):undefined);
+  const fixed=[...(calendar?.result?.blocks || [])];
+  for(const other of data.courses){
+    if(other.id===course.id||other.timetable?.invalidated||other.timetable?.assumedWindows!==false)continue;
+    for(const day of other.timetable.days||[]){
+      for(const item of day.items)fixed.push({date:day.date,start:item.start,end:item.end});
+    }
+  }
+  const lastApproved=relevantDeadlines(course,true).map(row=>row.date).sort().at(-1);
+  return {windows,busy:[...busy,...fixed],deadline:deadline(course)||course.deadline||lastApproved};
+}
+
+function commit(data, course, input, now = new Date()) {
+  const windows = availability(input.windows);
+  if (!windows.length || windows.some(w => w.date < localDate(now))) throw Error('Add a current or future study window.');
+  const {busy,overdue,relevantDeadlines,examTime,deadline}=academicSchedule(data,now);
   const tasks = [];
   for (const other of data.courses) {
     if (other.id === course.id) continue;
@@ -56,6 +76,8 @@ function commit(data, course, input, now = new Date()) {
   const result = allocate(plan, now);
   const notice = overdue.size ? 'Past target omitted · '+[...overdue].join(', ')+'\n' : '';
   course.calendar = {...plan, result, notice, summary:notice+describe(result)};
+  course.studyWindows=input.windows;
+  markTimetableInvalid(course);
   delete course.revision;
   // Recover the most recent unresolved miss even when availability came later.
   const missed = (course.modules||[]).flatMap(m=>m.lessons)
@@ -94,10 +116,15 @@ function decide(course, choice) {
   course.calendar = edit.applied ? edit.after : edit.before;
 }
 
-function invalidate(data) {
+function markTimetableInvalid(course) {
+  if(course.timetable?.days.some(day=>day.date))course.timetable.invalidated=true;
+}
+
+function invalidate(data,dated=false) {
   for (const course of data.courses) {
     delete course.calendar;
     delete course.revision;
+    if(dated)markTimetableInvalid(course);
   }
 }
-module.exports = {commit, checkpoint, decide, invalidate};
+module.exports = {commit, checkpoint, decide, invalidate, previewConstraints};

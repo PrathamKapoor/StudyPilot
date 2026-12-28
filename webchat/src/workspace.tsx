@@ -12,6 +12,8 @@ import SpotlightCard from './react-bits/SpotlightCard';
 import VendorList from './react-bits/AnimatedList';
 import VendorStepper, { Step as VendorStep } from './react-bits/Stepper';
 import { makeCourseDraft, planningOutline } from './planning';
+import {flatten, makeDatedSchedule} from './curriculum.js';
+import {coursePlanSummary} from './semester.js';
 import {starterTopics} from './study-intent.js';
 
 type ListItem = { id: string; title: string; updated: number };
@@ -455,12 +457,15 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
     <label key="deadline">Target date (optional)<input aria-label="Target date" type="date" min={today()} value={answers.deadline} onChange={e => edit({ deadline: e.target.value })} /></label>,
     <label key="syllabus">Syllabus outline (optional)<textarea aria-label="Syllabus outline" maxLength={4000} rows={4} placeholder="One topic or section per line" value={answers.syllabus} onChange={e => edit({ syllabus: e.target.value })} /></label>,
   ];
+  const draftFeasibility = draft && answers.deadline
+    ? makeDatedSchedule(flatten(draft.course),draft.budget,{}, {deadline:answers.deadline}).feasibility : undefined;
   return <section className="web-planner" aria-label="Course planning">
     <button className="quiet" onClick={onClose}>Back to chat</button>
     {answers.topic && <p className="planning-response"><small>You</small>{original || answers.topic}</p>}
     <div className="web-plan-turn"><span className="planning-pip">Pip</span>
       {draft ? <><h2>Review your curriculum</h2><p>{draft.course.modules.length} {draft.course.modules.length === 1 ? "module" : "modules"} · {draft.budget} minutes per day</p><p className="hint">{draft.sources ? 'Online lessons and checkpoints. Inspect every explanation and citation before approval.' : draft.hasAuthoredLessons ? 'Ready to study. Planned entries and ungraded readings are optional.' : draft.course.modules.some(module=>module.lessons.some(lesson=>lesson.citation)) ? 'Your imported readings are ready. Self-checks on these readings do not earn mastery.' : 'No lesson is available for this topic yet. Edit answers to attach source material, or try the course library.'}</p>
         {draft.unavailableFocus?.length ? <p className="hint">Attach a source to cover {draft.unavailableFocus.join(', ')}.</p> : null}
+        {draftFeasibility && <p className="hint">{coursePlanSummary(draftFeasibility)}</p>}
         <label>Course title<input value={draft.course.title} maxLength={100} onChange={e => setDraft({ ...draft, course: { ...draft.course, title: e.target.value } })} /></label>
         {draft.course.modules.map((module, i) => <details key={i} open={i === 0}><summary>{module.title}</summary>
           <label>Module title<input value={module.title} maxLength={100} onChange={e => {

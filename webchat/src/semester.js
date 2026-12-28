@@ -116,6 +116,55 @@ export function allocate(plan,now=new Date()){
  return place(work,free,fixed);
 }
 
+export function localDeadline(value){
+ const match=/^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(Z|[+-]\d{2}:\d{2})?)?$/.exec(value);
+ if(!match)throw Error('Choose a local deadline or supply an explicit UTC offset.');
+ const [,date,time,zone]=match;
+ validDay(date);
+ if(time)minute(time);
+ if(!zone)return value;
+ const instant=new Date(value);
+ if(!Number.isFinite(+instant))throw Error('Enter a valid deadline and UTC offset.');
+ return localDate(instant)+'T'+clock(instant.getHours()*60+instant.getMinutes());
+}
+
+export function planBeforeDeadline(tasks,cap,{deadline,windows,busy=[],now=new Date()}){
+ const target=localDeadline(deadline);
+ const due=dueAt(target);
+ const today=localDate(now);
+ const currentMinute=now.getHours()*60+now.getMinutes()+Number(Boolean(now.getSeconds()||now.getMilliseconds()));
+ const expired=!beforeDeadline(today,currentMinute+1,due);
+ const requiredMinutes=tasks.reduce((sum,task)=>sum+task.minutes,0);
+ let horizonLimited=false;
+ const assumedWindows=windows===undefined;
+ if(assumedWindows){
+  windows=[];
+  const cursor=validDay(today);
+  while(localDate(cursor)<=due.date&&windows.length<366){
+   windows.push({date:localDate(cursor),start:0,end:1440});
+   cursor.setDate(cursor.getDate()+1);
+  }
+  horizonLimited=localDate(cursor)<=due.date;
+ }
+ const eligible=expired?[]:windows.filter(window=>window.date>=today&&window.date<=due.date)
+  .map(window=>({...window,end:window.date===due.date?Math.min(window.end,due.end):window.end}))
+  .filter(window=>window.start<window.end);
+ // Every task in this preview shares the same horizon, so no work can spill into a later day.
+ const result=allocate({windows:eligible,busy,cap,tasks},now);
+ const plannedMinutes=result.blocks.reduce((sum,block)=>sum+block.end-block.start,0);
+ return {target,expired,assumedWindows,horizonLimited,requiredMinutes,plannedMinutes,
+  availableMinutes:plannedMinutes+result.remaining,shortfallMinutes:requiredMinutes-plannedMinutes,...result};
+}
+
+export function coursePlanSummary(plan){
+ const target=plan.target.replace('T',' ');
+ const duration=`${plan.requiredMinutes} min required · ${plan.availableMinutes} min available · ${plan.plannedMinutes} min planned · ${plan.shortfallMinutes} min short`;
+ if(plan.expired)return `Target ${target} has passed. ${duration}. Choose a new target to plan remaining work.`;
+ const assumption=plan.assumedWindows?' Estimated from your daily study limit. Add study windows to check real availability.':'';
+ const horizon=plan.horizonLimited?' Only the first 366 days are included in this estimate.':'';
+ return `Before ${target} · ${duration}.${assumption}${horizon}`;
+}
+
 const topicKey=topic=>String(topic??'').trim().replace(/\s+/g,' ').toLowerCase();
 
 export function propose(plan,attempt,now=new Date()){

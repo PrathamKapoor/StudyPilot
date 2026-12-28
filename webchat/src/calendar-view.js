@@ -9,7 +9,7 @@ export function addsElapsedBlock(proposed, previous, now = new Date()) {
   (block.date < today || block.date === today && block.start < minute));
 }
 
-export function mountCalendar(root,getState,course,budget,save,collect){
+export function mountCalendar(root,getState,course,budget,save,collect,onUpdate=()=>{}){
  const $=id=>document.getElementById(id);
  const field=(label,example)=>{
   const node=document.createElement('label'),input=document.createElement('textarea');
@@ -88,6 +88,7 @@ export function mountCalendar(root,getState,course,budget,save,collect){
   for(const t of previous.filter(t=>!t.id.startsWith('course-')))taskRow(t);
   [windows.value,commitments.value,work.value]=calendar?.input||getState().pendingWindows||['','',''];
   $('calendar-status').textContent=calendar?describe(calendar.result):'Set your available time and daily limit to schedule a review.';
+  onUpdate();
  }
  action('Commit timetable',()=>{
   const state=getState();

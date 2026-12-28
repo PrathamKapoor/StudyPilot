@@ -6,7 +6,8 @@ import {records,factKey} from './facts.js';
 import {scopedKey} from './learner.js';
 import {mountCalendar} from './calendar-view.js';
 import {mountCompanion} from './companion.js';
-import {catalog,flatten,makeSchedule,validateCourse,grade} from './curriculum.js';
+import {catalog,flatten,makeSchedule,makeDatedSchedule,validateCourse,grade} from './curriculum.js';
+import {availability,clock,coursePlanSummary,validDay} from './semester.js';
 import {localLearnerContext,relevantMemories,currentLearnerContextOwner} from './learner-context.js';
 import {catalogCheckpointIds, identifyPortableCheckpoints, portableCourseId} from './catalog-progress.js';
 import {authoredPractice, packReferences} from './lesson-packs.js';
@@ -72,7 +73,8 @@ function save(force=false){
    else if(course().sources)kept[active].catalogSources=structuredClone(course().sources);
   }else{ids.delete(active);delete kept[active];purgeThreads([active])}
   const prev=data.custom.find(c=>c.id===active),invalidatedHere=[];
-  if(!saved||JSON.stringify([prev?.sources,data.progress?.[active]?.confirmed])!==JSON.stringify([course().sources,stats().confirmed])){
+ if(!saved||JSON.stringify([prev?.sources,data.progress?.[active]?.confirmed,data.progress?.[active]?.targetDate])!==
+    JSON.stringify([course().sources,stats().confirmed,stats().targetDate])){
    for(const [id,state] of Object.entries(kept)){
     if(id===active||!state.calendar?.dependencies?.includes(active))continue;
     if(baselineFor(id)===storageEntry(data,id))invalidatedHere.push(id);
@@ -217,10 +219,13 @@ function openLesson(id){if(!lessons().some(l=>l.id===id))return;lessonId=id;less
 function renderOutline(){for(const root of [$('outline'),$('syllabus-outline')]){root.replaceChildren();course().modules.forEach((m,mi)=>{const group=el('section',undefined,'outline-module');group.append(el('h3',m.title));m.lessons.forEach((l,li)=>{const id=mi+':'+li,p=stats().lessons[id],b=btn('',()=>openLesson(id),'outline-lesson'+(id===lessonId?' active':'')+(p?.passed?' done':''));b.append(el('span',p?.passed?'✓':'○','lesson-dot'));const label=el('span',l.title);label.append(el('small',l.minutes+' min'+(p?.passed?' · completed':'')));b.append(label);group.append(b)});root.append(group)})}}
 function metrics(){const s=stats(),ls=lessons().filter(l=>!l.ungraded),done=ls.filter(l=>s.lessons[l.id]?.passed).length,pct=ls.length?Math.round(done/ls.length*100):0;$('progress-text').textContent=pct+'%';$('course-progress').value=pct;$('time-studied').textContent=Math.floor(s.seconds/60)+' min';$('accuracy').textContent=s.attempts?Math.round(s.correct/s.attempts*100)+'%':'—';$('attempt-count').textContent=s.attempts?s.attempts+(s.attempts===1?' attempt':' attempts'):'No attempts yet';const next=ls.find(l=>!s.lessons[l.id]?.passed);$('today-title').textContent=next?.title||(ls.length?'Course complete':'Planned material');$('today-detail').textContent=next?next.minutes+' min · '+next.module:'Review your answers and keep practising.';$('today-go').disabled=!next;$('continue-study').textContent=next?'Continue learning →':'Review course →'}
 function render(){const c=course();$('course-title').textContent=c.title;$('course-description').textContent=c.description;$('course-category').textContent=c.category||'Teacher course';const list=$('course-list');list.replaceChildren(...courses.map(c=>btn(c.title,()=>selectCourse(c.id),'course-select'+(c.id===active?' selected':''))));metrics();renderOutline()}
-const calendar=mountCalendar($('calendar-fields'),stats,course,()=>budget,save,()=>{
+function scheduleContext(){
  let library={};
  try{library=JSON.parse(localStorage.getItem(KEY)||'{}')}catch{}
  return courseWork(course(),library.custom||[],{...library.progress,[active]:stats()});
+}
+const calendar=mountCalendar($('calendar-fields'),stats,course,()=>budget,save,scheduleContext,()=>{
+ if(tab==='plan')renderSchedule();
 });
 function applyLessonPreference(){
  const preference=relevantMemories(localLearnerContext(),'tutor','Explanation style',{courseId:course().id})
@@ -279,24 +284,56 @@ if(result.passed){p.passed=true;p.wrong=0;s.correct++}else{p.wrong++;p.passed=fa
 calendar.record({id:attemptId,correct:result.passed,topic:l.title,deadline:course().deadline,selected:q.choices[Number(value)],evidence:l.citation||l.title+' · '+q.explanation});p.last=Date.now();quizAnswered=true;$('submit-answer').disabled=true;for(const input of $('quiz-options').querySelectorAll('input'))input.disabled=true;const feedback=$('quiz-feedback');feedback.hidden=false;feedback.dataset.result=result.passed?'correct':'wrong';feedback.textContent=(result.passed?'Correct. ':'Not quite. ')+q.explanation;$('quiz-next-actions').hidden=false;$('next-lesson').hidden=!result.passed;$('retry-quiz').hidden=result.passed;emotion(result.passed?'happy':'concerned',result.passed?'Nicely done!':'Let’s revisit this.');metrics();renderOutline();save()};
 $('start-quiz').onclick=showQuiz;$('retry-quiz').onclick=showQuiz;$('next-lesson').onclick=()=>{const ls=lessons(),idx=ls.findIndex(l=>l.id===lessonId),next=ls.slice(idx+1).find(l=>!l.ungraded);if(next)openLesson(next.id);else{showTab('review');emotion('happy','You reached the end!')}};
 function renderSchedule() {
-  const { lessons: progress } = stats();
+  const state=stats(),{lessons:progress}=state;
   const pending = lessons().filter(lesson=>!lesson.ungraded);
-  const days = makeSchedule(pending, budget, progress);
   const root = $('schedule');
   root.replaceChildren();
+  const targetDate=document.createElement('input');
+  const label=el('label','Course target (optional)');
+  targetDate.type='date';
+  targetDate.value=(state.targetDate??course().deadline??'').slice(0,10);
+  label.append(targetDate);
+  const applyTarget=btn('Apply target date',()=>{
+    if(targetDate.value)validDay(targetDate.value);
+    state.targetDate=targetDate.value;
+    invalidate(state);save();calendar.refresh();
+  },'secondary');
+  root.append(label,applyTarget);
+  let days,feasibility;
+  const context=scheduleContext();
+  try{
+    if(context.previewTarget){
+      if(context.warnings.length)throw Error('Review timetable import warnings before computing available time.');
+      const savedInput=state.calendar?.input||state.pendingWindows||[];
+      const windows=state.calendar?.windows||(savedInput[0]?availability(savedInput[0]):undefined);
+      const busy=[...context.busy,...availability(savedInput[1]||''),...(state.calendar?.result?.blocks||[])];
+      ({days,feasibility}=makeDatedSchedule(pending,budget,progress,{deadline:context.previewTarget,windows,busy}));
+      const summary=el('p',coursePlanSummary(feasibility),'hint');summary.setAttribute('role','status');root.append(summary);
+      if(feasibility.missing.length){
+        root.append(el('p','The list below prioritizes what fits. Change your daily limit or commit different study windows to preview another plan.','hint'));
+        const missing=el('ul');
+        for(const item of feasibility.missing)missing.append(el('li',item.label+' · '+item.minutes+' min unscheduled'));
+        root.append(missing);
+      }
+    } else days = makeSchedule(pending,budget,progress);
+  }catch(error){
+    root.append(el('p',error.message,'hint'));
+    return;
+  }
   if (!days.length) {
-    root.append(el('p', lessons().some(lesson=>!lesson.ungraded)?'All lessons passed. Open Review to revisit difficult topics.':'This outline has no assessed lessons yet.', 'hint'));
+    if(!feasibility?.requiredMinutes)root.append(el('p', pending.length?'All lessons passed. Open Review to revisit difficult topics.':'This outline has no assessed lessons yet.', 'hint'));
     return;
   }
   for (const day of days) {
     const card = el('article', undefined, 'schedule-day');
-    const heading = el('header', 'Day ' + day.number);
+    const heading = el('header', day.date||'Day '+day.number);
     heading.append(el('span', day.minutes + ' minutes'));
     card.append(heading);
     for (const lesson of day.lessons) {
       const button = btn(lesson.title, () => openLesson(lesson.id));
       const detail = [];
-      if (progress[lesson.id]?.wrong) detail.push('Review');
+      if (lesson.review||progress[lesson.id]?.wrong) detail.push('Review');
+      if (day.date&&!feasibility.assumedWindows) detail.push(clock(lesson.start)+'–'+clock(lesson.end));
       if (lesson.parts > 1) detail.push('Part ' + lesson.part + ' of ' + lesson.parts);
       detail.push(lesson.minutes + ' min');
       button.append(el('small', detail.join(' · ')));

@@ -4,7 +4,8 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { Profiles } = require('./profiles.cjs');
 const calendar = require('./calendar.cjs');
-const { buildDraft, cleanCourse, studyPlan, sources, text, integer } = require('./learning.cjs');
+const { buildDraft, cleanCourse, studyPlanDetails, sources, text, integer } = require('./learning.cjs');
+const { coursePlanSummary } = require('../webchat/src/semester.js');
 const { hostedAvailable, hostedReply, reviewedText, lessonReply } = require('./conversation.cjs');
 const { assertShareable } = require('./privacy.cjs');
 const { approveModule, normalizeOutline, reviewedUrls } = require('./curriculum-approval.cjs');
@@ -54,6 +55,11 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
   function pendingDraft(data, draftId) {
     if (!data.gatewayDraft || data.gatewayDraft.id !== draftId) throw Error('This saved outline changed. Open the Planner again.');
     return data.gatewayDraft;
+  }
+  function previewCoursePlan(data,selected,minutes=selected.minutes){
+    const now=new Date();
+    const plan=studyPlanDetails({...selected,minutes},selected.progress||{},+now,calendar.previewConstraints(data,selected,now));
+    return {...plan, summary:plan.feasibility?coursePlanSummary(plan.feasibility):''};
   }
   async function update(change, purge = false) {
     const profile = requireActive(), next = structuredClone(profile.state);
@@ -131,7 +137,10 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       hostedEmailAvailable: !!hostedAuth, gatewayAuthenticated: !!cloudToken }; },
     'learner-save': input => update(data => academicStore.saveLearner(data, input)),
     'semester-save': input => update(data => academicStore.saveSemester(data, input)),
-    'semester-archive': input => update(data => { academicStore.semester(data, input.id).archived = input.archived === true; }),
+    'semester-archive': input => update(data => {
+      academicStore.semester(data, input.id).archived = input.archived === true;
+      calendar.invalidate(data,true);
+    }),
     'timetable-pick': async () => {
       requireActive();
       return pickMaterial('Choose your timetable', ['csv', 'ics', 'xlsx', 'pdf']);
@@ -140,11 +149,11 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       requireActive();
       return academicStore.timetablePreview(input.text, input.name);
     },
-    'timetable-approve': input => update(data => { calendar.invalidate(data); academicStore.approveTimetable(academicStore.semester(data, input.id), input); }),
+    'timetable-approve': input => update(data => { calendar.invalidate(data,true); academicStore.approveTimetable(academicStore.semester(data, input.id), input); }),
     'timetable-restore': input => update(data => {
       const term = academicStore.semester(data, input.id), version = term.versions.find(row => row.id === input.versionId);
       if (!version) throw Error('Timetable revision unavailable.');
-      calendar.invalidate(data);
+      calendar.invalidate(data,true);
       academicStore.approveTimetable(term, { approve: true, rows: version.entries, acceptConflicts: input.acceptConflicts === true });
     }),
     'semester-deadline': input => update(data => {
@@ -154,12 +163,12 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       const date = new Date(input.date + 'T00:00:00Z');
       if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== input.date) throw Error('Enter a valid calendar date.');
       const associated = input.subjectId ? academicStore.subject(term, input.subjectId).id : null;
-      calendar.invalidate(data);
+      calendar.invalidate(data,true);
       list.push({ id: randomUUID(), title: text(input.title, 150, true), date: input.date, kind: input.kind, subjectId: associated });
     }),
     'semester-deadline-delete': input => update(data => {
       const term = academicStore.semester(data, input.id);
-      calendar.invalidate(data);
+      calendar.invalidate(data,true);
       term.deadlines = term.deadlines.filter(row => row.id !== input.deadlineId);
     }, true),
     'exam-notice-preview': async input => {
@@ -178,7 +187,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
         throw Error('The notice review expired. Open the document again.');
       }
       const term = academicStore.semester(data, noticeTicket.semesterId);
-      if (academicStore.approveExamNotice(term, noticeTicket.preview, input)) calendar.invalidate(data);
+      if (academicStore.approveExamNotice(term, noticeTicket.preview, input)) calendar.invalidate(data,true);
       noticeTicket = null;
     }),
     'policy-preview': async input => {
@@ -289,17 +298,20 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       const store = academicStore.academic(data); store.sessions = store.sessions.filter(row => row.id !== input.id);
     }, true),
     draft: input => { requireActive(); return buildDraft(input); },
-    'plan-draft': input => { requireActive(); return studyPlan(cleanCourse(input), {}); },
+    'plan-draft': input => {
+      const data=state(),draft=cleanCourse(input),saved=data.courses.find(item=>item.id===draft.id);
+      return previewCoursePlan(data,{...saved,...draft,academicSubject:input.academicSubject||saved?.academicSubject});
+    },
     'pick-syllabus': async () => {
       requireActive();
       return pickMaterial('Choose syllabus or course notes');
     },
     plan: input => {
       const selected = course(input.courseId);
-      return studyPlan({ ...selected, minutes: input.minutes === undefined ? selected.minutes : integer(input.minutes, 5, 120) }, selected.progress);
+      return previewCoursePlan(state(),selected,input.minutes===undefined?selected.minutes:integer(input.minutes,5,120));
     },
     'course-save': input => update(data => {
-      calendar.invalidate(data);
+      calendar.invalidate(data,true);
       const clean = cleanCourse(input);
       const existing = data.courses.findIndex(item => item.id === clean.id);
       if (existing < 0 && data.courses.length >= 24) throw Error('Export or remove a course before adding another.');
@@ -311,7 +323,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       }
       const kept = clean.modules.some(module => module.lessons.some(item => item.id === previous?.activeLesson));
       const record = { ...clean, created: previous?.created || Date.now(), progress: previous?.progress || {},
-        materials: previous?.materials || [], timetable: previous?.timetable || null, activeLesson: kept ? previous.activeLesson : first,
+        materials: previous?.materials || [], timetable: previous?.timetable || null, studyWindows: previous?.studyWindows, activeLesson: kept ? previous.activeLesson : first,
         gatewayOutline: previous?.gatewayOutline, gatewayModules: previous?.gatewayModules, gatewayEvidence: previous?.gatewayEvidence,
         gatewayIntent: previous?.gatewayIntent, gatewaySourceUrls: previous?.gatewaySourceUrls, academicSubject: previous?.academicSubject };
       if (input.academicSubject) {
@@ -393,8 +405,12 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     'calendar-choice': input => update(data => calendar.decide(course(input.courseId, data), input.choice)),
     'plan-accept': input => update(data => {
       const selected = course(input.courseId, data), available = integer(input.minutes, 5, 120);
+      const plan=previewCoursePlan(data,selected,available);
+      if(input.preview && input.preview!==JSON.stringify(plan.days)){
+        throw Error('The available study time changed. Reopen and review the new timetable.');
+      }
       selected.minutes = available;
-      selected.timetable = { accepted: Date.now(), days: studyPlan(selected, selected.progress) };
+      selected.timetable = { accepted: Date.now(), days:plan.days, assumedWindows:plan.feasibility?.assumedWindows };
     }),
     'course-delete': input => update(data => {
       course(input.courseId, data);

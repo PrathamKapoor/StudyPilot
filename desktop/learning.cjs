@@ -4,6 +4,7 @@ const { authoredLessonSelection, matchLibrary, glossaryTopics, grounded } = requ
 const { starterTopics } = require('../webchat/src/study-intent.js');
 const { authoredPractice, packReferences } = require('../webchat/src/lesson-packs.js');
 const { recommendedMinutes } = require('./adaptive.cjs');
+const { planBeforeDeadline } = require('../webchat/src/semester.js');
 const accessDate = '2026-12-25';
 const physics = 'https://openstax.org/books/university-physics-volume-2/pages/';
 const sources = Object.freeze({
@@ -185,23 +186,43 @@ function syllabusSections(content) {
   }
   return result.map(section => ({ ...section, body: text(section.body.trim(),14000) }));
 }
-function studyPlan(course, progress, now = Date.now()) {
-  const days = [];
-  let day = { minutes: 0, items: [] };
-  for (const lesson of course.modules.flatMap(module => module.lessons)) {
+function studyPlanDetails(course, progress, now = Date.now(), options = {}) {
+  const items = course.modules.flatMap(module => module.lessons).flatMap(lesson => {
     const record = progress[lesson.id];
     const revision = Boolean(record?.complete);
-    if (revision && !(record.reviewAt && record.reviewAt <= now)) continue;
-    let remaining = recommendedMinutes(lesson, record, revision);
+    if (revision && !(record.reviewAt && record.reviewAt <= now)) return [];
+    return [{ lessonId:lesson.id,title:lesson.title,minutes:recommendedMinutes(lesson,record,revision),revision }];
+  });
+  const deadline=options.deadline ?? course.deadline;
+  if(deadline){
+    const lessons=new Map(items.map(item=>[item.lessonId,item]));
+    const tasks=items.map(item=>({id:item.lessonId,label:item.title,minutes:item.minutes,review:item.revision}));
+    const feasibility=planBeforeDeadline(tasks,course.minutes,{...options,deadline,now:new Date(now)});
+    const dated=new Map();
+    for(const block of feasibility.blocks){
+      if(!dated.has(block.date))dated.set(block.date,{date:block.date,minutes:0,items:[]});
+      const day=dated.get(block.date),minutes=block.end-block.start;
+      day.items.push({...lessons.get(block.id),minutes,start:block.start,end:block.end});
+      day.minutes+=minutes;
+    }
+    return {days:[...dated.values()],feasibility};
+  }
+  const days = [];
+  let day = { minutes: 0, items: [] };
+  for (const item of items) {
+    let remaining = item.minutes;
     while (remaining > 0) {
       const minutes = Math.min(remaining, course.minutes - day.minutes);
-      day.items.push({ lessonId: lesson.id, title: lesson.title, minutes, revision });
+      day.items.push({...item,minutes});
       day.minutes += minutes;
       remaining -= minutes;
       if (day.minutes === course.minutes) { days.push(day); day = { minutes: 0, items: [] }; }
     }
   }
   if (day.items.length) days.push(day);
-  return days;
+  return {days};
 }
-module.exports = { sources, buildDraft, cleanCourse, studyPlan, text, integer };
+function studyPlan(course, progress, now, options){
+  return studyPlanDetails(course,progress,now,options).days;
+}
+module.exports = { sources, buildDraft, cleanCourse, studyPlan, studyPlanDetails, text, integer };
