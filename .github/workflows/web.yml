@@ -52,6 +52,7 @@ jobs:
       - run: python test/import_boundaries_smoke.py
       - run: python test/document_evidence_smoke.py
       - run: python test/course_deadline_smoke.py
+      - run: python test/cross_course_deadline_smoke.py
       - run: python test/assessment_smoke.py
       - run: python test/curated_course_smoke.py
       - uses: actions/cache@v4
