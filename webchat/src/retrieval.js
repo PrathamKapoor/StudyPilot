@@ -67,7 +67,41 @@ const dateQuestion=/\b(?:birthdays?|birth dates?|dates? of birth|born|janam din|
 const dateValue=/\b(?:\d{4}-\d{2}-\d{2}|(?:jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)\s+\d{1,2}|\d{1,2}\s+(?:jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*))\b/i;
 const uncertainty=/\b(?:incorrect(?:ly)?|wrong|false|misconception|not|never|temporary|temporarily|unbalanced|violation|before rotation)\b/i;
 // A question needs evidence of an answer rather than a topically similar passage.
-export const checksDocumentClaim=query=>dateQuestion.test(query)||/\b(?:complexity|balance factor|shortest (?:path|route)|fewest (?:hops?|edges?))\b/i.test(query);
+const avlName=/\bAVL\b/i;
+const heightComparison=/\b(?:heights? (?:difference|gap|differ)|difference between\b[^.!?]{0,65}\bheights?|heights? of\b[^.!?]{0,65}\bdiffer)\b/i;
+const avlInvariantQuestion=query=>avlName.test(query)&&/\b(?:balance factor|height difference|heights? differ|difference between)\b/i.test(query);
+export const checksDocumentClaim=query=>dateQuestion.test(query)||avlInvariantQuestion(query)||/\b(?:complexity|balance factor|shortest (?:path|route)|fewest (?:hops?|edges?))\b/i.test(query);
+
+const numberWords=['zero','one','two','three','four','five','six','seven','eight','nine','ten'];
+const quantity=String.raw`(-?\d+(?:\.\d+)?|${numberWords.join('|')})`;
+const maximumPattern=new RegExp(String.raw`\b(?:at most|up to|no (?:more|greater) than|cannot exceed)\s+${quantity}\b`,'i');
+const avlFactorPattern=/\bbalance factor\b/i;
+const factorValuePattern=new RegExp(String.raw`\bbalance factor\s+(?:of|is|equals?)\s+${quantity}\b`,'i');
+const allowedFactorPattern=new RegExp(String.raw`\b(?:permits?|allows?|accepts?)\s+(?:an?\s+)?balance factor\s+of\s+${quantity}\b`,'i');
+const localScope=/\b(?:during (?:an? )?(?:insertion|deletion)|(?:before|prior to|until) (?:the |a )?(?:rotation|rebalancing|balancing)|transient(?:ly)?|red[ -]black|treap|splay)\b/i;
+
+function avlInvariantClaim(text){
+ if(!avlName.test(text)||localScope.test(text))return null;
+ // Only compare explicitly identified AVL rules. An operational imbalance,
+ // another structure or a discussion of a false claim is not an invariant.
+ const normalized=text.normalize('NFKC').replace(/\s+/g,' ').replace(/−/g,'-')
+  .replace(/\bmust not exceed\b/gi,'cannot exceed');
+ if(uncertainty.test(normalized))return null;
+ const factor=avlFactorPattern.test(normalized);
+ const subtreeGap=heightComparison.test(normalized)&&/\bleft\b/i.test(normalized)&&/\bright\b/i.test(normalized)&&/\bsubtrees?\b/i.test(normalized);
+ if(!factor&&!subtreeGap)return null;
+ const bound=maximumPattern.exec(normalized);
+ // An upper bound on a signed balance factor does not establish its magnitude.
+ const absolute=/\b(?:absolute|magnitude)\b/i.test(normalized);
+ const magnitude=(subtreeGap&&(absolute||/\bdiffer by\b/i.test(normalized)))||(factor&&absolute);
+ const statesPermission=/\b(?:allowed|permitted|valid|remains balanced)\b/i.test(normalized);
+ const assertion=factor&&(allowedFactorPattern.exec(normalized)||(statesPermission&&factorValuePattern.exec(normalized)));
+ const match=bound&&magnitude?bound:assertion;
+ if(!match||bound&&!magnitude)return null;
+ const word=match[1].toLowerCase();
+ const value=numberWords.includes(word)?numberWords.indexOf(word):Number(word);
+ return {feature:'avl balance invariant',kind:bound?'maximum':'asserted',value:Math.abs(value)};
+}
 
 function numericClaim(text) {
  if(uncertainty.test(text))return null;
@@ -107,14 +141,15 @@ export function documentEvidence(query,materials,limit=3) {
  // bound and largest permitted value. This avoids quadratic comparisons for
  // documents containing hundreds of repeated passages.
  const groups=new Map(), featureContexts=new Map(), queryWords=tokens(query);
+ const avlInvariant=avlInvariantQuestion(query);
  for(const hit of hits){
-  const claim=numericClaim(hit.text);
+  const claim=avlInvariant?avlInvariantClaim(hit.text):numericClaim(hit.text);
   if(!claim)continue;
-  if(!featureContexts.has(claim.feature)){
+  if(!avlInvariant&&!featureContexts.has(claim.feature)){
    const featureWords=new Set(tokens(claim.feature));
    featureContexts.set(claim.feature,queryWords.filter(word=>!featureWords.has(word)&&!['permitted','allowed','valid','maximum','minimum','value'].includes(word)));
   }
-  const contextual=featureContexts.get(claim.feature);
+  const contextual=avlInvariant?[]:featureContexts.get(claim.feature);
   const words=new Set(tokens(hit.text));
   const keys=contextual.length?contextual.filter(word=>words.has(word)):[''];
   for(const key of keys){

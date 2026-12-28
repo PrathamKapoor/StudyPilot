@@ -55,7 +55,8 @@ function evidence(){const query=$('chat-question').value.trim()||$('chat-search'
   status(embedded?'Local evidence only. Saved courses retain confirmed evidence until removal.':'Local evidence only. These choices last for this session.');return;
  }
  const localLesson=links.filter(link=>link.label.startsWith('Lesson · '));
- const {status:decision,hits}=documentEvidence(query,[...localLesson,...materials]);
+ const pinned=extraLinks.filter(link=>!localLesson.includes(link));
+ const {status:decision,hits}=documentEvidence(query,[...localLesson,...materials,...pinned]);
  const labels={
   supported:'These local passages address the question',
   related:'Related local passages · check what they actually say',

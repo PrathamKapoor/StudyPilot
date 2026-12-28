@@ -83,4 +83,12 @@ test('offline lesson replies abstain for unrelated facts and surface contradicto
   assert.match(reply, /passages disagree/i);
   assert.match(reply, /at most 1/);
   assert.match(reply, /factor of 2/);
+  const paraphrased = {...lesson, body:'[Page 4]\nFor every vertex in an AVL tree the absolute difference between left and right subtree heights is at most one.'};
+  const selected = 'An AVL tree balance factor of 2 is allowed.';
+  const conflict = lessonReply('What balance factor is allowed in an AVL tree?',paraphrased,selected);
+  assert.match(conflict,/passages disagree/);
+  assert.match(conflict,/AVL trees · page 4/);
+  assert.match(conflict,/Selected passage/);
+  assert.doesNotMatch(lessonReply('What balance factor is allowed in an AVL tree?',paraphrased,
+    'An AVL tree balance factor of 2 is allowed temporarily before rotation.'),/passages disagree/);
 });

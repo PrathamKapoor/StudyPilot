@@ -56,6 +56,32 @@ test('a linear-time binary search distractor cannot override the logarithmic pas
  assert.equal(find(query,[]).hits.length,0);
 });
 
+test('an AVL subtree height invariant conflicts with an explicitly allowed balance factor',()=>{
+ const reference=document('Reference','[Page 4]\nFor every vertex in an AVL tree the absolute difference between left and right subtree heights is at most one.');
+ const draft=document('Draft','[Page 7]\nAn AVL tree balance factor of 2 is allowed.');
+ for(const query of ['What balance factor is allowed in an AVL tree?', 'What is the maximum height difference between AVL subtrees?']){
+  for(const inputs of [[reference,draft],[draft,reference]]){
+   const result=find(query,inputs);
+   assert.equal(result.status,'conflict');
+   assert.deepEqual(result.hits.map(row=>row.label),['Reference · page 4 · passage 1','Draft · page 7 · passage 1']);
+  }
+ }
+ for(const text of [
+  'An AVL tree balance factor of 2 is not allowed.',
+  'During AVL insertion a balance factor of 2 is allowed before rebalancing.',
+  'A Red-Black tree balance factor of 2 is allowed.',
+  'An AVL tree has a balance factor of -1.',
+  'An AVL tree balance factor of 2 is allowed only before a rotation.',
+ ])assert.equal(find('What balance factor is allowed in an AVL tree?',[reference,document('Control',text)]).status,'related',text);
+ const paraphrase=document('Paraphrase','In an AVL tree the heights of the right and left subtrees differ by no more than one.');
+ assert.equal(find('What is the maximum AVL balance factor?', [draft,paraphrase]).status,'conflict');
+ const wrapped={...reference,text:reference.text.replace('difference between','difference\nbetween')};
+ assert.equal(find('What balance factor is allowed in an AVL tree?', [draft,wrapped]).status,'conflict');
+ const negativeBound=document('Bound','An AVL balance factor must not exceed one in absolute value.');
+ const completed=document('Completed rotation','An AVL balance factor of two is allowed after rebalancing.');
+ assert.equal(find('What balance factor is allowed in an AVL tree?', [negativeBound,completed]).status,'conflict');
+});
+
 test('word wraps preserve page attribution and a different algorithm does not contradict binary search',()=>{
  const query='What is the time complexity of binary search?';
  const result=find(query,[document('Comparisons',
