@@ -28,17 +28,17 @@ export function suggestStudyMemories(text) {
   return candidates;
 }
 
+const masteryMemory = memory => ['prior-knowledge', 'difficulty'].includes(memory.kind);
+
+export function matchingStudyMemory(previous, proposed) {
+  return (previous.kind === proposed.kind || (masteryMemory(previous) && masteryMemory(proposed))) &&
+    academicTopicKey(previous.topic) === academicTopicKey(proposed.topic);
+}
+
 export function applyReviewedMemories(existing, approved) {
-  const isMastery = memory => ['prior-knowledge','difficulty'].includes(memory.kind);
-  const retained = existing.filter(memory => {
-    const matching = approved.some(next => academicTopicKey(next.topic) === academicTopicKey(memory.topic) &&
-      (next.kind === memory.kind || (isMastery(next) && isMastery(memory))));
-    return !matching;
-  });
+  const retained = existing.filter(memory => !approved.some(next => matchingStudyMemory(memory, next)));
   const reviewed = approved.map(memory => {
-    const key = academicTopicKey(memory.topic);
-    const restrictions = existing.filter(previous => (previous.kind === memory.kind ||
-      (isMastery(previous) && isMastery(memory))) && academicTopicKey(previous.topic) === key && Array.isArray(previous.roles));
+    const restrictions = existing.filter(previous => matchingStudyMemory(previous, memory) && Array.isArray(previous.roles));
     if (!restrictions.length) return memory;
     // Correcting a fact must not widen any of its existing permissions.
     return { ...memory, roles: restrictions[0].roles.filter(role =>
