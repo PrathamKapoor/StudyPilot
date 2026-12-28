@@ -10,6 +10,7 @@ function commit(data, course, input, now = new Date()) {
   const minute = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
   const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
   const examTime = row => {
+    if (typeof row.evidence?.localTime === 'string') return row.evidence.localTime;
     const {time,zone:printedZone} = row.evidence || {};
     if (!time || (printedZone && !(
       printedZone==='IST' && ['Asia/Kolkata','Asia/Calcutta'].includes(zone) ||

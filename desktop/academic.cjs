@@ -2,7 +2,7 @@
 const { randomUUID, createHash } = require('node:crypto');
 const { text } = require('./learning.cjs');
 const { records } = require('../webchat/src/facts.js');
-const { validDay } = require('../webchat/src/semester.js');
+const { localDate, validDay } = require('../webchat/src/semester.js');
 
 const profileFields = ['preferredName', 'university', 'college', 'programme', 'specialization', 'year', 'semester',
   'goals', 'language', 'style', 'availability', 'proficiency', 'accessibility'];
@@ -47,6 +47,24 @@ function explicitNoticeDate(value) {
   const iso = `${year}-${String(index + 1).padStart(2, '0')}-${day.padStart(2, '0')}`;
   return checked(iso);
 }
+function localNoticeMoment(date, time, printedZone) {
+  if (!time) return { date, time:'' };
+  const clock = time.padStart(5,'0');
+  if (!printedZone) return { date,time:clock };
+  const zone = printedZone.toUpperCase();
+  if (zone==='IST' && ['Asia/Kolkata','Asia/Calcutta'].includes(Intl.DateTimeFormat().resolvedOptions().timeZone)) {
+    return { date,time:clock };
+  }
+  if (!['UTC','GMT'].includes(zone)) return null;
+  const instant = new Date(date+'T'+clock+':00Z');
+  if (!Number.isFinite(+instant)) return null;
+  const pad = value => String(value).padStart(2,'0');
+  return {date:localDate(instant),time:pad(instant.getHours())+':'+pad(instant.getMinutes())};
+}
+function noticeIds(row) {
+  return [...new Set([...(row.noticeIds || []), row.evidence?.notice,
+    ...(row.previous || []).map(item=>item.evidence?.notice)].filter(Boolean))];
+}
 function examNoticePreview(term, subjectId, material) {
   const course = subject(term, subjectId);
   const code = course.code.toUpperCase().replace(/[- ]/g, '');
@@ -55,12 +73,16 @@ function examNoticePreview(term, subjectId, material) {
   const source = { label: text(material.name, 150, true), text: text(material.text, 45000, true) };
   const dates = records([source]).flatMap(row => {
     if (row.type !== 'exam' || row.subject !== code || row.uncertain) return [];
-    const date = explicitNoticeDate(row.value);
-    if (!date) return [];
-    return [{ date, time: row.time || '', zone: row.zone?.toUpperCase() || '', notice: row.notice,
-      supersedes: row.supersedes || '', location: row.location, quote: row.text.slice(0, 600) }];
+    const originalDate = explicitNoticeDate(row.value);
+    if (!originalDate) return [];
+    const moment = localNoticeMoment(originalDate,row.time,row.zone);
+    if (!moment) return [];
+    return [{ ...moment, localTime:moment.time, originalDate, originalTime:row.time || '',
+      originalZone:row.zone?.toUpperCase() || '', notice:row.notice.slice(0,40),
+      issued:explicitNoticeDate(row.issued || ''), supersedes:row.supersedes?.slice(0,40) || '',
+      location:row.location, quote:row.text.slice(0,600) }];
   });
-  if (!dates.length || dates.length > 12) throw Error('No clear, dated exam notice for this subject matches this file. Use a relevant excerpt or enter the date manually.');
+  if (!dates.length || dates.length > 12) throw Error('Select a clear exam notice for this subject. Enter the local date manually if the file uses an unclear time zone.');
   const current = term.deadlines.filter(row => row.kind === 'Exam' && row.subjectId === course.id);
   return { subjectId: course.id, subjectName: course.name, dates, current,
     revision: JSON.stringify(current.map(row => [row.id, row.date, row.evidence?.notice])) };
@@ -74,19 +96,27 @@ function approveExamNotice(term, preview, input) {
     throw Error('The exam calendar changed. Reopen the notice and review the current dates.');
   }
   const selected = preview.dates[input.index];
-  if (selected.notice && current.some(row=>row.previous?.some(item=>item.evidence?.notice===selected.notice))) {
+  if (selected.notice && current.some(row=>row.evidence?.notice!==selected.notice&&noticeIds(row).includes(selected.notice))) {
     throw Error('A confirmed correction has already superseded this notice.');
   }
-  const existing = current.find(row => selected.notice && selected.notice === row.evidence?.notice && selected.date === row.date);
-  if (existing) return false;
-  const latest = current.filter(row => selected.supersedes && row.evidence?.notice === selected.supersedes);
+  const existing = current.find(row => selected.notice && selected.notice === row.evidence?.notice);
+  if (existing) {
+    if (selected.date === existing.date && selected.localTime === (existing.evidence?.localTime ?? existing.evidence?.time)) return false;
+    throw Error('This notice number already has a different approved date or time. Obtain a distinct correction notice.');
+  }
+  const latest = current.filter(row => selected.supersedes && noticeIds(row).includes(selected.supersedes));
   if (latest.length > 1) throw Error('More than one existing exam uses that notice number. Resolve the duplicates first.');
   const replaced = latest[0];
+  if (replaced?.evidence?.issued && selected.issued && selected.issued < replaced.evidence.issued) {
+    throw Error('This correction predates the currently approved notice.');
+  }
   if (replaced && input.replace !== true) throw Error('Confirm that this notice supersedes the approved exam date.');
   if (!replaced && term.deadlines.length >= 200) throw Error('Remove an old calendar item before adding another.');
+  const revisions = [...new Set([...(replaced ? noticeIds(replaced) : []),selected.notice].filter(Boolean))];
+  if (revisions.length > 200) throw Error('This examination already holds 200 notice IDs. Review the record manually.');
   const {date, ...evidence} = selected;
   const row = { id: replaced?.id || randomUUID(), title: `${preview.subjectName} exam`.slice(0,150),
-    date, kind: 'Exam', subjectId: preview.subjectId, evidence,
+    date, kind: 'Exam', subjectId: preview.subjectId, evidence, noticeIds:revisions,
     previous: replaced ? [...(replaced.previous || []), {date:replaced.date,evidence:replaced.evidence}].slice(-8) : [] };
   if (replaced) Object.assign(replaced,row);
   else term.deadlines.push(row);

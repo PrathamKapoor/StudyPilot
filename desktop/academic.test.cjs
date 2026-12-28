@@ -46,8 +46,41 @@ test('an exam notice correction retains its source, replaces only the approved d
   assert.deepEqual(term.deadlines[0].previous,[{date:original.date,evidence:original.evidence}]);
   assert.throws(()=>approveExamNotice(term,corrected,{index:0,approved:true,replace:true}),/changed/);
   assert.throws(()=>approveExamNotice(term,examNoticePreview(term,'thermal',file),{index:0,approved:true}),/superseded/);
-  assert.throws(()=>examNoticePreview(term,'thermal',{name:'bad',text:'HT471 exam on 31 February 2031.'}),/No clear/);
+  assert.throws(()=>examNoticePreview(term,'thermal',{name:'bad',text:'HT471 exam on 31 February 2031.'}),/clear exam/);
   assert.throws(()=>examNoticePreview(term,'thermal',{...file,truncated:true}),/shortened/);
+});
+
+test('long correction chains cannot resurrect a superseded notice and retain one active exam', () => {
+  const term = {subjects:[{id:'subject',name:'Thermodynamics',code:'HT471'}],deadlines:[]};
+  const draft = (i,reference) => examNoticePreview(term,'subject',{name:'exam.txt',
+    text:`R${i} issued ${i} April 2031. ${reference ? `Correction to R${reference}. ` : ''}HT471 exam on ${i+10} April 2031.`});
+  approveExamNotice(term,draft(1),{index:0,approved:true});
+  for(let version=2;version<=11;version++) {
+    approveExamNotice(term,draft(version,1),{index:0,approved:true,replace:true});
+    assert.equal(term.deadlines.length,1);
+  }
+  assert.equal(term.deadlines[0].previous.length,8);
+  assert.equal(term.deadlines[0].noticeIds.length,11);
+  assert.throws(()=>approveExamNotice(term,draft(1),{index:0,approved:true}),/superseded/);
+  assert.throws(()=>approveExamNotice(term,draft(5),{index:0,approved:true}),/superseded/);
+});
+
+test('UTC exam notices use the actual local calendar date when midnight is crossed', () => {
+  const initialZone=process.env.TZ;
+  process.env.TZ='Asia/Kolkata';
+  try {
+    const term = {subjects:[{id:'subject',name:'Thermodynamics',code:'HT471'}],deadlines:[]};
+    const draft = examNoticePreview(term,'subject',{name:'exam.txt',
+      text:'R2 issued 1 January 2031. HT471 exam on 10 January 2031 at 23:30 UTC.'});
+    approveExamNotice(term,draft,{index:0,approved:true});
+    assert.equal(term.deadlines[0].date,'2031-01-11');
+    assert.equal(term.deadlines[0].evidence.localTime,'05:00');
+    assert.equal(term.deadlines[0].evidence.originalDate,'2031-01-10');
+    assert.throws(()=>examNoticePreview(term,'subject',{name:'unknown.txt',text:'HT471 exam on 11 January 2031 at 05:00 PST.'}),/time zone/);
+  } finally {
+    if(initialZone === undefined) delete process.env.TZ;
+    else process.env.TZ=initialZone;
+  }
 });
 
 test('only approved policy fields and retained local memory are searchable', () => {

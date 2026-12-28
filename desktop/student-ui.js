@@ -1506,9 +1506,11 @@ function examNoticeDialog(term) {
     if (!preview) return;
     const options = make('section');
     for (const [index, row] of preview.dates.entries()) {
-      options.append(make('p', [row.date,row.time,row.zone,row.location].filter(Boolean).join(' · ')),
+      options.append(make('p', [row.date,row.time && row.time+' local time',row.location].filter(Boolean).join(' · ')),
         make('blockquote',row.quote),button(`Review ${row.date}`,()=>{
-          const existing=preview.current.find(item=>row.supersedes&&row.supersedes===item.evidence?.notice);
+          const existing=preview.current.find(item=>row.supersedes&&
+            (row.supersedes===item.evidence?.notice||item.noticeIds?.includes(row.supersedes)||
+              item.previous?.some(previous=>previous.evidence?.notice===row.supersedes)));
           const otherDates=preview.current.map(item=>item.date).join(', ');
           modal('Approve examination date', make('p', `${preview.subjectName} · ${row.date}`),make('p',row.location),make('blockquote',row.quote),
             ...(existing ? [make('p', `This correction replaces the approved ${existing.date} examination date.`)] :
