@@ -81,12 +81,11 @@ const allowedFactorPattern=new RegExp(String.raw`\b(?:permits?|allows?|accepts?)
 const localScope=/\b(?:during (?:an? )?(?:insertion|deletion)|(?:before|prior to|until) (?:the |an? )?(?:(?:left|right|single|double|first|second) )?(?:rotation|rotating|rebalancing|balancing)|intermediate (?:steps?|states?)|transient(?:ly)?|red[ -]black|treap|splay)\b/i;
 
 function avlInvariantClaim(text){
- if(!avlName.test(text)||localScope.test(text)||text.includes('?'))return null;
  // Only compare explicitly identified AVL rules. An operational imbalance,
  // another structure or a discussion of a false claim is not an invariant.
  const normalized=text.normalize('NFKC').replace(/\s+/g,' ').replace(/−/g,'-')
   .replace(/\bmust not exceed\b/gi,'cannot exceed');
- if(uncertainty.test(normalized))return null;
+ if(!avlName.test(normalized)||localScope.test(normalized)||normalized.includes('?')||uncertainty.test(normalized))return null;
  const factor=avlFactorPattern.test(normalized);
  const subtreeGap=heightComparison.test(normalized)&&/\bleft\b/i.test(normalized)&&/\bright\b/i.test(normalized)&&/\bsubtrees?\b/i.test(normalized);
  if(!factor&&!subtreeGap)return null;

@@ -73,6 +73,7 @@ test('an AVL subtree height invariant conflicts with an explicitly allowed balan
   'An AVL tree has a balance factor of -1.',
   'An AVL tree balance factor of 2 is allowed only before a rotation.',
   'An AVL tree balance factor of 2 is allowed just before a left rotation.',
+  'An AVL tree balance factor of 2 is allowed just before a left\nrotation.',
   'An AVL tree balance factor of 2 is allowed only in the intermediate steps of insertion.',
   'Does an AVL tree allow a balance factor of 2?',
  ])assert.equal(find('What balance factor is allowed in an AVL tree?',[reference,document('Control',text)]).status,'related',text);
