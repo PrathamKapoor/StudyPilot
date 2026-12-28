@@ -78,6 +78,30 @@ export function records(sources){
  return rows;
 }
 export const factKey=r=>JSON.stringify([r.subject,r.type,r.location,r.text,r.notice,r.supersedes]);
+const monthOrder=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+function comparisonDate(value){
+ const iso=/^(\d{4})-(\d\d)-(\d\d)$/.exec(value);
+ const dayFirst=/^(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?$/i.exec(value);
+ const monthFirst=/^([a-z]+)\s+(\d{1,2})(?:,?\s+(\d{4}))?$/i.exec(value);
+ if(!iso&&!dayFirst&&!monthFirst)return null;
+ const year=Number(iso?.[1]??dayFirst?.[3]??monthFirst?.[3]??0);
+ const month=iso?Number(iso[2]):monthOrder.indexOf((dayFirst?.[2]??monthFirst[1]).slice(0,3).toLowerCase())+1;
+ const day=Number(iso?.[3]??dayFirst?.[1]??monthFirst?.[2]);
+ const stamp=new Date(Date.UTC(year||2000,month-1,day));
+ if(stamp.getUTCFullYear()!==(year||2000)||stamp.getUTCMonth()!==month-1||stamp.getUTCDate()!==day)return null;
+ return {year,month,stamp:+stamp};
+}
+
+export function labExamOrder(question,facts){
+ if(!/\b(?:first|earlier|before|later|after|order)\b/i.test(question))return null;
+ const picks=['lab','exam'].map(type=>facts.find(row=>row.type===type));
+ if(picks.some(row=>!row?.choice||row.conflict&&!row.choice.confirmed))return null;
+ const dates=picks.map(row=>comparisonDate(row.choice.value));
+ if(dates.some(value=>!value))return null;
+ const [a,b]=dates;
+ if(Boolean(a.year)!==Boolean(b.year)||(!a.year&&a.month!==b.month)||a.stamp===b.stamp)return null;
+ return (a.stamp<b.stamp?picks:[picks[1],picks[0]]).map(row=>row.choice);
+}
 export function resolve(question,sources,confirmed=new Set()){
  const rows=records([...sources,{inline:true,label:'Your message',text:question}]);
  const named=rows.filter(r=>r.name&&question.toLowerCase().includes(r.name.toLowerCase()));

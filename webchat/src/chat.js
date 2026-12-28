@@ -1,7 +1,7 @@
 import { reviewStudyMemories } from './memory-review.js';
 import {appendSources, publicSourceUrl, studentReply} from './student-inference.js';
 import {scopedKey} from './learner.js';
-import {records,factKey,resolve} from './facts.js';
+import {records,factKey,resolve,labExamOrder} from './facts.js';
 import {timetable} from './timetable.js';
 const confirmed=new Set();
 import './pip.js';
@@ -27,9 +27,16 @@ function practice(){if(!materials.length){status('Import study notes before star
  if(!recallQueue.length){status('Add a longer note to make a recall exercise.');return}
  recall=recallQueue.shift();const words=recall.text.split(/\s+/),clue=words.slice(0,Math.min(5,Math.max(1,words.length-2))).join(' ');$('practice-source').textContent=recall.label;$('practice-prompt').textContent='Recall the main idea from this clue: “'+clue+'…”';$('practice-reference').textContent=recall.text;$('practice-reference').hidden=true;$('practice-grade').hidden=true;$('practice-answer').value='';$('practice-reveal').hidden=false;if(!$('practice-dialog').open)$('practice-dialog').showModal();emotion('reading','Try to recall it first.')}
 function evidence(){const query=$('chat-question').value.trim()||$('chat-search').value.trim();if(!query){status('Type a question or search term first.');return}
- const facts=resolve(query,materials,confirmed),root=$('evidence-box');root.replaceChildren();root.hidden=false;
+ const extraLinks=links.filter(link=>!materials.some(material=>material.text.includes(link.text)));
+ const facts=resolve(query,[...materials,...extraLinks],confirmed),root=$('evidence-box');root.replaceChildren();root.hidden=false;
  if(facts.some(f=>f.hits.length)){
   root.append(button('Close',()=>{root.hidden=true},'quiet'));
+  const order=labExamOrder(query,facts);
+  if(order){
+   const [first,second]=order;
+   root.append(el('strong','Local answer'),el('p',`The ${first.type} on ${first.value} comes before the ${second.type} on ${second.value}.`),
+    el('p',first.location+' · '+second.location,'hint'));
+  }
   for(const {type,hits,choice,conflict} of facts){
    const heading=choice?[choice.subject,type,choice.value,choice.time,choice.zone,choice.confirmed?'· confirmed':'· quoted'].filter(Boolean).join(' '):type+' · '+(hits.length?'Confirm the subject and notice':'Missing evidence');
    root.append(el('strong',heading));
@@ -76,7 +83,7 @@ for(const [id,key,def] of [['pip-hat','hat','none'],['pip-glasses','glasses','ro
 const status=txt=>{$('chat-status').textContent=txt};
 const run=async fn=>{try{await fn()}catch(e){status(String(e.message||e))}finally{controls()}};
 function button(txt,fn,cls='secondary'){const b=el('button',txt,cls);b.onclick=()=>run(fn);return b}
-function controls(){$('chat-review').disabled=working;$('chat-retry').hidden=working||!retry;$('chat-send').disabled=working;$('chat-save').disabled=!messages.length;$('chat-stop').hidden=!working;}
+function controls(){$('chat-review').disabled=working;$('chat-retry').hidden=working||!retry;if($('chat-consent').open)updateCount();$('chat-save').disabled=!messages.length;$('chat-stop').hidden=!working;}
 function renderLinks(){retry=null;pending=null;const root=$('chat-links');root.replaceChildren();$('chat-count').textContent=links.length;for(const [i,x] of links.entries()){const card=el('div',undefined,'chat-link-card');card.append(el('strong',(x.label.startsWith('Lesson · ')?'Current lesson · ':'Pinned · ')+x.label),el('p',x.text.slice(0,120)+(x.text.length>120?'…':'')),button('Remove',()=>{if(x.label.startsWith('Lesson · '))publicLessonUrls=[];links.splice(i,1);renderLinks()},'quiet'));root.append(card)}}
 function addLink(label,text){const original=text.trim().length;text=text.trim().slice(0,750).replace(/[\uD800-\uDBFF]$/,'');if(!text)throw Error('No readable text in this passage.');if(links.length>=3)throw Error('Maximum three linked passages. Remove one to continue.');if(links.some(x=>x.label===label&&x.text===text))return;links.push({original,label:label.slice(0,200),text});renderLinks();status('Passage linked locally. Review before sending.')}
 function notifyDecision(){
@@ -166,6 +173,7 @@ function resetThread(){retry=null;publicLessonUrls=[];$('evidence-box').replaceC
 function clearMaterials(){
  if(working||!confirm('Remove '+materials.length+' materials and '+links.length+' links? Approved dialogue remains.'+(embedded?' The attached timetable and its proposed changes will be removed.':'')))return;
  confirmed.clear();retry=null;publicLessonUrls=[];epoch++;selected=null;materials=[];links=[];resetPractice();renderLinks();renderMaterials();
+ if($('chat-consent').open)$('chat-consent').close('cancel');
  for(const id of ['chat-file-title','chat-file-text','chat-file-meta','evidence-box','import-results','source-report'])$(id).replaceChildren();
  for(const id of ['paste-text','chat-search','chat-outbound','syllabus-url'])$(id).value='';
  $('chat-link').disabled=true;
@@ -232,7 +240,7 @@ async function review(offerMemory = true, route = true){
   return;
  }
  const previous=retry?.epoch===epoch&&retry.question===q?retry:null;
- pending={q,epoch,omit:previous?.edited??false,urls:previous?.urls??[...publicLessonUrls]};
+ pending={q,epoch,omit:previous?.edited??false,urls:previous?.urls??[...publicLessonUrls],failedReply:previous?.failedReply};
  $('chat-public-sources').hidden=!pending.urls.length;
  $('share-public-sources').checked=!!previous?.urls.length;
  $('chat-public-links').textContent=pending.urls.join('\n');
@@ -245,7 +253,7 @@ function updateCount(){
  const text=$('chat-outbound').value;
  $('source-report').textContent=links.length
   ?'Linked passages stay on this device. Use Find evidence to review your material.':'';
- $('chat-send').disabled=!text.trim()||text.length>600||utf8Length(text)>1800;
+ $('chat-send').disabled=working||!text.trim()||text.length>600||utf8Length(text)>1800;
  $('chat-outbound-count').textContent=text.length+' / 600 characters';
 }
 async function send(){
@@ -258,6 +266,7 @@ async function send(){
  const edited=req.omit||reviewed!==req.q;
  const question=edited?'[Edited question omitted]':req.q;
  retry=null;
+ req.failedReply?.remove();
  const controller=new AbortController();
  activeRequest=controller;
  working=true;
@@ -298,8 +307,8 @@ async function send(){
   if(error.code==='no_verified_sources'&&!embedded){
    output.parentElement.append(button('Start a provisional course outline',()=>openPlanner(reviewed.slice(0,100),reviewed),'quiet'));
   }
-  retry={epoch,question:edited?reviewed:req.q,text:reviewed,edited,urls};
-  $('chat-question').value=edited?reviewed:req.q;
+  retry={epoch,question:edited?reviewed:req.q,text:reviewed,edited,urls,failedReply:output.parentElement};
+  if(!$('chat-question').value.trim())$('chat-question').value=edited?reviewed:req.q;
   status(controller.signal.aborted?'Reply stopped.':error.message);
  }finally{
   if(activeRequest===controller){activeRequest=null;working=false;controls()}

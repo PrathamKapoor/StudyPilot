@@ -1,6 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolve,records} from '../src/facts.js';
+import {labExamOrder,resolve,records} from '../src/facts.js';
+
+test('local ordering compares quoted lab and exam dates without inventing a year',()=>{
+ const question='Which comes first, the lab or the exam?';
+ const source={label:'BIO203',text:'The lab is on March 12. The exam is on March 19.'};
+ assert.deepEqual(labExamOrder(question,resolve(question,[source])).map(row=>[row.type,row.value]),[['lab','March 12'],['exam','March 19']]);
+ for(const text of ['The lab is on March 12.','The lab might be on March 12. The exam is on March 19.',
+  'The lab is on December 30. The exam is on January 2.','The lab is on February 31. The exam is on February 20.',
+  'The lab is on March 12. The lab is on March 14. The exam is on March 19.']){
+  assert.equal(labExamOrder(question,resolve(question,[{...source,text}])),null);
+ }
+});
 import {meetings} from '../src/semester.js';
 
 test('event values stay with the originating clause, including source offsets',()=>{
