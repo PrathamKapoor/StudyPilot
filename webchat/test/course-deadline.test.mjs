@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {catalog,flatten,makeSchedule,makeDatedSchedule} from '../src/curriculum.js';
 import {localDeadline,planBeforeDeadline} from '../src/semester.js';
+import {courseWork} from '../src/course-work.js';
 
 const require=createRequire(import.meta.url);
 const {studyPlan,studyPlanDetails}=require('../../desktop/learning.cjs');
@@ -14,6 +15,14 @@ const windows=[
  {date:'2031-04-08',start:1080,end:1100},
 ];
 const lessons=['first','second','third'].map(id=>({id,title:id,minutes:20}));
+
+test('other course committed blocks are unavailable to the current course',()=>{
+ const a={id:'a',title:'A',modules:[]},b={id:'b',title:'B',modules:[]};
+ const progress={b:{calendar:{result:{blocks:[{date:'2031-04-07',start:1080,end:1100}]}}}};
+ const context=courseWork(a,[b],progress,now);
+ const result=planBeforeDeadline([{id:'a',label:'A',minutes:20}],20,{deadline,windows,busy:context.busy,now});
+ assert.equal(result.blocks[0].date,'2031-04-08');
+});
 
 test('ordinary schedules on both surfaces stop at the deadline and retain lesson order',()=>{
  const web=makeSchedule(lessons,20,{}, {deadline,windows,now});

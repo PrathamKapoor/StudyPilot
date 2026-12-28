@@ -464,6 +464,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       const selected = course(input.courseId, data), current = lesson(selected, input.lessonId);
       const record = selected.progress[current.id] ||= { attempts: [] };
       record.attempts ||= [];
+      if (['complete','answer','difficulty'].includes(input.field) && selected.timetable?.days.some(day=>day.date)) selected.timetable.invalidated=true;
       if (input.field === 'complete') {
         record.complete = input.value === true;
         record.manualComplete = record.complete;

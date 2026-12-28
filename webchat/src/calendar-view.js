@@ -61,7 +61,7 @@ export function mountCalendar(root,getState,course,budget,save,collect,onUpdate=
   const {calendar}=getState();
   const data=collect();
   editor.replaceChildren();rows=[];
-  for(const text of [...data.notes,...data.warnings,...data.busy.map(b=>'Busy · '+b.subject+' · '+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][b.day]+' '+clock(b.start)+'–'+clock(b.end))]){
+  for(const text of [...data.notes,...data.warnings,...data.busy.map(b=>'Busy · '+(b.subject||'Other course')+' · '+(b.date||['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][b.day])+' '+clock(b.start)+'–'+clock(b.end))]){
    const p=document.createElement('p');p.textContent=text;editor.append(p);
   }
   const slot=document.createElement('fieldset');

@@ -22,7 +22,7 @@ function due(row){
 export function courseWork(current,library,progress,now=new Date()){
  const today=localDate(now),minute=now.getHours()*60+now.getMinutes()+Number(!!(now.getSeconds()||now.getMilliseconds()));
  const expired=date=>date.slice(0,10)<today||date.startsWith(today+'T')&&Number(date.slice(11,13))*60+Number(date.slice(14,16))<minute;
- const tasks=[],notes=[],warnings=[],sources=[],dependencies=[];
+ const tasks=[],notes=[],warnings=[],sources=[],dependencies=[],reservations=[];
  let target=current.deadline,previewTarget=current.deadline;
  for(const c of [current,...library.filter(x=>x.id!==current.id)]){
   const state=progress[c.id]||{};
@@ -45,11 +45,15 @@ export function courseWork(current,library,progress,now=new Date()){
   const deadline=deadlines.filter(date=>!expired(date)).sort((a,b)=>(a.length===10?a+'T24:00':a).localeCompare(b.length===10?b+'T24:00':b))[0];
   dependencies.push(c.id);
   if(c===current){target=deadline;previewTarget=deadline||manual||deadlines.sort().at(-1);continue}
+  for(const block of state.calendar?.result?.blocks||[]){
+   if(block.date&&Number.isInteger(block.start)&&Number.isInteger(block.end))
+    reservations.push({date:block.date,start:block.start,end:block.end});
+  }
   for(const [i,m] of c.modules.entries()){
    const lesson=m.lessons.find((l,j)=>!state.lessons?.[i+':'+j]?.passed);
    if(lesson){tasks.push({id:'course-'+c.id,label:c.title+' · '+lesson.title,minutes:lesson.minutes,deadline});break}
   }
  }
- const busy=meetings(sources,warnings);
+ const busy=[...meetings(sources,warnings),...reservations];
  return {tasks,busy,notes,warnings,target,previewTarget,dependencies};
 }
