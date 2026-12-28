@@ -86,3 +86,11 @@ test('quantity and complexity comparisons work beyond the original probes',()=>{
  assert.equal(sorting.status,'conflict');
 });
 
+
+test('repeated legal-size documents remain responsive and detect a late conflict',()=>{
+ const repeated='The queue capacity is at most 10. '.repeat(1400);
+ const start=performance.now();
+ const result=find('What is the queue capacity?', [document('Queue',repeated+' The queue capacity permits 20.')]);
+ assert.equal(result.status,'conflict');
+ assert.ok(performance.now()-start<4000,'large repeated document should not freeze the UI');
+});

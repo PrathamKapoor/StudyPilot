@@ -103,14 +103,28 @@ export function documentEvidence(query,materials,limit=3) {
   hits=hits.filter(row=>dateQuestion.test(row.text)&&dateValue.test(row.text));
   return {status:hits.length?'related':'unsupported',hits:hits.slice(0,limit)};
  }
- const numeric=hits.map(hit=>({hit,claim:numericClaim(hit.text)})).filter(row=>row.claim);
- for(const a of numeric)for(const b of numeric){
-  if(a.hit===b.hit||a.claim.feature!==b.claim.feature)continue;
-  const contextual=tokens(query).filter(word=>!tokens(a.claim.feature).includes(word)&&!['permitted','allowed','valid','maximum','minimum','value'].includes(word));
-  const aWords=new Set(tokens(a.hit.text)),bWords=new Set(tokens(b.hit.text));
-  if(contextual.length&&!contextual.some(word=>aWords.has(word)&&bWords.has(word)))continue;
-  if(a.claim.kind==='maximum'&&b.claim.kind==='asserted'&&b.claim.value>a.claim.value)
-   return {status:'conflict',hits:[a.hit,b.hit]};
+ // For each property and shared query context retain only the tightest upper
+ // bound and largest permitted value. This avoids quadratic comparisons for
+ // documents containing hundreds of repeated passages.
+ const groups=new Map(), featureContexts=new Map(), queryWords=tokens(query);
+ for(const hit of hits){
+  const claim=numericClaim(hit.text);
+  if(!claim)continue;
+  if(!featureContexts.has(claim.feature)){
+   const featureWords=new Set(tokens(claim.feature));
+   featureContexts.set(claim.feature,queryWords.filter(word=>!featureWords.has(word)&&!['permitted','allowed','valid','maximum','minimum','value'].includes(word)));
+  }
+  const contextual=featureContexts.get(claim.feature);
+  const words=new Set(tokens(hit.text));
+  const keys=contextual.length?contextual.filter(word=>words.has(word)):[''];
+  for(const key of keys){
+   const groupKey=claim.feature+'\0'+key,group=groups.get(groupKey)||{};
+   if(claim.kind==='maximum'&&(!group.bound||claim.value<group.bound.value))group.bound={value:claim.value,hit};
+   if(claim.kind==='asserted'&&(!group.asserted||claim.value>group.asserted.value))group.asserted={value:claim.value,hit};
+   if(group.bound&&group.asserted&&group.bound.value<group.asserted.value)
+    return {status:'conflict',hits:[group.bound.hit,group.asserted.hit]};
+   groups.set(groupKey,group);
+  }
  }
  const complexities=hits.map(hit=>({hit,claim:complexityClaim(hit.text,query)})).filter(row=>row.claim);
  const different=complexities.find(row=>row.claim!==complexities[0]?.claim);
