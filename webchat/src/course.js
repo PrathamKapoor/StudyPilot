@@ -206,7 +206,7 @@ async function checkpointSync(mode){
  }catch(problem){if(check())checkpointStatus.textContent=problem.message}
  finally{checkpointButtons.forEach(button=>{button.disabled=false})}
 }
-checkpointButtons[0].onclick=()=>void checkpointSync('save');
+checkpointButtons[0].onclick=()=>void checkpointSync('share');
 checkpointButtons[1].onclick=()=>void checkpointSync('restore');
 checkpointButtons[2].onclick=()=>void checkpointSync('clear');
 function download(name,obj){const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),500)}
