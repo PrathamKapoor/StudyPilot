@@ -87,7 +87,7 @@ export function mountCalendar(root,getState,course,budget,save,collect,onUpdate=
   }
   for(const t of previous.filter(t=>!t.id.startsWith('course-')))taskRow(t);
   [windows.value,commitments.value,work.value]=calendar?.input||getState().pendingWindows||['','',''];
-  $('calendar-status').textContent=calendar?describe(calendar.result):getState().calendarInvalidated?'Your previous timetable is no longer current. Your study windows are retained; review and recommit them.':'Set your available time and daily limit to schedule a review.';
+  $('calendar-status').textContent=getState().calendarInvalidated?'Your previous timetable is no longer current. Review and recommit it.'+(calendar?'\nPrevious\n'+describe(calendar.result):' Your study windows are retained.'):calendar?describe(calendar.result):'Set your available time and daily limit to schedule a review.';
   onUpdate();
  }
  action('Commit timetable',()=>{
@@ -124,6 +124,7 @@ export function mountCalendar(root,getState,course,budget,save,collect,onUpdate=
    '\nPrevious\n'+describe(before.result)+'\nWith review\n'+describe(after.result);
   box.append(detail);
   function set(applied){
+   if(state.calendarInvalidated){$('calendar-status').textContent='Your timetable is stale. Review and recommit it before changing a revision.';return}
    if(applied&&after.cap!==budget()){
     $('calendar-status').textContent='Daily limit changed. Recommit your timetable before applying a review.';
     return;
@@ -151,6 +152,7 @@ export function mountCalendar(root,getState,course,budget,save,collect,onUpdate=
    return;
   }
   if(!state.calendar){$('plan-change').textContent='Open Study plan and commit your available windows before the next check.';return}
+  if(state.calendarInvalidated){$('plan-change').textContent='Your timetable is stale. Review and recommit it before rescheduling.';return}
   if(state.calendar.cap!==budget()){$('plan-change').textContent='Daily limit changed. Recommit your timetable to update available time.';return}
   attempt.deadline=state.calendar.target||attempt.deadline;
   const previousPass=state.attemptLog.findLastIndex(a=>a.topic===attempt.topic&&a.correct);

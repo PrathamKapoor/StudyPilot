@@ -75,13 +75,13 @@ function save(force=false){
    else if(course().sources)kept[active].catalogSources=structuredClone(course().sources);
   }else{ids.delete(active);delete kept[active];purgeThreads([active])}
   const prev=data.custom.find(c=>c.id===active),invalidatedHere=[];
- if(!saved||JSON.stringify([prev?.sources,data.progress?.[active]?.confirmed,data.progress?.[active]?.targetDate,schedulingProgress(data.progress?.[active]?.lessons)])!==
-    JSON.stringify([course().sources,stats().confirmed,stats().targetDate,schedulingProgress(stats().lessons)])){
+ const privateChanged=!saved||JSON.stringify([prev?.sources,data.progress?.[active]?.confirmed,data.progress?.[active]?.targetDate])!==JSON.stringify([course().sources,stats().confirmed,stats().targetDate]);
+ if(privateChanged||JSON.stringify(schedulingProgress(data.progress?.[active]?.lessons))!==JSON.stringify(schedulingProgress(stats().lessons))){
    for(const [id,state] of Object.entries(kept)){
     if(id===active||!state.calendar?.dependencies?.includes(active))continue;
     if(baselineFor(id)===storageEntry(data,id))invalidatedHere.push(id);
     kept[id]={...state};
-    invalidate(kept[id]);
+    invalidate(kept[id],!privateChanged);
    }
   }
   if(custom.length>15)throw Error('Library full');
@@ -90,7 +90,7 @@ function save(force=false){
   else localStorage.setItem(KEY,JSON.stringify(next));
   courseRevisions.set(active,storageEntry(next,active));
   for(const id of invalidatedHere){
-   invalidate(progress[id]);
+   invalidate(progress[id],!privateChanged);
    courseRevisions.set(id,storageEntry(next,id));
   }
   return true;
@@ -113,8 +113,8 @@ function loadSources(){
  document.dispatchEvent(new CustomEvent('studypilot:materials',{detail:course().sources||[]}));
  document.dispatchEvent(new CustomEvent('studypilot:restore-facts',{detail:stats().confirmed||[]}));
 }
-function invalidate(state){
- if(state?.calendar){state.pendingWindows=state.calendar.input;state.calendarInvalidated=true;delete state.calendar;delete state.change}
+function invalidate(state,preserve=false){
+ if(state?.calendar){state.pendingWindows=state.calendar.input;state.calendarInvalidated=true;if(!preserve){delete state.calendar;delete state.change}}
 }
 function reviseSources(sources,keys){
  const state=stats();
