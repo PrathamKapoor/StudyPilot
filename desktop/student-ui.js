@@ -925,7 +925,7 @@ function renderOutline(course, lesson) {
       const glyph = make('span', done ? '✓' : item.id === lesson.id ? '●' : '○');
       glyph.setAttribute('aria-hidden', 'true');
       const label = make('span', item.title);
-      label.append(make('small', done ? item.type + ' · Checkpoint passed' : read ? item.type + ' · Marked read' : locked ? item.type + ' · Prerequisite' : item.type));
+      label.append(make('small', done ? item.type + ' · Checkpoint passed' : read ? item.type + (course.progress[item.id]?.legacyManualCompletion ? ' · Previously marked complete (not assessed)' : ' · Marked read') : locked ? item.type + ' · Prerequisite' : item.type));
       choose.append(glyph, label);
       if (item.id === lesson.id) choose.setAttribute('aria-current', 'step');
       list.append(choose);
@@ -987,6 +987,7 @@ function renderLesson(restore = true) {
   if (lesson.locator) {
     article.append(make('p', (course.syllabusName || 'Local syllabus outline') + ' · ' + lesson.locator, 'muted'));
   }
+  if (record.legacyManualCompletion && record.manualComplete) article.append(make('p', 'Previously marked complete. Your reading is retained; no checkpoint pass was recorded.', 'muted'));
   const rating = select(['Easy', 'About right', 'Hard'], record.difficulty || 'About right');
   rating.onchange = () => run(() => progressChange(course, lesson, 'difficulty', rating.value));
   const ratingRow = field('How did this lesson feel?', rating);

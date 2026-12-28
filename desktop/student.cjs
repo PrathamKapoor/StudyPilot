@@ -92,6 +92,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
           const progress=course.progress[lesson.id];
           if(progress?.complete && (!lesson.quiz || (progress.earnedCompletion !== true && !progress.attempts?.some(attempt=>attempt.correct===true)))) {
             progress.manualComplete=true;
+            progress.legacyManualCompletion=true;
             progress.complete=false;
             delete progress.earnedCompletion;
             delete progress.reviewAt;
@@ -483,6 +484,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       if (input.field === 'complete' || input.field === 'read') {
         // A learner's reading marker is independent of a passed assessment.
         record.manualComplete = input.value === true;
+        if (!record.manualComplete) delete record.legacyManualCompletion;
       } else if (input.field === 'reset-assessment') {
         record.complete = false;
         record.attempts = [];

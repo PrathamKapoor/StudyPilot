@@ -75,7 +75,7 @@ test('unsourced outline reading is never assessed completion, including legacy p
  await profiles.write(profile.id,legacy);profiles.lock(profile.id);
  command=connect();state=(await command('unlock',{id:profile.id,passphrase})).state;
  progress=state.courses[0].progress[lesson.id];
- assert.equal(progress.manualComplete,true);assert.equal(progress.complete,false);
+ assert.equal(progress.manualComplete,true);assert.equal(progress.legacyManualCompletion,true);assert.equal(progress.complete,false);
  await command('lock');command=connect();state=(await command('unlock',{id:profile.id,passphrase})).state;
  assert.equal(state.courses[0].progress[lesson.id].complete,false);
 });
