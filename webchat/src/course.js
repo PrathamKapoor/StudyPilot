@@ -370,8 +370,8 @@ function renderSchedule() {
   let days,feasibility;
   const context=scheduleContext();
   try{
+    if(state.calendarInvalidated)throw Error('Your previous timetable is no longer current. Review and recommit it before previewing a new study plan.');
     if(context.previewTarget){
-      if(state.calendarInvalidated)throw Error('Your previous timetable is no longer current. Review and recommit it before previewing a new study plan.');
       if(context.warnings.length)throw Error(context.warnings.join(' ')+' Review the relevant timetable before computing available time.');
       const savedInput=state.calendar?.input||state.pendingWindows||[];
       const windows=state.calendar?.windows||(savedInput[0]?availability(savedInput[0]):undefined);

@@ -45,11 +45,10 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT / 'pu
         expect(page.locator('#schedule')).not_to_contain_text('Estimated from your daily study limit')
         page.locator('#schedule input[type=date]').fill('2031-04-05')
         page.get_by_role('button', name='Apply target date').click()
-        expect(page.locator('#schedule')).to_contain_text('has passed')
-        expect(page.locator('#schedule')).to_contain_text('0 min planned')
+        expect(page.locator('#schedule')).to_contain_text('Review and recommit')
         assert page.locator('#schedule header').count() == 0
         assert not errors, errors
-        print(f'PASS deadline-aware course preview, fixed commitments and expired target at {width}px', flush=True)
+        print(f'PASS deadline-aware course preview, fixed commitments and stale target review at {width}px', flush=True)
         context.close()
     browser.close()
     server.shutdown()

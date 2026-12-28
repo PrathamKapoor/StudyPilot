@@ -127,6 +127,18 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT / 'pu
     f.click('#tab-plan')
     expect(f.locator('#calendar-status')).to_contain_text('Independent task')
     expect(f.locator('#calendar-status')).not_to_contain_text('no longer current')
+    f.evaluate("""() => {
+      const [key,value]=Object.entries(localStorage).find(([k])=>k.includes('studypilot-courses-v1'));
+      const d=JSON.parse(value), b=d.custom.find(c=>c.title==='HT471 Energy transfer');
+      b.sources=[]; delete b.deadline;
+      d.progress[b.id].confirmed=[]; d.progress[b.id].targetDate='';
+      d.progress[b.id].calendarInvalidated=true;
+      localStorage.setItem(key,JSON.stringify(d));
+    }""")
+    f.reload()
+    f.locator('#course-list').get_by_role('button',name='HT471 Energy transfer',exact=True).click()
+    f.click('#tab-plan')
+    expect(f.locator('#schedule')).to_contain_text('Review and recommit')
     assert not errors,errors
     print('PASS cross-course reservation warning and dependent timetable invalidation after completed lesson and restart')
     browser.close()
