@@ -498,6 +498,7 @@ document.addEventListener('studypilot:transfer',event=>{
   if(plan.remember){consent.add(active);retention()}
   plan.accepted=!plan.remember||save(true);
   if(plan.accepted){
+   document.dispatchEvent(new CustomEvent('studypilot:restore-pins',{detail:plan.pins||[]}));
    history.replaceState(null,'',location.pathname);
    window.opener=null;document.body.hidden=false;
   }

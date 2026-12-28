@@ -1,11 +1,11 @@
 // A presentation-only companion. It tracks the active pane, never the user's text or files.
 export function mountCompanion(customPanes=null){
  const panel=document.querySelector('#pip-companion'),drag=document.querySelector('#pip-drag'),follow=document.querySelector('#pip-follow'),min=document.querySelector('#pip-minimize');
- const panes=customPanes||{chat:'.chat-main',materials:'.chat-sidebar',preview:'.chat-inspector'};
+ const panes=customPanes||{chat:'.chat-main',materials:'.chat-sidebar',preview:'.chat-inspector',history:'.conversation-shelf'};
  let active=Object.keys(panes)[0],pinned=false,compact=false,position={x:0,y:0},gesture=null,modal=null;
  const clamp=(x,y)=>({x:Math.max(8,Math.min(x,innerWidth-panel.offsetWidth-8)),y:Math.max(8,Math.min(y,innerHeight-panel.offsetHeight-8))});
  function place(x,y){position=clamp(x,y);panel.style.left=position.x+'px';panel.style.top=position.y+'px'}
- function anchor(){if(modal||pinned||!panel.isConnected)return;const region=document.querySelector(panes[active]),r=region.getBoundingClientRect();if(!r.width)return;
+ function anchor(){if(modal||pinned||!panel.isConnected)return;const region=document.querySelector(panes[active]);if(!region)return;const r=region.getBoundingClientRect();if(!r.width)return;
  const w=panel.offsetWidth,h=panel.offsetHeight;
  let x=r.right-w-14,y=r.top+74;
  if(active==='materials'){x=r.right+10;y=r.top+120;if(innerWidth<=760){x=r.right-w-10;y=r.top+80}}

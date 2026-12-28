@@ -50,6 +50,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT / 'pu
     def draft(topic,files,due=None,blocked=False):
      p.goto(url+'/study.html');p.set_input_files('#chat-upload',files)
      expect(p.locator('#import-results')).to_contain_text(str(len(files))+' of '+str(len(files)))
+     p.locator('#show-materials').click()
+     p.locator('#chat-files').get_by_role('button',name=files[0]['name'],exact=False).first.click()
+     p.locator('#chat-link').click()
+     expect(p.locator('#chat-count')).to_have_text('1')
+     p.locator('#show-chat-history').click()
      p.locator('#plan-new').click();p.get_by_text('Advanced settings').click()
      p.get_by_label('Learning topic').fill(topic)
      p.get_by_label('Minutes per day').fill('30')
@@ -65,6 +70,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT / 'pu
       f=opened.value
      f.set_default_timeout(5000)
      expect(f.locator('#course-title')).to_have_text(topic)
+     expect(f.locator('#chat-count')).to_have_text('1')
+     expect(f.locator('#chat-links')).to_contain_text(files[0]['name'])
      return f
     f=draft('Records studio',[file('tree.txt','1. Database indexing\nAn index can accelerate data retrieval.')],'2031-04-07')
     f.close()

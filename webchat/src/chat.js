@@ -399,6 +399,22 @@ const lessonTopic=new URLSearchParams(location.search).get('topic');if(lessonTop
 document.addEventListener('studypilot:sources',e=>{
  for(const {label,kind,text} of materials)e.detail.push({label,kind,text});
 });
+// Handoff only pins from selected, still-present files. Never save the pin list
+// with the course or mistake a previous lesson's context for a manual pin.
+const matchesPin=(source,pin)=>
+ (pin.label===source.label||pin.label.startsWith(source.label+' · '))&&source.text.includes(pin.text);
+document.addEventListener('studypilot:collect-pins',({detail:{sources,pins}})=>{
+ for(const {label,text} of links){
+  const pin={label,text};
+  if(!label.startsWith('Lesson · ')&&sources.some(source=>matchesPin(source,pin)&&
+    materials.some(material=>material.label===source.label&&material.text===source.text)))pins.push(pin);
+ }
+});
+document.addEventListener('studypilot:restore-pins',({detail})=>{
+ for(const pin of detail.slice(0,3)){
+  if(pin.text&&materials.some(material=>matchesPin(material,pin)))addLink(pin.label,pin.text);
+ }
+});
 document.addEventListener('studypilot:materials',e=>{
  confirmed.clear();materials=[];selected=null;resetPractice();renderMaterials();
  $('chat-file-text').textContent='';$('chat-file-title').textContent='';$('chat-file-meta').textContent='';

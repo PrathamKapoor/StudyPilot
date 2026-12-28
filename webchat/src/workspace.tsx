@@ -19,6 +19,7 @@ import {starterTopics} from './study-intent.js';
 type ListItem = { id: string; title: string; updated: number };
 type Answers = { topic: string; level: string; minutes: number; deadline: string; syllabus: string };
 type LocalSource = {label:string;kind:string;text:string};
+type LocalPin = {label:string;text:string};
 type PublicIntent = {topic:string;level:string;sourceUrls?:string[]};
 type Outline = {title:string;modules:{id:string;title:string;lessons:{id:string;title:string;minutes:number;objective:string}[]}[]};
 type GeneratedModule = Parameters<typeof materializeHostedCourse>[1][number];
@@ -394,6 +395,12 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
     const scope=learnerScope();
     const stillCurrent=()=>learnerScope()===scope&&(!remember||savedDraft()?.updated===approvedRevision);
     const staleMessage='The learner or saved draft changed. Reopen the planner to review before approving.';
+    const transferDetail=()=>{
+      const sources=approvedDraft.sources??selected;
+      const pins: LocalPin[]=[];
+      document.dispatchEvent(new CustomEvent('studypilot:collect-pins',{detail:{sources,pins}}));
+      return {...approvedDraft,remember,sources,pins,accepted:false,error:''};
+    };
     setProgress('Opening approved course…');
     setError('');
     try {
@@ -406,7 +413,7 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
         const html=await response.text();
         if(!html.includes('/dist/course.js'))throw Error('Course unavailable');
         if(!stillCurrent()){setProgress('');setError(staleMessage);return;}
-        const detail={...approvedDraft,remember,sources:approvedDraft.sources??selected,sameTab:true,accepted:false,error:''};
+        const detail={...transferDetail(),sameTab:true};
         // Reuse the same in-memory transfer contract. No draft in storage or the URL.
         history.replaceState(null,'','/course.html#transfer-'+id);
         window.dispatchEvent(new Event('studypilot:leave'));
@@ -441,7 +448,7 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
         clearTimeout(timer);
         window.removeEventListener(ready,receive);
         if(!stillCurrent()){child.close();setProgress('');setError(staleMessage);return;}
-        const detail={...approvedDraft,remember,sources:approvedDraft.sources??selected,accepted:false,error:''};
+        const detail=transferDetail();
         child.document.dispatchEvent(new CustomEvent('studypilot:transfer',{detail}));
         if(!detail.accepted){child.close();setProgress('');setError(detail.error||'Course transfer failed. Review the draft.');return}
         if(remember&&!approvedDraft.keepPlanner)try{removeSaved()}catch{setError('Could not remove the saved draft.')}
