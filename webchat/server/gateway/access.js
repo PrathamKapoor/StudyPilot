@@ -89,14 +89,17 @@ export function memoryGate({ now = Date.now, perMinute = 6, daily = 100 } = {}) 
   };
 }
 
-export function createQuota(env, connect = neon) {
+const DETAIL_REDISCOVERY_MS = 60_000;
+
+export function createQuota(env, connect = neon, now = Date.now) {
   const url = env.NEON_DATABASE_URL || env.STUDYPILOT_NEON_DATABASE_URL, secret = env.STUDYPILOT_QUOTA_SUBJECT_KEY;
   if (!url && env.STUDYPILOT_GATEWAY_MODE === 'development') return memoryGate();
   if (!url || typeof secret !== 'string' || secret.length < 32) throw unavailable();
   const database = new URL(url);
   if (database.protocol !== 'postgresql:' || !database.hostname.endsWith('.neon.tech')) throw unavailable();
   const sql = connect(url);
-  let detailedAdmission = true;
+  let detailRetryAt = 0;
+  let rediscovering = false;
   const subjectHash = value => createHmac('sha256', secret).update(value).digest('hex');
   const execute = async (statement, args, optional = false) => {
     try { return await sql.query(statement, args, { fetchOptions: { signal: AbortSignal.timeout(6500) } }); }
@@ -132,10 +135,16 @@ export function createQuota(env, connect = neon) {
     },
     async reserve(subject, id) {
       const args = [subjectHash(subject), id];
-      if (detailedAdmission) {
-        const rows = await execute('select studypilot_gateway.reserve_detail($1, $2::uuid) as result', args, true);
-        if (rows) return checkResult(rows[0]?.result?.reason, rows[0]?.result?.retryAfterSeconds);
-        detailedAdmission = false;
+      if (detailRetryAt === 0 || (!rediscovering && now() >= detailRetryAt)) {
+        const isRediscovery = detailRetryAt !== 0;
+        if (isRediscovery) rediscovering = true;
+        try {
+          const rows = await execute('select studypilot_gateway.reserve_detail($1, $2::uuid) as result', args, true);
+          detailRetryAt = rows ? 0 : now() + DETAIL_REDISCOVERY_MS;
+          if (rows) return checkResult(rows[0]?.result?.reason, rows[0]?.result?.retryAfterSeconds);
+        } finally {
+          if (isRediscovery) rediscovering = false;
+        }
       }
       const [row] = await execute('select studypilot_gateway.reserve($1, $2::uuid) as result', args);
       checkResult(row?.result);

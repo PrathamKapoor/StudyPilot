@@ -150,15 +150,24 @@ test('only known admission intervals reach the HTTP Retry-After header', async (
 test('quota tolerates the old admission function but never retries known database failures', async () => {
   const env = { NEON_DATABASE_URL: 'postgresql://fake@ep-local.neon.tech/fake', STUDYPILOT_QUOTA_SUBJECT_KEY: 'a'.repeat(40) };
   const calls = [];
+  let now = 100;
+  let migrated = false;
   const fallback = createQuota(env, () => ({ async query(statement) {
     const detail = statement.includes('reserve_detail');
     calls.push(detail);
+    if (detail && migrated) return [{ result: { reason: 'global_limited', retryAfterSeconds: 17 } }];
     if (detail) throw Object.assign(Error(), { code: '42883' });
     return [{ result: 'limited' }];
-  } }));
+  } }), () => now);
   await assert.rejects(fallback.reserve('test', randomUUID()), error => error.code === 'rate_limit' && !Object.hasOwn(error, 'retryAfterSeconds'));
+  migrated = true;
+  now += 59_999;
   await assert.rejects(fallback.reserve('test', randomUUID()), { code: 'rate_limit' });
   assert.deepEqual(calls, [true, false, false]);
+  now++;
+  await assert.rejects(fallback.reserve('test', randomUUID()), { code: 'global_request_limit', retryAfterSeconds: 17 });
+  await assert.rejects(fallback.reserve('test', randomUUID()), { code: 'global_request_limit', retryAfterSeconds: 17 });
+  assert.deepEqual(calls, [true, false, false, true, true]);
 
   const denied = createQuota(env, () => ({ async query(statement) {
     assert.match(statement, /reserve_detail/);
