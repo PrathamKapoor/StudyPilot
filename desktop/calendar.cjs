@@ -8,16 +8,39 @@ function commit(data, course, input, now = new Date()) {
   if (!windows.length || windows.some(w => w.date < localDate(now))) throw Error('Add a current or future study window.');
   const terms = (data.academic?.semesters || []).filter(term => !term.archived);
   const minute = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+  const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const examTime = row => {
+    const {time,zone:printedZone} = row.evidence || {};
+    if (!time || (printedZone && !(
+      printedZone==='IST' && ['Asia/Kolkata','Asia/Calcutta'].includes(zone) ||
+      ['UTC','GMT'].includes(printedZone) && ['UTC','Etc/UTC','GMT'].includes(zone)
+    ))) return '';
+    return time.padStart(5,'0');
+  };
   const busy = terms.flatMap(term => term.timetable.map(row => ({
     day: (days.indexOf(row.day) + 1) % 7, start: minute(row.start), end: minute(row.end)
   })));
+  for (const row of terms.flatMap(term=>term.deadlines)) {
+    if (row.kind === 'Holiday' || row.kind === 'Exam' && row.evidence) {
+      const time = row.kind === 'Exam' ? examTime(row) : '';
+      busy.push({date:row.date,start:time ? minute(time) : 0,end:1440});
+    }
+  }
   const overdue = new Set();
-  const deadline = item => {
+  const relevantDeadlines = item => {
     const subject = item.academicSubject;
-    const dates = terms.filter(term => term.id === subject?.semesterId)
-      .flatMap(term => term.deadlines.filter(d => d.subjectId === subject.subjectId && d.date >= localDate(now)).map(d => d.date));
+    return terms.filter(term=>term.id===subject?.semesterId)
+      .flatMap(term=>term.deadlines.filter(row=>row.subjectId===subject.subjectId&&row.date>=localDate(now)));
+  };
+  const deadline = item => {
+    const dates = relevantDeadlines(item).map(row=>{
+      const time = row.kind==='Exam' ? examTime(row) : '';
+      return time ? row.date+'T'+time : row.date;
+    });
     if (item.deadline && item.deadline < localDate(now)) overdue.add(item.title);
-    return [item.deadline, ...dates].filter(date=>date && date>=localDate(now)).sort()[0];
+    const current = localDate(now)+'T'+String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+    return [item.deadline, ...dates].filter(date=>date && (date.includes('T') ? date>current : date>=localDate(now)))
+      .sort((a,b)=>(a.length===10?a+'T24:00':a).localeCompare(b.length===10?b+'T24:00':b))[0];
   };
   const tasks = [];
   for (const other of data.courses) {
@@ -25,7 +48,10 @@ function commit(data, course, input, now = new Date()) {
     const next = other.modules.flatMap(m => m.lessons).find(l => !other.progress[l.id]?.complete);
     if (next) tasks.push({id:other.id, label:other.title+' · '+next.title, minutes:next.minutes, deadline:deadline(other)});
   }
-  const plan = {windows, busy, tasks, cap:course.minutes, target:deadline(course), input:input.windows};
+  const citedExam = relevantDeadlines(course).find(row=>row.evidence &&
+    [row.date,row.date+'T'+examTime(row)].includes(deadline(course)));
+  const examCitation = citedExam ? `Approved exam ${citedExam.date} · ${citedExam.evidence.location}` : '';
+  const plan = {windows, busy, tasks, cap:course.minutes, target:deadline(course), input:input.windows, examCitation};
   const result = allocate(plan, now);
   const notice = overdue.size ? 'Past target omitted · '+[...overdue].join(', ')+'\n' : '';
   course.calendar = {...plan, result, notice, summary:notice+describe(result)};
@@ -51,7 +77,7 @@ function checkpoint(course, lesson, record, now = new Date()) {
       misses:record.attempts.length-1-record.attempts.findLastIndex(a => a.correct)}, now);
     after.summary = (before.notice||'')+describe(after.result);
     course.revision = {lessonId:lesson.id, before, after, applied:false,
-      evidence:[lesson.title,lesson.locator,lesson.quiz.explanation].filter(Boolean).join(' · ')};
+      evidence:[lesson.title,lesson.locator,lesson.quiz.explanation,before.examCitation].filter(Boolean).join(' · ')};
   } catch {
     course.calendar = {input:before.input, summary:'Recommit your availability to replace expired deadlines.'};
   }

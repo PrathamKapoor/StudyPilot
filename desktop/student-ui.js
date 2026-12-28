@@ -1490,10 +1490,36 @@ function semesterDetail(root, term) {
         $('dialog').close(); openView('semester');
       }, 'primary'));
   }));
+  if (term.subjects.some(row => row.code)) root.append(button('Import examination notice', () => examNoticeDialog(term)));
   for (const row of [...term.deadlines].sort((a, b) => a.date.localeCompare(b.date))) root.append(make('p', row.date + ' · ' + row.kind + ' · ' + row.title),
+    ...(row.evidence ? [make('p', row.evidence.location + ' · ' + row.evidence.quote, 'muted')] : []),
+    ...(row.previous?.length ? [make('p', 'Superseded dates · ' + row.previous.map(item=>item.date).join(', '), 'muted')] : []),
     button('Remove ' + row.title, () => confirmAction('Remove calendar item?', row.title, 'Remove item', async () => {
       await update('semester-deadline-delete', { id: term.id, deadlineId: row.id }); openView('semester');
     })));
+}
+function examNoticeDialog(term) {
+  const subject = select(term.subjects.filter(row=>row.code).map(row=>[row.id, `${row.code} · ${row.name}`]));
+  modal('Import examination notice', field('Subject',subject), button('Choose local notice', async () => {
+    const preview = await action('exam-notice-preview', { id:term.id, subjectId:subject.value });
+    if (!preview) return;
+    const options = make('section');
+    for (const [index, row] of preview.dates.entries()) {
+      options.append(make('p', [row.date,row.time,row.zone,row.location].filter(Boolean).join(' · ')),
+        make('blockquote',row.quote),button(`Review ${row.date}`,()=>{
+          const existing=preview.current.find(item=>row.supersedes&&row.supersedes===item.evidence?.notice);
+          const otherDates=preview.current.map(item=>item.date).join(', ');
+          modal('Approve examination date', make('p', `${preview.subjectName} · ${row.date}`),make('p',row.location),make('blockquote',row.quote),
+            ...(existing ? [make('p', `This correction replaces the approved ${existing.date} examination date.`)] :
+              otherDates ? [make('p', `Other dates already saved for this subject: ${otherDates}. This adds a separate examination.`)] : []),
+            button(existing?'Confirm corrected examination date':'Confirm examination date',async()=>{
+              await update('exam-notice-approve',{key:preview.key,index,approved:true,replace:Boolean(existing)});
+              $('dialog').close();openView('semester');
+            },'primary'));
+        }));
+    }
+    modal('Review examination notice', make('p','Confirm a date before it changes the academic calendar.'), options);
+  },'primary'));
 }
 async function timetableReview(term, value, name) {
   const draftCsv = area(value, 45000, 12), output = make('section');

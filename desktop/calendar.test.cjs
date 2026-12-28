@@ -4,6 +4,19 @@ const {commit,checkpoint,decide,invalidate}=require('./calendar.cjs');
 const academic=require('./academic.cjs');
 const {buildDraft}=require('./learning.cjs');
 
+test('native review uses a confirmed exam time and cites its approved notice',()=>{
+ const now=new Date(2031,3,6,12);
+ const course={id:'course',title:'Thermodynamics',minutes:30,academicSubject:{semesterId:'term',subjectId:'s'}};
+ const term={id:'term',timetable:[],deadlines:[{subjectId:'s',date:'2031-04-08',kind:'Exam',
+  evidence:{time:'18:30',location:'R8.pdf · page 1'}}]};
+ const data={courses:[course],academic:{semesters:[term]}};
+ commit(data,course,{windows:'2031-04-08 18:15 19:00'},now);
+ const lesson={id:'l',title:'Thermodynamics',locator:'Reference PDF',quiz:{explanation:'Work leaves the system.'}};
+ checkpoint(course,lesson,{attempts:[{correct:false}]},now);
+ assert.match(course.revision.evidence,/R8\.pdf/);
+ assert.match(course.revision.after.summary,/18:15–18:30/);
+});
+
 test('quoted class and earlier work survive decline, apply, undo and serialized restore',()=>{
  const now=new Date(2031,3,6,12);
  const term={timetable:[],subjects:[],versions:[],deadlines:[]};

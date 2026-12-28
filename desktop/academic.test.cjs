@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { approveTimetable, timetablePreview, policyPreview, approvePolicy, searchAcademic, academic, studyWeek } = require('./academic.cjs');
+const { approveTimetable, timetablePreview, examNoticePreview, approveExamNotice, policyPreview, approvePolicy, searchAcademic, academic, studyWeek } = require('./academic.cjs');
 
 test('approved replacements preserve subject identity and reject unreconciled timetable conflicts', () => {
   const term = { timetable: [], subjects: [], versions: [], deadlines: [] };
@@ -21,6 +21,29 @@ test('approved replacements preserve subject identity and reject unreconciled ti
   assert.equal(studyWeek(term, [{ title: 'Algorithms', progress: {}, modules: [{ lessons: [{ id: 'l', title: 'AVL',
     minutes: 25, requires: [] }] }] }], 30, new Date(2026, 9, 5))[0].time, '19:00');
   assert.throws(() => timetablePreview('Subject,Day,Start,End\n"Broken,Monday,17:00,18:00', 'broken.csv'), /unclosed/);
+});
+
+test('an exam notice correction retains its source, replaces only the approved date and rejects stale dates', () => {
+  const term = {id:'term',timetable:[],subjects:[{id:'thermal',name:'Thermodynamics',code:'HT471'}],deadlines:[]};
+  const file = { name:'R7.pdf', text:'[Page 1]\nR7 issued 1 April 2031. HT471 exam on 10 April 2031.' };
+  const first = examNoticePreview(term,'thermal',file);
+  assert.equal(first.dates[0].date,'2031-04-10');
+  assert.throws(()=>approveExamNotice(term,first,{index:0,approved:false}),/approve/);
+  approveExamNotice(term,first,{index:0,approved:true});
+  const original = structuredClone(term.deadlines[0]);
+  const corrected = examNoticePreview(term,'thermal', {name:'R8.pdf',text:'R8 issued 3 April 2031. Correction to R7. HT471 exam moved to 8 April 2031 at 18:30.'});
+  assert.throws(()=>approveExamNotice(term,corrected,{index:0,approved:true}),/supersedes/);
+  approveExamNotice(term,corrected,{index:0,approved:true,replace:true});
+  assert.equal(term.deadlines.length,1);
+  assert.equal(term.deadlines[0].id,original.id);
+  assert.equal(term.deadlines[0].date,'2031-04-08');
+  assert.equal(term.deadlines[0].evidence.time,'18:30');
+  assert.match(term.deadlines[0].evidence.location,/R8\.pdf/);
+  assert.deepEqual(term.deadlines[0].previous,[{date:original.date,evidence:original.evidence}]);
+  assert.throws(()=>approveExamNotice(term,corrected,{index:0,approved:true,replace:true}),/changed/);
+  assert.throws(()=>approveExamNotice(term,examNoticePreview(term,'thermal',file),{index:0,approved:true}),/superseded/);
+  assert.throws(()=>examNoticePreview(term,'thermal',{name:'bad',text:'HT471 exam on 31 February 2031.'}),/No clear/);
+  assert.throws(()=>examNoticePreview(term,'thermal',{...file,truncated:true}),/shortened/);
 });
 
 test('only approved policy fields and retained local memory are searchable', () => {

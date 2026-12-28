@@ -24,6 +24,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
   const { gatewayUrl, authUrl, authOrigin } = onlineServices(packaged);
   const sharedDemoAvailable = () => !packaged && hostedAvailable();
   let hostedAuth = null, policyTicket = null, activity = null, gatewayThreadId = null;
+  let noticeTicket = null;
   let pendingHosted = null;
   try { hostedAuth = createHostedAuth(authUrl, authOrigin); } catch {}
   win.on?.('blur', () => { studySession = null; });
@@ -121,7 +122,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     },
     lock: () => {
       pending?.controller.abort(); gatewayPending?.abort(); cloudToken = null; pendingHosted = null; hostedAuth?.clear(); ticket = null; studySession = null;
-      activity = policyTicket = null;
+      activity = policyTicket = noticeTicket = null;
       if (active) profiles.lock(active.id);
       active = null; discoveries.clear(); return true;
     },
@@ -160,6 +161,25 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       calendar.invalidate(data);
       term.deadlines = term.deadlines.filter(row => row.id !== input.deadlineId);
     }, true),
+    'exam-notice-preview': async input => {
+      const profile = requireActive();
+      academicStore.subject(academicStore.semester(profile.state, input.id), input.subjectId);
+      noticeTicket = null;
+      const material = await pickMaterial('Choose an exam notice');
+      if (!material) return null;
+      if (active !== profile) throw Error('The local profile changed. Open the notice again.');
+      const preview = academicStore.examNoticePreview(academicStore.semester(profile.state, input.id), input.subjectId, material);
+      noticeTicket = { key: randomUUID(), profile, semesterId: input.id, preview, expires:Date.now()+300000 };
+      return { ...preview, key:noticeTicket.key };
+    },
+    'exam-notice-approve': input => update(data => {
+      if (noticeTicket?.key !== input.key || noticeTicket.profile !== active || Date.now() >= noticeTicket.expires) {
+        throw Error('The notice review expired. Open the document again.');
+      }
+      const term = academicStore.semester(data, noticeTicket.semesterId);
+      if (academicStore.approveExamNotice(term, noticeTicket.preview, input)) calendar.invalidate(data);
+      noticeTicket = null;
+    }),
     'policy-preview': async input => {
       academicStore.subject(academicStore.semester(state(), input.semesterId), input.subjectId);
       const original = await pickMaterial('Choose a subject policy or syllabus');

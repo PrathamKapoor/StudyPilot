@@ -1,6 +1,8 @@
 'use strict';
 const { randomUUID, createHash } = require('node:crypto');
 const { text } = require('./learning.cjs');
+const { records } = require('../webchat/src/facts.js');
+const { validDay } = require('../webchat/src/semester.js');
 
 const profileFields = ['preferredName', 'university', 'college', 'programme', 'specialization', 'year', 'semester',
   'goals', 'language', 'style', 'availability', 'proficiency', 'accessibility'];
@@ -30,6 +32,65 @@ function saveSemester(data, fields) {
     .map(key => [key, text(fields[key] || '', 150, key === 'title')]));
   if (current) Object.assign(current, patch);
   else records.push({ ...patch, id: randomUUID(), archived: false, subjects: [], timetable: [], versions: [], deadlines: [] });
+}
+
+const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+function explicitNoticeDate(value) {
+  const checked = iso => { try { validDay(iso); return iso; } catch { return ''; } };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return checked(value);
+  const forward = /^(\d{1,2}) ([a-z]+) (\d{4})$/i.exec(value);
+  const reverse = /^([a-z]+) (\d{1,2}),? (\d{4})$/i.exec(value);
+  if (!forward && !reverse) return '';
+  const [, day, month, year] = forward || [null, reverse[2], reverse[1], reverse[3]];
+  const index = monthNames.indexOf(month.slice(0, 3).toLowerCase());
+  if (index < 0) return '';
+  const iso = `${year}-${String(index + 1).padStart(2, '0')}-${day.padStart(2, '0')}`;
+  return checked(iso);
+}
+function examNoticePreview(term, subjectId, material) {
+  const course = subject(term, subjectId);
+  const code = course.code.toUpperCase().replace(/[- ]/g, '');
+  if (!code) throw Error('The selected subject needs a course code before importing an exam notice.');
+  if (material.truncated) throw Error('The notice was shortened during extraction. Import the relevant pages without truncating them.');
+  const source = { label: text(material.name, 150, true), text: text(material.text, 45000, true) };
+  const dates = records([source]).flatMap(row => {
+    if (row.type !== 'exam' || row.subject !== code || row.uncertain) return [];
+    const date = explicitNoticeDate(row.value);
+    if (!date) return [];
+    return [{ date, time: row.time || '', zone: row.zone || '', notice: row.notice,
+      supersedes: row.supersedes || '', location: row.location, quote: row.text.slice(0, 600) }];
+  });
+  if (!dates.length || dates.length > 12) throw Error('No clear, dated exam notice for this subject matches this file. Use a relevant excerpt or enter the date manually.');
+  const current = term.deadlines.filter(row => row.kind === 'Exam' && row.subjectId === course.id);
+  return { subjectId: course.id, subjectName: course.name, dates, current,
+    revision: JSON.stringify(current.map(row => [row.id, row.date, row.evidence?.notice])) };
+}
+function approveExamNotice(term, preview, input) {
+  if (input.approved !== true || !Number.isInteger(input.index) || !preview.dates[input.index]) {
+    throw Error('Select and explicitly approve one dated exam notice.');
+  }
+  const current = term.deadlines.filter(row => row.kind === 'Exam' && row.subjectId === preview.subjectId);
+  if (preview.revision !== JSON.stringify(current.map(row => [row.id, row.date, row.evidence?.notice]))) {
+    throw Error('The exam calendar changed. Reopen the notice and review the current dates.');
+  }
+  const selected = preview.dates[input.index];
+  if (selected.notice && current.some(row=>row.previous?.some(item=>item.evidence?.notice===selected.notice))) {
+    throw Error('A confirmed correction has already superseded this notice.');
+  }
+  const existing = current.find(row => selected.notice && selected.notice === row.evidence?.notice && selected.date === row.date);
+  if (existing) return false;
+  const latest = current.filter(row => selected.supersedes && row.evidence?.notice === selected.supersedes);
+  if (latest.length > 1) throw Error('More than one existing exam uses that notice number. Resolve the duplicates first.');
+  const replaced = latest[0];
+  if (replaced && input.replace !== true) throw Error('Confirm that this notice supersedes the approved exam date.');
+  if (!replaced && term.deadlines.length >= 200) throw Error('Remove an old calendar item before adding another.');
+  const {date, ...evidence} = selected;
+  const row = { id: replaced?.id || randomUUID(), title: `${preview.subjectName} exam`.slice(0,150),
+    date, kind: 'Exam', subjectId: preview.subjectId, evidence,
+    previous: replaced ? [...(replaced.previous || []), {date:replaced.date,evidence:replaced.evidence}].slice(-8) : [] };
+  if (replaced) Object.assign(replaced,row);
+  else term.deadlines.push(row);
+  return true;
 }
 function parseCsv(value) {
   const rows = require('../webchat/src/timetable.js').csvRows(value);
@@ -235,4 +296,4 @@ function studyWeek(term, courses, minutes = 30, now = new Date(), window = {star
   return blocks;
 }
 module.exports = { profileFields, days, academic, semester, subject, saveLearner, saveSemester, timetablePreview,
-  approveTimetable, policyPreview, approvePolicy, searchAcademic, studyWeek };
+  approveTimetable, examNoticePreview, approveExamNotice, policyPreview, approvePolicy, searchAcademic, studyWeek };
