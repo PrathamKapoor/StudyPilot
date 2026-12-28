@@ -1499,7 +1499,8 @@ function semesterDetail(root, term) {
     })));
 }
 function examNoticeDialog(term) {
-  const subject = select(term.subjects.filter(row=>row.code).map(row=>[row.id, `${row.code} · ${row.name}`]));
+  const eligible = term.subjects.filter(row=>row.code);
+  const subject = select(eligible.map(row=>[row.id, `${row.code} · ${row.name}`]),eligible[0].id);
   modal('Import examination notice', field('Subject',subject), button('Choose local notice', async () => {
     const preview = await action('exam-notice-preview', { id:term.id, subjectId:subject.value });
     if (!preview) return;

@@ -20,7 +20,7 @@ function commit(data, course, input, now = new Date()) {
   const busy = terms.flatMap(term => term.timetable.map(row => ({
     day: (days.indexOf(row.day) + 1) % 7, start: minute(row.start), end: minute(row.end)
   })));
-  for (const row of terms.flatMap(term=>term.deadlines)) {
+  for (const row of terms.flatMap(term=>term.deadlines || [])) {
     if (row.kind === 'Holiday' || row.kind === 'Exam' && row.evidence) {
       const time = row.kind === 'Exam' ? examTime(row) : '';
       busy.push({date:row.date,start:time ? minute(time) : 0,end:1440});
@@ -30,7 +30,7 @@ function commit(data, course, input, now = new Date()) {
   const relevantDeadlines = item => {
     const subject = item.academicSubject;
     return terms.filter(term=>term.id===subject?.semesterId)
-      .flatMap(term=>term.deadlines.filter(row=>row.subjectId===subject.subjectId&&row.date>=localDate(now)));
+      .flatMap(term=>(term.deadlines || []).filter(row=>row.subjectId===subject.subjectId&&row.date>=localDate(now)));
   };
   const deadline = item => {
     const dates = relevantDeadlines(item).map(row=>{

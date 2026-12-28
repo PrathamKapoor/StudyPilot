@@ -21,6 +21,10 @@ test('approved replacements preserve subject identity and reject unreconciled ti
   assert.equal(studyWeek(term, [{ title: 'Algorithms', progress: {}, modules: [{ lessons: [{ id: 'l', title: 'AVL',
     minutes: 25, requires: [] }] }] }], 30, new Date(2026, 9, 5))[0].time, '19:00');
   assert.throws(() => timetablePreview('Subject,Day,Start,End\n"Broken,Monday,17:00,18:00', 'broken.csv'), /unclosed/);
+  const range = timetablePreview('Course,Day,Time,Code,Room,Faculty\nAlgorithms,Monday,12:00 pm–1:15 pm,ADS,L2,Faculty A','range.csv');
+  assert.deepEqual(range.rows.map(row=>[row.subject,row.start,row.end,row.code,row.room,row.faculty]),
+    [['Algorithms','12:00','13:15','ADS','L2','Faculty A']]);
+  assert.throws(()=>timetablePreview('Course,Day,Time\nAlgorithms,Monday,12:00 pm','bad.csv'),/both start and end/);
 });
 
 test('an exam notice correction retains its source, replaces only the approved date and rejects stale dates', () => {

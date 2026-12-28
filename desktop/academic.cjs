@@ -57,7 +57,7 @@ function examNoticePreview(term, subjectId, material) {
     if (row.type !== 'exam' || row.subject !== code || row.uncertain) return [];
     const date = explicitNoticeDate(row.value);
     if (!date) return [];
-    return [{ date, time: row.time || '', zone: row.zone || '', notice: row.notice,
+    return [{ date, time: row.time || '', zone: row.zone?.toUpperCase() || '', notice: row.notice,
       supersedes: row.supersedes || '', location: row.location, quote: row.text.slice(0, 600) }];
   });
   if (!dates.length || dates.length > 12) throw Error('No clear, dated exam notice for this subject matches this file. Use a relevant excerpt or enter the date manually.');
@@ -93,18 +93,19 @@ function approveExamNotice(term, preview, input) {
   return true;
 }
 function parseCsv(value) {
-  const rows = require('../webchat/src/timetable.js').csvRows(value);
+  const { csvRows, timetable } = require('../webchat/src/timetable.js');
+  const rows = csvRows(value);
   const invalid = rows.find(row => row.invalid);
   if (invalid) throw Error('Invalid or unclosed CSV quotation at row ' + invalid.line + '.');
-  const records = rows.map(row => row.fields);
-  const headers = records.shift()?.map(header => normalized(header.replace(/^\uFEFF/, '')));
-  if (!headers || !['subject', 'day', 'start', 'end'].every(key => headers.includes(key)) || new Set(headers).size !== headers.length) {
-    throw Error('Use CSV headings Subject, Day, Start and End. Optional headings are Code, Faculty, Room, Type, Batch and Elective.');
+  const parsed = timetable(value);
+  if (!parsed) {
+    throw Error('Use CSV headings Subject or Course, Day, and either Start and End or a Time range.');
   }
-  return records.map((values, index) => {
-    if (values.length !== headers.length) throw Error('CSV row ' + rows[index+1].line + ' has the wrong number of fields.');
-    return Object.fromEntries(headers.map((key, i) => [key, values[i]]));
-  });
+  if (parsed.errors.length) throw Error(parsed.errors.join('. '));
+  const format = minute => String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
+  return parsed.entries.map(({row,start,end})=>({
+    ...Object.fromEntries(parsed.headers.map((key,index)=>[key,row.fields[index]])),start:format(start),end:format(end),
+  }));
 }
 function parseIcs(value) {
   const rows = [];
