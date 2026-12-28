@@ -1,3 +1,5 @@
+import {lessonPacks} from './lesson-packs.js';
+
 // Original introductory course content. Each lesson has a worked example and assessed concept.
 const lesson=(title,minutes,objective,body,example,question,choices,correct,explanation)=>({title,minutes,objective,body,example,quiz:{question,choices,correct,explanation}});
 export const catalog=[
@@ -60,7 +62,8 @@ export const catalog=[
  ]},{title:'Multiple qubits',lessons:[
  lesson('Tensor products',30,'Represent two independent qubits.','The joint state space of two qubits has four computational basis states. The tensor product combines independent states; not every joint state can be factored this way.','|0⟩ ⊗ |1⟩ = |01⟩.','What is the state-vector dimension for three qubits?',['3','6','8','9'],2,'The dimension is 2³=8.'),
  lesson('Entanglement',30,'Recognize a Bell state.','Entanglement describes a joint state that cannot be written as a product of individual states. H on a control followed by CNOT produces the Bell state (|00⟩+|11⟩)/√2 from |00⟩.','Measuring both qubits of that Bell state in the computational basis gives 00 or 11 with equal probability.','Which outcomes are possible in a computational basis measurement of this Bell state?',['00 and 11','01 and 10','All four equally','00 only'],0,'The state has nonzero amplitudes only for 00 and 11.')
- ]}]}
+ ]}]},
+ ...lessonPacks,
 ];
 export function flatten(course){return course.modules.flatMap((m,mi)=>m.lessons.map((l,li)=>({...l,id:mi+':'+li,module:m.title,moduleIndex:mi})))}
 export function makeSchedule(lessons, minutesPerDay, progress = {}) {

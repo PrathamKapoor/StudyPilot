@@ -1,6 +1,15 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {catalog,flatten,makeSchedule,validateCourse,grade} from '../src/curriculum.js';
-test('all original courses are valid and every lesson has an answer and explanation',()=>{for(const c of catalog){assert.equal(validateCourse(c),c);const lessons=flatten(c);assert.ok(lessons.length>=4);assert.equal(new Set(lessons.map(l=>l.id)).size,lessons.length);for(const l of lessons){assert.equal(grade(l,l.quiz.correct).passed,true);assert.equal(grade(l,(l.quiz.correct+1)%4).passed,false)}}});
+import {authoredPractice,lessonPacks,packReferences} from '../src/lesson-packs.js';
+test('all original courses are valid and every lesson has an answer and explanation',()=>{for(const c of catalog){assert.equal(validateCourse(c),c);const lessons=flatten(c);assert.ok(lessons.length>=(lessonPacks.includes(c)?1:4));assert.equal(new Set(lessons.map(l=>l.id)).size,lessons.length);for(const l of lessons){assert.equal(grade(l,l.quiz.correct).passed,true);assert.equal(grade(l,(l.quiz.correct+1)%l.quiz.choices.length).passed,false)}}});
+test('each authored pack provides subject-specific practice and a trusted reading link', () => {
+  for (const course of lessonPacks) for (const lesson of flatten(course)) {
+    const practice = authoredPractice(lesson);
+    assert.ok(practice.independent && practice.guided && practice.mastery);
+    assert.equal(new URL(packReferences[practice.reference][1]).protocol, 'https:');
+    assert.equal(authoredPractice({...lesson, body: 'Updated by a learner.'}), null);
+  }
+});
 test('schedule groups remaining lessons to match available time',()=>{const ls=flatten(catalog[0]);const days=makeSchedule(ls,60,{'0:0':{passed:true}});assert.equal(days.flatMap(d=>d.lessons).length,ls.length-1);assert.ok(days.every(d=>d.minutes<=60));assert.ok(days.flatMap(d=>d.lessons).every(l=>l.id!=='0:0'));});
 test('long lessons keep their identity and fit the daily budget across sessions', () => {
   const lessons = [{ id: 'a', minutes: 10 }, { id: 'b', minutes: 45 },

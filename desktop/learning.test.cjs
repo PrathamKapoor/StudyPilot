@@ -22,6 +22,17 @@ test('drafts contain substantive lessons, stable prerequisite order and bounded 
   }
 });
 
+test('a single-lesson pack opens offline with authored practice and a graded checkpoint', () => {
+  for (const topic of ['Operating Systems', 'Software Engineering', 'Research Methodology',
+    'Human-Computer Interaction', 'Economics', 'Marine Ecology', 'Linguistics', 'Cartography']) {
+    const draft = cleanCourse(buildDraft({ topic, minutes: 20 }));
+    assert.equal(draft.modules.length, 1, topic);
+    const [lesson] = draft.modules[0].lessons;
+    assert.ok(lesson.practice?.independent && lesson.practice?.mastery, topic);
+    assert.ok(lesson.body.length > 200 && lesson.quiz && lesson.sources.length, topic);
+  }
+});
+
 test('syllabus draft preserves learner text and does not invent an assessment', () => {
   const draft = buildDraft({ topic: 'Ocean currents', syllabus: 'Surface currents\nDeep circulation' });
   assert.deepEqual(draft.modules[0].lessons.map(lesson => lesson.title), ['Surface currents', 'Deep circulation']);

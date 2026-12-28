@@ -1,10 +1,15 @@
 'use strict';
 const { randomUUID } = require('node:crypto');
 const { matchLibrary, glossaryTopics, grounded } = require('../webchat/src/planning.js');
+const { authoredPractice, packReferences } = require('../webchat/src/lesson-packs.js');
 const { recommendedMinutes } = require('./adaptive.cjs');
 const accessDate = '2026-12-25';
 const physics = 'https://openstax.org/books/university-physics-volume-2/pages/';
 const sources = Object.freeze({
+  ...Object.fromEntries(Object.entries(packReferences).map(([key, [title, url]]) => [key, {
+    title, url, publisher: title, locator: 'Optional reading', type: 'External reference',
+    license: 'Linked reference only. See publisher terms.',
+  }])),
   avl: { publisher: 'MIT OpenCourseWare', title: 'Introduction to Algorithms', locator: 'Lecture 7 · Binary Trees, Part 2: AVL', url: 'https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/pages/lecture-notes/', accessDate, type: 'University lecture notes', license: 'Linked reference only. See course terms.', availability: 'Checked' },
   nptel: { publisher: 'NPTEL / IIT Delhi', title: 'Data Structures and Algorithms', locator: 'Lessons 11 and 12 · AVL Trees', url: 'https://nptel.ac.in/courses/106102064', accessDate, type: 'University lecture index', license: 'Linked reference only. Publisher lists CC BY-NC-SA.', availability: 'Checked' },
   systems: { publisher: 'OpenStax', title: 'University Physics Volume 2', locator: '§3.1 Thermodynamic Systems', url: physics + '3-1-thermodynamic-systems', accessDate, type: 'Open textbook', license: 'Linked reference only. See book license.', availability: 'Checked' },
@@ -83,7 +88,8 @@ function cleanCourse(data) {
       if (!['Reading', 'Practice', 'Quiz'].includes(row.type)) throw Error('Unknown lesson type.');
       return { id: lessonId, title: text(row.title, 100, true), type: row.type, minutes: integer(row.minutes, 5, 120),
         objective: text(row.objective, 450, true), body: text(row.body, 14000, true), example: text(row.example, 4000),
-        locator: text(row.locator || '', 100), requires: [...new Set(row.requires)], sources: [...new Set(row.sources)], quiz };
+        locator: text(row.locator || '', 100), requires: [...new Set(row.requires)], sources: [...new Set(row.sources)],
+        quiz, ...(authoredPractice(row) ? { practice: authoredPractice(row) } : {}) };
     }) };
   });
   if (known.size > 60 || new Set(modules.map(module => module.id)).size !== modules.length) throw Error('Too many lessons or duplicate modules.');
@@ -98,7 +104,7 @@ function buildDraft(input) {
   const library = matchLibrary(topic);
   const selected = /\bavl\b/i.test(topic) ? avl : /\bthermodynamics\b/i.test(topic) ? thermo :
     library?.modules.flatMap(module => module.lessons.map(item => ({
-      ...item, type: 'Reading', sources: [], locator: library.title + ' · ' + module.title,
+      ...item, type: 'Reading', sources: item.practice ? [item.practice.reference] : [], locator: library.title + ' · ' + module.title,
     })));
   const reading = [{label:input.syllabusName || 'Syllabus',text:syllabus}];
   const topics = /^\s*(?:\d+[.)]\s+|#{1,4}\s+|(?:module|unit|week|chapter|lecture)\s+\d+\b)/im.test(syllabus)
@@ -134,7 +140,7 @@ function buildDraft(input) {
   lessons.forEach((row, i) => { if (i) row.requires.push(lessons[i - 1].id); });
   const modules = lessons.length > 20 ? Array.from({ length: Math.ceil(lessons.length / 20) }, (_, i) => ({
     id: randomUUID(), title: 'Study outline ' + (i + 1), lessons: lessons.slice(i * 20, (i + 1) * 20)
-  })) : selected && !sections.length ? [
+  })) : selected && !sections.length && lessons.length > 1 ? [
     { id: randomUUID(), title: 'Foundations', lessons: lessons.slice(0, 1) },
     { id: randomUUID(), title: 'Apply the concept', lessons: lessons.slice(1) },
   ] : [{ id: randomUUID(), title: 'Study outline', lessons }];

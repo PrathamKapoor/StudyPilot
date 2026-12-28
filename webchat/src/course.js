@@ -9,7 +9,9 @@ import {mountCompanion} from './companion.js';
 import {catalog,flatten,makeSchedule,validateCourse,grade} from './curriculum.js';
 import {localLearnerContext,relevantMemories,currentLearnerContextOwner} from './learner-context.js';
 import {catalogCheckpointIds} from './catalog-progress.js';
+import {authoredPractice, packReferences} from './lesson-packs.js';
 const consent=new Set();
+const MAX_CUSTOM_COURSES = 15;
 const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n},btn=(text,fn,cls)=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b};
 const KEY=scopedKey('studypilot-courses-v1'),EXPIRY=7*86400000;let courses=structuredClone(catalog),active=catalog[0].id,progress={},budget=45,lessonId='0:0',view='learn',tab='lesson',saved=false,lastTouch=Date.now(),lastTick=Date.now(),lessonSeconds=0,teacherCounter=0,quizAnswered=false;
 try{const raw=localStorage.getItem(KEY);if(raw){const data=JSON.parse(raw);if(!Number.isFinite(data.last)||Date.now()-data.last>EXPIRY){localStorage.removeItem(KEY)}else if(Array.isArray(data.custom)&&data.custom.length<=15){courses.push(...data.custom.map(c=>validateCourse(c)));const restored=courses.find(c=>c.id===data.active);if(restored){active=restored.id;if(flatten(restored).some(lesson=>lesson.id===data.lessonId))lessonId=data.lessonId;}if(data.progress&&typeof data.progress==='object')progress=data.progress;if(Number.isInteger(data.budget)&&data.budget>=5&&data.budget<=120)budget=data.budget;for(const id of data.consent||[data.active,...data.custom.map(c=>c.id),...Object.keys(progress)])if(courses.some(c=>c.id===id))consent.add(id);
@@ -217,7 +219,29 @@ document.addEventListener('studypilot:learner-context-changed',applyLessonPrefer
 window.addEventListener('storage',event=>{
  if(event.key===null||event.key==='studypilot-current-learner'||event.key.startsWith('studypilot-context-revision:'))applyLessonPreference();
 });
-function renderLesson(){scope();calendar.refresh();document.dispatchEvent(new Event('studypilot:scope'));const l=current();$('lesson-module').textContent=l.module;$('lesson-title').textContent=l.title;$('lesson-duration').textContent=l.minutes+' min';$('lesson-objective').textContent=l.objective;$('lesson-body').textContent=l.body+(l.bodyCitations?.length?'\n\n'+l.bodyCitations.join('\n'):l.ungraded&&l.citation?'\n\n'+l.citation:'');$('lesson-example').textContent=l.example;$('ask-lesson').href='/study.html?topic='+encodeURIComponent(l.title);$('quiz-view').hidden=true;$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;quizAnswered=false;applyLessonPreference();renderOutline()}
+const lessonPractice = el('section', undefined, 'worked-example');
+$('ask-lesson').parentElement.before(lessonPractice);
+function renderPractice(lesson) {
+ const practice = authoredPractice(lesson);
+ lessonPractice.replaceChildren();
+ lessonPractice.hidden = !practice;
+ if (!practice) return;
+ lessonPractice.append(el('h3', 'Authored lesson practice'));
+ const items = el('dl');
+ for (const [label, value] of [
+  ['Prerequisites', practice.prerequisites], ['Common misconception', practice.misconception],
+  ['Guided practice', practice.guided], ['Independent practice', practice.independent],
+ ]) items.append(el('dt', label), el('dd', value));
+ const mastery = el('details');
+ mastery.append(el('summary', 'Check your practice'), el('p', practice.mastery));
+ const [name, url] = packReferences[practice.reference];
+ const reference = el('a', name);
+ reference.href = url;
+ const reading = el('p');
+ reading.append('Optional reading ', reference);
+ lessonPractice.append(items, mastery, reading);
+}
+function renderLesson(){scope();calendar.refresh();document.dispatchEvent(new Event('studypilot:scope'));const l=current();$('lesson-module').textContent=l.module;$('lesson-title').textContent=l.title;$('lesson-duration').textContent=l.minutes+' min';$('lesson-objective').textContent=l.objective;$('lesson-body').textContent=l.body+(l.bodyCitations?.length?'\n\n'+l.bodyCitations.join('\n'):l.ungraded&&l.citation?'\n\n'+l.citation:'');$('lesson-example').textContent=l.example;$('ask-lesson').href='/study.html?topic='+encodeURIComponent(l.title);$('quiz-view').hidden=true;$('quiz-feedback').hidden=true;$('quiz-next-actions').hidden=true;quizAnswered=false;applyLessonPreference();renderPractice(l);renderOutline()}
 let attemptId;
 function showQuiz(){attemptId=crypto.randomUUID();const lesson=current(),q=lesson.quiz;$('quiz-view').hidden=false;$('quiz-question').textContent=q.question;$('quiz-options').replaceChildren(...q.choices.map((choice,i)=>{const label=el('label'),input=el('input');input.type='radio';input.name='answer';input.value=i;input.required=true;label.append(input,el('span',choice));return label}));
  const misses=stats().lessons[lesson.id]?.wrong||0;
@@ -272,9 +296,9 @@ setInterval(()=>{const now=Date.now(),delta=Math.min(5,Math.max(0,(now-lastTick)
 // Teacher authoring: validated, bounded, portable JSON. All fields are plain text.
 function addTeacherLesson(){if($('teacher-lessons').children.length>=80)return;const id=++teacherCounter,details=el('details',undefined,'teacher-lesson');details.open=true;details.dataset.lesson=id;details.append(el('summary','Lesson '+id));const field=(key,label,type='text',max=100,placeholder='')=>{const l=el('label',label),input=el(type==='textarea'?'textarea':'input');input.name=key;input.required=true;if(type!=='textarea')input.type=type;else input.rows=3;if(type==='number'){input.min=5;input.max=120;input.value=25}else{input.maxLength=max;input.placeholder=placeholder}l.append(input);details.append(l);return input};field('module','Module name','text',100,'e.g. Foundations');field('title','Lesson title');field('minutes','Estimated minutes','number');field('objective','Learning objective','textarea',500);field('body','Lesson content','textarea',12000);field('example','Worked example','textarea',4000);field('question','Quiz question','textarea',500);for(let i=0;i<4;i++)field('choice'+i,'Answer option '+(i+1),'text',350);const label=el('label','Correct option'),select=el('select');select.name='correct';for(let i=0;i<4;i++){const o=el('option','Option '+(i+1));o.value=i;select.append(o)}label.append(select);details.append(label);field('explanation','Explanation of correct answer','textarea',800);details.append(btn('Remove lesson',()=>{if($('teacher-lessons').children.length>1)details.remove()},'quiet'));$('teacher-lessons').append(details);return details}
 function teacherData(){const modules=new Map();for(const d of $('teacher-lessons').children){const v=n=>d.querySelector('[name="'+n+'"]').value.trim();const module=v('module');if(!modules.has(module))modules.set(module,[]);modules.get(module).push({title:v('title'),minutes:Number(v('minutes')),objective:v('objective'),body:v('body'),example:v('example'),quiz:{question:v('question'),choices:[0,1,2,3].map(i=>v('choice'+i)),correct:Number(v('correct')),explanation:v('explanation')}})}return validateCourse({id:'teacher-'+crypto.randomUUID(),title:$('teacher-title').value.trim(),description:$('teacher-description').value.trim(),category:'Teacher course',modules:[...modules].map(([title,lessons])=>({title,lessons}))})}
-function teacherAction(kind){try{if(!$('teacher-course').reportValidity())return;const data=teacherData();if(kind==='export'){download('studypilot-course.json',data);$('teacher-status').textContent='Course file exported. Share it with your students.';return}if(courses.length>=19)throw Error('Course library is full. Export or clear existing custom courses.');courses.push(data);save();$('teacher-status').textContent='Course added to your library.';selectCourse(data.id)}catch(e){$('teacher-status').textContent=e.message}}
+function teacherAction(kind){try{if(!$('teacher-course').reportValidity())return;const data=teacherData();if(kind==='export'){download('studypilot-course.json',data);$('teacher-status').textContent='Course file exported. Share it with your students.';return}if(courses.length>=catalog.length+MAX_CUSTOM_COURSES)throw Error('Course library is full. Export or clear existing custom courses.');courses.push(data);save();$('teacher-status').textContent='Course added to your library.';selectCourse(data.id)}catch(e){$('teacher-status').textContent=e.message}}
 $('add-lesson').onclick=addTeacherLesson;addTeacherLesson();$('teacher-course').onsubmit=e=>{e.preventDefault();teacherAction('save')};$('export-course').onclick=()=>teacherAction('export');
-$('import-course').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(courses.length>=19||file.size>750000)throw Error('Import limit reached (750 KB or 15 custom courses).');const data=validateCourse(JSON.parse(await file.text()));const c={...data,sources:[],id:'teacher-'+crypto.randomUUID(),category:'Teacher course'};courses.push(c);save();$('import-status').textContent='Imported '+c.title;selectCourse(c.id)}catch(err){$('import-status').textContent=err.message}finally{e.target.value=''}};
+$('import-course').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>750000)throw Error('Import limit reached (750 KB).');const data=validateCourse(JSON.parse(await file.text()));if(courses.length>=catalog.length+MAX_CUSTOM_COURSES)throw Error('Import limit reached (15 custom courses).');const c={...data,sources:[],id:'teacher-'+crypto.randomUUID(),category:'Teacher course'};courses.push(c);save();$('import-status').textContent='Imported '+c.title;selectCourse(c.id)}catch(err){$('import-status').textContent=err.message}finally{e.target.value=''}};
 // Optional AI suggestions: same fixed, consent-gated inference route. The draft never changes a course.
 $('prepare-plan').onclick=()=>{
  $('plan-prompt').value='Suggest a study approach for '+course().title+' with '+budget+' minutes each day. Include practice and review.';
@@ -341,7 +365,7 @@ document.addEventListener('studypilot:transfer',event=>{
    if(baselineFor(planned.id)!==storageEntry(latest,planned.id))throw Error('The saved course changed in another tab. Reload before adding lessons.');
    courses[index]=appendHostedModules(courses[index],planned);
   }else{
-   if(courses.length>=19)throw Error('The course library is full.');
+   if(courses.length>=catalog.length+MAX_CUSTOM_COURSES)throw Error('The course library is full.');
    courses.push(planned);
   }
   budget=plan.budget;syncBudget();

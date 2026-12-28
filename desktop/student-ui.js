@@ -22,6 +22,7 @@ let historyIndex = -1, historyRestoring = false, navigationHistory = [], reading
 const modulesOpen = new Map(), dark = matchMedia('(prefers-color-scheme: dark)');
 let emotionTimer;
 const visuals = window.StudyVisuals;
+study.onAmbientMotion(active => { document.body.dataset.ambientMotion = active ? 'active' : 'paused'; });
 const freshPlan = () => ({ topic: '', goal: '', level: 'Starting out', minutes: 25, deadline: '', syllabus: '', syllabusName: '' });
 const backdropVariant = () => localStorage.getItem('student-backdrop') === 'veil' ? 'veil' : 'grain';
 const paintBackdrop = id => visuals.backdrop($(id), backdropVariant());
@@ -937,6 +938,18 @@ function renderLesson(restore = true) {
     make('h2', 'Learning objective'), make('p', lesson.objective, 'objective'));
   renderProse(article, lesson.body);
   if (lesson.example) article.append(make('h2', 'Worked example'), make('p', lesson.example, 'example'));
+  if (lesson.practice) {
+    const practice = lesson.practice;
+    article.append(make('h2', 'Authored lesson practice'));
+    const items = make('dl');
+    for (const [label, value] of [
+      ['Prerequisites', practice.prerequisites], ['Common misconception', practice.misconception],
+      ['Guided practice', practice.guided], ['Independent practice', practice.independent],
+    ]) items.append(make('dt', label), make('dd', value));
+    const mastery = make('details');
+    mastery.append(make('summary', 'Check your practice'), make('p', practice.mastery));
+    article.append(items, mastery);
+  }
   if (lesson.title === 'AVL rotations' && lesson.sources.includes('avl')) {
     const diagram = make('pre', '      30                 20\n     /                  /  \\\n    20       →         10  30\n   /\n  10', 'diagram');
     diagram.setAttribute('role', 'img');

@@ -19,6 +19,9 @@ cases = [
     ('Plan a course on Python', 'Values and variables'),
     ('Plan a course on DBMS', 'Tables, keys and relationships'),
     ('Plan a course on quantum computing', 'Qubit states'),
+    ('Plan a course on Operating Systems', 'Tracing round-robin scheduling'),
+    ('Plan a course on Research Methodology', 'Confounding and random assignment'),
+    ('Plan a course on Marine Ecology', 'Interpreting estuary oxygen measurements'),
 ]
 
 with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=PUBLIC)) as server, sync_playwright() as pw:
@@ -27,6 +30,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
     origin = f'http://127.0.0.1:{server.server_port}'
     for prompt, first in cases:
         context = browser.new_context(timezone_id='Asia/Kolkata')
+        context.route('**/*', lambda route: route.continue_() if route.request.url.startswith(origin + '/') else route.abort())
         context.clock.set_fixed_time(datetime.fromisoformat('2031-04-06T10:00:00+05:30'))
         page = context.new_page()
         page.goto(origin + '/study.html')
@@ -45,6 +49,13 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, dir
         expect(course.locator('#lesson-title')).to_have_text(first)
         expect(course.locator('#lesson-body')).not_to_contain_text('Outline only')
         expect(course.locator('#lesson-example')).not_to_be_empty()
+        if first in ('Tracing round-robin scheduling', 'Confounding and random assignment', 'Interpreting estuary oxygen measurements'):
+            expect(course.get_by_role('heading', name='Authored lesson practice')).to_be_visible()
+            expect(course.get_by_text('Independent practice', exact=True)).to_be_visible()
+            course.get_by_text('Check your practice', exact=True).click()
+            expect(course.locator('details[open]').filter(has_text='Check your practice')).to_be_visible()
+            course.locator('#start-quiz').click()
+            expect(course.get_by_role('radio').first).to_be_visible()
         if prompt == 'Plan a course on AVL rotations':
             course.locator('#ask-lesson').click()
             course.locator('#chat-question').fill('Which rotation repairs a left-left imbalance?')

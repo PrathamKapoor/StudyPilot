@@ -4,7 +4,7 @@ import {starterTopics} from './study-intent.js';
 
 export const PLANNED_COURSE_KEY='studypilot-approved-plan';
 const normalize=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-const courseAliases={python:['python'],dbms:['dbms','database management system','database management systems'],ds:['data structures','data structures and algorithms','dsa'],quantum:['quantum computing']};
+const courseAliases={python:['python'],dbms:['dbms','database management system','database management systems'],ds:['advanced data structures','data structures','data structures and algorithms','dsa'],quantum:['quantum computing'],os:['operating system','os fundamentals'],hci:['hci'],cartography:['cartography','map projections']};
 const aliases={
  'AVL rotations':['avl','avl tree','avl trees','avl rotation','avl rotations','adelson velsky landis'],
  'AVL deletion and rebalancing':['avl','avl tree','avl trees','avl deletion','avl rebalancing'],

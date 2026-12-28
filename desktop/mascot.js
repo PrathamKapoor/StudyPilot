@@ -84,20 +84,27 @@ function start(){
  const glow=new THREE.Mesh(new THREE.CircleGeometry(.85,64),new THREE.MeshBasicMaterial({color:0x8c3d16,transparent:true,opacity:.11}));glow.rotation.x=-Math.PI/2;floor.add(glow);
  const pointerArea=document.getElementById('reader')||container;
  let pointer=0,pointerY=0,visible=false,contextLost=false;
+ let interactionUntil=0,lastFrame=0;
  pointerArea.addEventListener('pointermove',event=>{
+  if(!visible||document.hidden||document.body.dataset.ambientMotion==='paused')return;
   const box=pointerArea.getBoundingClientRect();
+  if(!box.width||!box.height)return;
   pointer=Math.max(-.5,Math.min(.5,(event.clientX-box.left)/box.width-.5));
   pointerY=Math.max(-.5,Math.min(.5,(event.clientY-box.top)/box.height-.5));
+  interactionUntil=performance.now()+450;
  },{passive:true});
  pointerArea.addEventListener('pointerleave',()=>{pointer=0;pointerY=0});
- function resize(){const w=container.clientWidth,h=container.clientHeight;if(w&&h){renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();renderer.render(scene,cam)}}
+ function resize(){const w=container.clientWidth,h=container.clientHeight;if(w&&h){renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(!document.hidden&&document.body.dataset.ambientMotion!=='paused')renderer.render(scene,cam)}}
  new ResizeObserver(resize).observe(container);resize();
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  function render(t){
   const mode=document.body.dataset.pip||'idle',motion=!reduced.matches&&document.body.dataset.motion!=='off',seconds=t/1000;
   const thinking=mode==='thinking',reading=mode==='reading',happy=mode==='happy',concerned=mode==='concerned',listening=mode==='listening';
   // Pose transitions use interpolation; the bookmark emotes through mouth, brows, hands and gaze.
-  const lerp=(object,key,target)=>object[key]+=(target-object[key])*.12;
+  const elapsed=lastFrame?Math.max(1,Math.min(100,t-lastFrame)):16;
+  const blend=motion?1-Math.pow(.88,elapsed/16):1;
+  lastFrame=t;
+  const lerp=(object,key,target)=>object[key]+=(target-object[key])*blend;
   const bounce=happy?Math.abs(Math.sin(seconds*5))*.22:Math.sin(seconds)*(thinking?.13:.08);
   lerp(group.position,'y',motion?bounce:0);
   lerp(group.rotation,'y',motion?-.22+Math.sin(seconds*1.2)*.13+pointer*.45:-.18);
@@ -121,14 +128,21 @@ function start(){
   canvas.dataset.emotion=mode;canvas.dataset.hat=hat;canvas.dataset.glasses=glasses;
   renderer.render(scene,cam);canvas.dataset.rendered='true';fallback.hidden=true;
  }
+ function tick(t){
+  const mode=document.body.dataset.pip;
+  const expressive=t<interactionUntil||['thinking','happy','concerned','listening'].includes(mode);
+  if(t-lastFrame>=(expressive?30:62))render(t);
+ }
  function playback(){
   const active=!contextLost&&visible&&!document.hidden;
-  if(active)render(performance.now());
-  renderer.setAnimationLoop(active&&!reduced.matches&&document.body.dataset.motion!=='off'?render:null);
+  const foreground=active&&document.body.dataset.ambientMotion!=='paused';
+  lastFrame=0;
+  if(foreground)render(performance.now());
+  renderer.setAnimationLoop(foreground&&!reduced.matches&&document.body.dataset.motion!=='off'?tick:null);
  }
  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;playback()}).observe(container);
- new MutationObserver(playback).observe(container,{attributes:true});
- new MutationObserver(playback).observe(document.body,{attributes:true,attributeFilter:['data-pip','data-motion']});
+ new MutationObserver(playback).observe(container,{attributes:true,attributeFilter:['data-hat','data-glasses']});
+ new MutationObserver(playback).observe(document.body,{attributes:true,attributeFilter:['data-pip','data-motion','data-ambient-motion']});
  document.addEventListener('visibilitychange',playback);
  reduced.addEventListener('change',playback);
  canvas.addEventListener('webglcontextlost',event=>{

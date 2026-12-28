@@ -176,7 +176,8 @@ def main():
             "Extract the entire folder and double-click StudyPilot.exe. This unsigned Windows archive "
             "includes a pinned Python runtime. Exit StudyPilot before updating and extract updates to a "
             "separate folder. Your encrypted local profiles stay in the StudyPilot application-data directory.\n\n"
-            "Hosted AI requires a configured StudyPilot gateway. See docs/INFERENCE-API-v1.md in the repository.\n",
+            "For online AI, sign in from StudyPilot. A free shared allowance applies. Downloaded lessons and local study "
+            "remain available offline.\n",
             encoding="utf-8",
         )
         pending_zip = temp / args.output.name

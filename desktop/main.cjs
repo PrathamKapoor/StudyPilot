@@ -234,6 +234,15 @@ async function launch(){
   titleBarStyle:'hidden', titleBarOverlay:{color:'#000000',symbolColor:'#f5f5f5',height:48}
  } : {};
  win=new BrowserWindow({width:1440,height:930,minWidth:760,minHeight:580,title:'StudyPilot',backgroundColor:legacyMode?'#f6f3ed':'#0a0a0b',icon:path.join(__dirname,'studypilot.png'),...titleBar,webPreferences:{preload:path.join(__dirname,legacyMode?'preload.cjs':'student-preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true,devTools:legacyMode||test}});
+ if(!legacyMode){
+  const updateAmbientMotion=()=>{
+   if(!win.isDestroyed()&&win.webContents.getURL().split('#')[0]===entry){
+    win.webContents.send('studypilot:ambient-motion',win.isVisible()&&!win.isMinimized()&&win.isFocused());
+   }
+  };
+  for(const event of ['minimize','restore','show','hide','focus','blur'])win.on(event,updateAmbientMotion);
+  win.webContents.on('did-finish-load',updateAmbientMotion);
+ }
  if(!legacyMode&&process.platform!=='darwin')win.removeMenu();
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-navigate',(event,url)=>{
