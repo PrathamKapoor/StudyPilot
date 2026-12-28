@@ -75,10 +75,14 @@ function examNoticePreview(term, subjectId, material) {
     if (row.type !== 'exam' || row.subject !== code || row.uncertain) return [];
     const originalDate = explicitNoticeDate(row.value);
     if (!originalDate) return [];
-    const moment = localNoticeMoment(originalDate,row.time,row.zone);
+    // Numeric offsets and named zones outside the supported policy need local-time review.
+    if (/\b(?:\d{1,2}:\d{2}|UTC|GMT)\s*[+-](?:\d{4}|\d{1,2}(?::\d{2})?)\b/i.test(row.text)) return [];
+    const printedZone = row.zone || row.text.match(/\b(?:EDT|CDT|CST|MDT|MST|PDT|CET|CEST|EET|EEST|BST|JST|KST|AEST|AEDT|NZST|NZDT)\b/i)?.[0]
+      || (/\b\d{1,2}:\d{2}\s*Z\b/i.test(row.text) ? 'UTC' : '');
+    const moment = localNoticeMoment(originalDate,row.time,printedZone);
     if (!moment) return [];
     return [{ ...moment, localTime:moment.time, originalDate, originalTime:row.time || '',
-      originalZone:row.zone?.toUpperCase() || '', notice:row.notice.slice(0,40),
+      originalZone:printedZone.toUpperCase(), notice:row.notice.slice(0,40),
       issued:explicitNoticeDate(row.issued || ''), supersedes:row.supersedes?.slice(0,40) || '',
       location:row.location, quote:row.text.slice(0,600) }];
   });

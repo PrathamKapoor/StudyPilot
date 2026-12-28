@@ -77,6 +77,9 @@ test('UTC exam notices use the actual local calendar date when midnight is cross
     assert.equal(term.deadlines[0].evidence.localTime,'05:00');
     assert.equal(term.deadlines[0].evidence.originalDate,'2031-01-10');
     assert.throws(()=>examNoticePreview(term,'subject',{name:'unknown.txt',text:'HT471 exam on 11 January 2031 at 05:00 PST.'}),/time zone/);
+    for(const zone of ['CET','EDT','UTC+05:30','+0530']){
+      assert.throws(()=>examNoticePreview(term,'subject',{name:'unknown.txt',text:`HT471 exam on 11 January 2031 at 05:00 ${zone}.`}),/time zone/);
+    }
   } finally {
     if(initialZone === undefined) delete process.env.TZ;
     else process.env.TZ=initialZone;
