@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1248" height="304" viewBox="0 0 1248 304" role="img" aria-labelledby="title desc">
+  <title id="title">StudyPilot</title>
+  <desc id="desc">Pip, an orange bookmark, waves from the end of a looping flight path.</desc>
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.6" fill="#dbd7cb"/></pattern>
+    <linearGradient id="paper" x2=".85" y2="1">
+      <stop stop-color="#ffbc54"/><stop offset=".55" stop-color="#ff8a17"/><stop offset="1" stop-color="#ff6700"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="1248" height="304" rx="28"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1248" height="304" fill="#faf7ef"/>
+    <rect x="756" width="492" height="304" fill="url(#dots)"/>
+    <g transform="translate(69 95) scale(1.72)">
+      <rect x="2" y="2" width="60" height="60" rx="17" fill="#ff6b00"/>
+      <path d="M15 45 32 17l17 28M22 36h20" fill="none" stroke="#11100f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="m26 46 6-6 6 6" fill="none" stroke="#11100f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="207" y="191" font-family="Arial,Helvetica,sans-serif" font-size="112" font-weight="700" letter-spacing="-6" fill="#141412">StudyPilot</text>
+    <path d="M661 324C676 222 794 263 851 194C916 114 746 118 801 195C854 268 977 240 1013 125" stroke="#e96715" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 12" fill="none"/>
+    <ellipse cx="1056" cy="270" rx="75" ry="6" fill="#e5dfd1"/>
+    <g stroke="#1c1916" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" transform="rotate(9 1050 151)">
+      <g fill="none" stroke-width="7">
+        <path d="M1026 205q-9 28-24 36M1083 202q4 30 20 29M994 149q-32 1-45 23M1101 137q35 7 40-40"/>
+      </g>
+      <g fill="#ff8310">
+        <path d="M1011 245q-4-14-17-11q-16 7-9 16Z"/>
+        <path d="M1097 236q-1-15 15-15q11-1 14 10Z"/>
+        <circle cx="947" cy="174" r="11"/>
+        <path d="M1131 103q-12-11-11-17q3-6 11 1q-6-19 2-19q4 0 7 11q1-19 8-16q5 1 1 18q7-12 12-7q5 9-10 26q-6 8-20 3Z" stroke-width="4"/>
+      </g>
+      <path d="M992 221V81q0-21 22-21h82q22 0 22 21v140l-63-30Z" fill="#e15408"/>
+      <path d="M984 220V77q0-21 22-21h82q22 0 22 21v143l-63-30Z" fill="url(#paper)"/>
+      <path d="M995 83q0-15 15-15h69" stroke="#ffd47d" stroke-width="5" fill="none"/>
+      <g fill="#fffdf7" stroke-width="4"><ellipse cx="1022" cy="116" rx="20" ry="23"/><ellipse cx="1072" cy="116" rx="20" ry="23"/></g>
+      <path d="M1042 115q5-5 10 0M1007 88q9-8 19-6M1067 82q10-3 17 4M1034 154q11 18 27 0" fill="none" stroke-width="4"/>
+      <g fill="#181613" stroke="none"><ellipse cx="1018" cy="118" rx="7" ry="10"/><ellipse cx="1068" cy="118" rx="7" ry="10"/></g>
+    </g>
+    <path fill="#ff6b00" d="m940 53 5 16 16 5-16 5-5 16-5-16-16-5 16-5Zm239 126 4 12 12 4-12 4-4 12-4-12-12-4 12-4Z"/>
+  </g>
+</svg>
