@@ -1140,9 +1140,31 @@ function materials() {
       const selected = selection?.anchorNode && block.contains(selection.anchorNode) ? selection.toString() : '';
       passage = (selected.trim() || item.text).slice(0, 400);
       $('dialog').close(); focusChat();
-    }), button('Remove excerpt', async () => { await update('material-remove', { courseId: course.id, id: item.id }); materials(); }, 'quiet'));
+    }), button('Remove excerpt', async () => {
+      await update('material-remove', { courseId: course.id, id: item.id });
+      passage = '';
+      retryInput = null;
+      renderContext();
+      materials();
+    }, 'quiet'));
     content.append(block);
   }
+  const localQuestion = input($('question').value.trim().slice(0,550), 'search', 550);
+  const localResults = make('div');
+  localResults.setAttribute('aria-live','polite');
+  const findEvidence = button('Find evidence in course documents', async () => {
+    const question = localQuestion.value.trim();
+    if (!question) { localQuestion.focus(); return; }
+    const {status, hits}=await action('material-evidence', {courseId:course.id,question});
+    const headings={
+      supported:'These local passages address the question',
+      related:'Related local passages · check what they actually say',
+      conflict:'These passages disagree. Confirm the source before using either claim.',
+      unsupported:'No local passage supports an answer. Add a source that addresses the question.',
+    };
+    localResults.replaceChildren(make('strong', headings[status]));
+    for(const hit of hits)localResults.append(make('p',hit.label,'muted'),make('blockquote',hit.text));
+  });
   const query = input('', 'search', 150), results = make('div');
   const search = button('Find educational references', async () => {
     const matches = await action('search', { query: query.value });
@@ -1164,7 +1186,8 @@ function materials() {
   });
   modal('Course materials', content, button('Add local document', async () => {
     await update('material', { courseId: course.id }); materials();
-  }, 'primary'), make('h3', 'Verified reference library'), field('Search references', query), search, webSearch, results);
+  }, 'primary'), make('h3','Local document evidence'), field('Question for your documents',localQuestion),findEvidence,localResults,
+  make('h3', 'Verified reference library'), field('Search references', query), search, webSearch, results);
 }
 $('show-material').onclick = materials;
 document.addEventListener('selectionchange', () => {

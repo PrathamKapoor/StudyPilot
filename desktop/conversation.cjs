@@ -1,5 +1,6 @@
 'use strict';
 const { assertShareable } = require('./privacy.cjs');
+const { checksDocumentClaim, documentEvidence } = require('../webchat/src/retrieval.js');
 const ENDPOINT = 'https://ask-pip.vercel.app/api/chat';
 const EXPIRES = Date.parse('2026-12-31T05:00:00Z');
 
@@ -66,6 +67,18 @@ async function hostedReply(message, { signal, onText, request = fetch, now = Dat
 
 function lessonReply(question, lesson, selection) {
   const query = question.toLowerCase();
+  if (checksDocumentClaim(question)) {
+    const material = [];
+    if (selection) material.push({label:'Selected passage',text:selection});
+    if (lesson) material.push({label:lesson.title,text:lesson.body});
+    const evidence = documentEvidence(question, material);
+    if (evidence.status === 'unsupported' || !evidence.hits.length) {
+      return 'The local passages do not support an answer to that question. Select a passage that addresses it or find evidence in your course documents.';
+    }
+    const heading = evidence.status === 'conflict' ? 'These passages disagree. Check the sources before choosing a claim.' :
+      evidence.status === 'supported' ? 'The local lesson evidence says:' : 'These passages are related. Check whether they answer your question.';
+    return [heading,...evidence.hits.map(hit=>hit.label+'\n“'+hit.text+'”')].join('\n\n');
+  }
   if (!lesson) return 'Lesson help needs a course lesson. Open a lesson and ask for an example, an explanation, or a practice question.';
   if (/quiz|practice|check me/.test(query) && lesson.quiz) return 'Try this self-check from the lesson:\n\n' + lesson.quiz.question + '\n\n' + lesson.quiz.choices.join('\n');
   if (selection) return 'Here is the passage you selected:\n\n“' + selection + '”\n\nCompare it with this lesson objective: ' + lesson.objective;

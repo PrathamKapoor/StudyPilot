@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { registerStudent } = require('./student.cjs');
+const { lessonReply } = require('./conversation.cjs');
 const { Workspace } = require('./workspace.cjs');
 
 test('student actions keep selected excerpts, search consent and chat deletion scoped to the unlocked profile', async t => {
@@ -45,6 +46,10 @@ test('student actions keep selected excerpts, search consent and chat deletion s
   await command('course-save', draft);
   const next = await command('material', { courseId: draft.id });
   assert.equal(next.courses[0].materials[0].text, 'Advection moves a tracer with the flow.');
+  const evidence = await command('material-evidence', { courseId: draft.id, question: 'Advection tracer' });
+  assert.equal(evidence.status, 'related');
+  assert.match(evidence.hits[0].label, /syllabus.txt/);
+  assert.equal(queries.length, 0);
   await assert.rejects(command('web-search', { query: 'Advection' }), /review/i);
   assert.equal(queries.length, 0);
   const [discovery, ...extra] = await command('web-search', { query: 'Advection', confirm: true });
@@ -61,10 +66,21 @@ test('student actions keep selected excerpts, search consent and chat deletion s
   assert.equal(state.threads[0].turns.length, 2);
   await command('thread-delete', { id: before });
   await command('material-remove', { courseId: draft.id, id: state.courses[0].materials[0].id });
+  const removed = await command('material-evidence', { courseId: draft.id, question: 'Advection tracer' });
+  assert.deepEqual(removed, { status:'unsupported', hits:[] });
   await command('lock');
   command = connect();
   const restored = await command('unlock', { id: first.id, passphrase: 'Temporary study phrase' });
   assert.deepEqual(restored.state.threads, []);
   assert.deepEqual(restored.state.courses[0].materials, []);
   assert.equal(await fs.readFile(file, 'utf8'), 'Advection moves a tracer with the flow.');
+});
+
+test('offline lesson replies abstain for unrelated facts and surface contradictory claims', () => {
+  const lesson = { title:'AVL trees', body:'AVL trees keep each balance factor at most 1 in absolute value.' };
+  assert.match(lessonReply('What is the AVL tree inventor birthday?',lesson), /do not support an answer/i);
+  const reply = lessonReply('What balance factor is permitted in an AVL tree?',lesson,'AVL trees permit a balance factor of 2.');
+  assert.match(reply, /passages disagree/i);
+  assert.match(reply, /at most 1/);
+  assert.match(reply, /factor of 2/);
 });

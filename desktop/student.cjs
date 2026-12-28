@@ -13,6 +13,7 @@ const { gatewayRequest, probeGateway } = require('./gateway-client.cjs');
 const { onlineServices, isDevelopmentToken } = require('./online-services.cjs');
 const { createHostedAuth } = require('./hosted-session.cjs');
 const academicStore = require('./academic.cjs');
+const { documentEvidence } = require('../webchat/src/retrieval.js');
 const desktopRelease = require('../webchat/server/desktop-release.cjs');
 const DAY = 86400000;
 
@@ -463,6 +464,11 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       calendar.invalidate(data);
       selected.materials = selected.materials.filter(item => item.id !== input.id);
     }, true),
+    'material-evidence': input => {
+      const selected = course(input.courseId);
+      return documentEvidence(text(input.question, 550, true),
+        selected.materials.map(({name, text})=>({label:name,text})));
+    },
     source: input => {
       requireActive();
       if (!Object.hasOwn(sources, input.id)) throw Error('Unknown source.');

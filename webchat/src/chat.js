@@ -6,8 +6,7 @@ import {timetable} from './timetable.js';
 const confirmed=new Set();
 import './pip.js';
 import {mountBackdrop,mountWelcome,mountHistory,mountPlanner,renderReply} from './workspace.tsx';
-import {rank,passages} from './retrieval.js';
-import rankModel from './rank-model.json';
+import {documentEvidence,rankDocumentPassages,passages} from './retrieval.js';
 import {packText,fitsMaterial,MAX_COMPRESSED,MAX_MESSAGES,utf8Length} from './budget.js';
 import {extract,htmlText,limitText} from './material.js';
 const $=id=>document.getElementById(id),el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
@@ -56,12 +55,18 @@ function evidence(){const query=$('chat-question').value.trim()||$('chat-search'
   status(embedded?'Local evidence only. Saved courses retain confirmed evidence until removal.':'Local evidence only. These choices last for this session.');return;
  }
  const localLesson=links.filter(link=>link.label.startsWith('Lesson · '));
- const hits=rank(query,[...localLesson,...materials],rankModel,3);
- root.append(el('strong',hits.length?'Suggested passages · local ranking':'No strong passage found. Add a relevant source or ask a general question.'),button('Close',()=>{root.hidden=true},'quiet'));
- for(const hit of hits){const row=el('div',undefined,'chat-link-card');row.append(el('strong',hit.label),el('p',hit.text.slice(0,220)),button('Link passage',()=>addLink(hit.label,hit.text),'quiet'));root.append(row)}
- const worked=hits.some(hit=>hit.index<localLesson.length)?localLesson[0]?.example:null;
+ const {status:decision,hits}=documentEvidence(query,[...localLesson,...materials]);
+ const labels={
+  supported:'These local passages address the question',
+  related:'Related local passages · check what they actually say',
+  conflict:'These passages disagree. Confirm the source before using either claim.',
+  unsupported:'No local passage supports an answer. Add a source that addresses the question.',
+ };
+ root.append(el('strong',labels[decision]),button('Close',()=>{root.hidden=true},'quiet'));
+ for(const hit of hits){const row=el('div',undefined,'chat-link-card');row.append(el('strong',hit.label),el('blockquote',hit.text),button('Link passage',()=>addLink(hit.label,hit.text),'quiet'));root.append(row)}
+ const worked=decision!=='conflict'&&decision!=='unsupported'&&hits.some(hit=>hit.index<localLesson.length)?localLesson[0]?.example:null;
  if(worked){root.append(el('strong','Worked example from this lesson'),el('p',worked));}
- status('Suggestions are not sent until you link and review them.');}
+ status('Evidence is reviewed locally. Online study uses the exact reviewed question and approved public links.');}
 $('study-evidence').onclick=()=>run(evidence);$('study-practice').onclick=()=>run(practice);
 $('practice-reveal').onclick=()=>{$('practice-reference').hidden=false;$('practice-grade').hidden=false;$('practice-reveal').hidden=true};
 function rateRecall(good){if(!recall)return;attempts++;if(good){known++;recallCompleted.add(recall.label)}else recallQueue.push(recall);progress();emotion(good?'happy':'concerned',good?'Nice work!':'We can revisit that.');recall=null;$('practice-dialog').close();status(good?'Recall marked understood.':'Passage moved to the end of the practice queue.')}
@@ -166,7 +171,7 @@ async function syllabus() {
   $('syllabus-fetch').disabled=false;
  }
 }
-function search(){const q=$('chat-search').value.trim();if(!q){renderMaterials();return}const hits=rank(q,materials,rankModel,12),root=$('chat-files');root.replaceChildren();for(const h of hits){const card=el('article',undefined,'chat-link-card');card.append(el('strong',h.label),el('p',h.text.slice(0,240)),button('Read',()=>{preview(h.index);pane('preview')},'quiet'),button('Link',()=>addLink(h.label,h.text),'quiet'));root.append(card)}if(!hits.length)root.append(el('p','No strong matching passages. Try another term.','hint'));status(hits.length+(hits.length===1?' matching passage.':' matching passages.'))}
+function search(){const q=$('chat-search').value.trim();if(!q){renderMaterials();return}const hits=rankDocumentPassages(q,materials,12),root=$('chat-files');root.replaceChildren();for(const h of hits){const card=el('article',undefined,'chat-link-card');card.append(el('strong',h.label),el('p',h.text.slice(0,240)),button('Read',()=>{preview(h.index);pane('preview')},'quiet'),button('Link',()=>addLink(h.label,h.text),'quiet'));root.append(card)}if(!hits.length)root.append(el('p','No strong matching passages. Try another term.','hint'));status(hits.length+(hits.length===1?' matching passage.':' matching passages.'))}
 function prune(){while(messages.length>MAX_MESSAGES)messages.shift();const nodes=$('chat-thread').querySelectorAll('.chat-message');for(let i=0;i<nodes.length-MAX_MESSAGES;i++)nodes[i].remove()}
 function append(role,text,labels=[]){const article=el('article',undefined,'chat-message '+(role==='You'?'you':'pip')),body=el('div',text,'body');article.append(el('h3',role),body);if(labels.length)article.append(el('p',labels.join(' · '),'sources'));$('chat-thread').append(article);$('chat-empty').hidden=true;showBackdrop();$('chat-thread').scrollTop=$('chat-thread').scrollHeight;return body}
 function resetThread(){retry=null;publicLessonUrls=[];$('evidence-box').replaceChildren();$('evidence-box').hidden=true;epoch++;activeRequest?.abort();activeRequest=null;working=false;pending=null;messages=[];links=[];$('chat-question').value='';$('chat-outbound').value='';if($('chat-consent').open)$('chat-consent').close('cancel');$('chat-thread').querySelectorAll('.chat-message').forEach(n=>n.remove());$('chat-empty').hidden=false;renderLinks();controls()}

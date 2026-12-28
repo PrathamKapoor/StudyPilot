@@ -4,5 +4,116 @@ const aliases={rotations:'rotation',trees:'tree',heights:'height',nodes:'node',h
 export function terms(s){return [...new Set((s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).filter(t=>t.length>1&&!STOP.has(t)).map(t=>aliases[t]||t))]}
 export function features(query,passage){const q=terms(query),p=new Set(terms(passage)),matches=q.filter(t=>p.has(t));const ratio=matches.length/Math.max(1,q.length);return [ratio,matches.length/Math.max(1,p.size),Math.min(3,matches.length)/3,Number(q.length>0&&q.every(t=>p.has(t)))]}
 export function score(f,model){let x=model.bias;f.forEach((v,i)=>x+=v*model.weights[i]);return 1/(1+Math.exp(-x))}
-export function passages(materials){const out=[];for(const [i,m] of materials.entries()){let n=0;const parts=m.text.split(/\n+|(?<=[.!?])\s+/);for(const raw of parts){const text=raw.trim();if(!text)continue;for(let start=0;start<text.length;start+=650){const part=text.slice(start,start+750);if(part.length)out.push({index:i,label:m.label+' · passage '+(++n),text:part})}}}return out}
+export function passages(materials) {
+ const rows=[];
+ for(const [index,material] of materials.entries()){
+  let number=0;
+  const pages=material.text.split(/^[ \t]*\[Page (\d+)\][ \t]*\r?$/gmi);
+  function addSection(content,page) {
+   for(const sentence of content.split(/\r?\n[ \t]*\r?\n|(?<=[.!?])\s+/)){
+    const trimmed=sentence.trim();
+    for(let start=0;start<trimmed.length;start+=650){
+     const text=trimmed.slice(start,start+750).replace(/[\uD800-\uDBFF]$/,'');
+     if(text)rows.push({index,label:material.label+(page?' · page '+page:'')+' · passage '+(++number),text});
+    }
+   }
+  }
+  addSection(pages[0]);
+  for(let index=1;index<pages.length;index+=2)addSection(pages[index+1],Number(pages[index]));
+ }
+ return rows;
+}
 export function rank(query,materials,model,limit=3){if(!terms(query).length)return[];return passages(materials).map(p=>({...p,features:features(query,p.text)})).filter(p=>p.features[2]>0).map(p=>({...p,score:score(p.features,model)})).filter(p=>p.score>=model.threshold).sort((a,b)=>b.score-a.score||a.index-b.index).slice(0,limit)}
+
+// Normalize a small set of terminology variants before lexical retrieval. The
+// scores measure relevance only: source text is never treated as ground truth.
+function tokens(value) {
+ const text=value.normalize('NFKC').toLowerCase()
+  .replace(/breadth[\s–-]+first search/g,'bfs')
+  .replace(/\b(?:vertices|vertex)\b/g,'node')
+  .replace(/\b(?:hop|hops)\b/g,'edge')
+  .replace(/\b(?:paths|routes|route)\b/g,'path');
+ const words=(text.match(/[\p{L}\p{N}]+/gu)||[])
+  .filter(word=>word.length>1&&!STOP.has(word)).map(word=>aliases[word]||word);
+ if(/\b(?:fewest|minimum(?: number of)?|least) (?:hops?|edges?)\b|\bshortest (?:paths?|routes?)\b/i.test(value))words.push('shortestpath');
+ return words;
+}
+
+/** Document-local BM25 over passages; the score is not a truth score. */
+export function rankDocumentPassages(query,materials,limit=3) {
+ const queryTerms=[...new Set(tokens(query))];
+ const frequency=new Map(queryTerms.map(word=>[word,0]));
+ const candidates=passages(materials).map(row=>{
+  const words=tokens(row.text),matches=new Map();
+  for(const word of words)if(frequency.has(word))matches.set(word,(matches.get(word)||0)+1);
+  for(const word of matches.keys())frequency.set(word,frequency.get(word)+1);
+  return {row,words:words.length,matches};
+ });
+ if(!queryTerms.length||!candidates.length)return [];
+ const average=Math.max(1,candidates.reduce((sum,item)=>sum+item.words,0)/candidates.length);
+ return candidates.filter(item=>item.matches.size).map(({row,words,matches})=>{
+  const normalizer=1.2*(.25+.75*words/average);
+  let score=0;
+  for(const [term,count] of matches){
+   const documents=frequency.get(term);
+   const idf=Math.log1p((candidates.length-documents+.5)/(documents+.5));
+   score+=idf*count*2.2/(count+normalizer);
+  }
+  return {...row,score};
+ }).sort((a,b)=>b.score-a.score||a.index-b.index).slice(0,limit);
+}
+
+const dateQuestion=/\b(?:birthdays?|birth dates?|dates? of birth|born|janam din|janm din)\b/i;
+const dateValue=/\b(?:\d{4}-\d{2}-\d{2}|(?:jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)\s+\d{1,2}|\d{1,2}\s+(?:jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*))\b/i;
+const uncertainty=/\b(?:incorrect(?:ly)?|wrong|false|misconception|not|never|temporary|temporarily|unbalanced|violation|before rotation)\b/i;
+// A question needs evidence of an answer rather than a topically similar passage.
+export const checksDocumentClaim=query=>dateQuestion.test(query)||/\b(?:complexity|balance factor|shortest (?:path|route)|fewest (?:hops?|edges?))\b/i.test(query);
+
+function numericClaim(text) {
+ if(uncertainty.test(text))return null;
+ const feature=/\b([\p{L}\p{N}]+(?:\s+[\p{L}\p{N}]+)?\s+(?:factor|limit|capacity|threshold))s?\b/iu.exec(text);
+ if(!feature)return null;
+ const tail=text.slice(feature.index+feature[0].length);
+ const bound=/\b(?:at most|up to|no greater than|cannot exceed)\s*(\d+(?:\.\d+)?)\b/i.exec(tail);
+ const permitted=/\b(?:permits?|allows?|accepts?)\b[^.;]{0,40}\b(\d+(?:\.\d+)?)\b/i.exec(text)
+  ||/^\s*(?:of|is|equals?)\s*(\d+(?:\.\d+)?)/i.exec(tail);
+ const match=bound||permitted;
+ if(!match)return null;
+ return {feature:feature[0].toLowerCase().split(/\s+/).slice(-2).join(' '),kind:bound?'maximum':'asserted',value:Number(match[1])};
+}
+function complexityClaim(text,query) {
+ if(!/\b(?:complexity|time|worst case|o\s*\()/i.test(query)||uncertainty.test(text))return null;
+ // Restrict to the clause concerning the queried entity: a comparison to a
+ // second algorithm in the same sentence must not become a contradiction.
+ for(const clause of text.split(/;|\b(?:whereas|while|unlike|versus|but)\b/i)){
+  const subject=/\b([\p{L}\p{N}]+)\s+(search|sort|algorithm)\b/iu.exec(query);
+  if(!subject)continue;
+  const words=new Set(tokens(clause));
+  if(!tokens(subject[0]).every(word=>words.has(word)))continue;
+  const formula=/\bo\s*\(\s*(log\s*(?:₂|2)?\s*\(?\s*n\)?|n)\s*\)/i.exec(clause);
+  if(formula)return /log/i.test(formula[1])?'logarithmic':'linear';
+ }
+ return null;
+}
+
+/** Report explicit disputes, not a claim that any source is correct. */
+export function documentEvidence(query,materials,limit=3) {
+ let hits=rankDocumentPassages(query,materials,Infinity);
+ if(dateQuestion.test(query)){
+  hits=hits.filter(row=>dateQuestion.test(row.text)&&dateValue.test(row.text));
+  return {status:hits.length?'related':'unsupported',hits:hits.slice(0,limit)};
+ }
+ const numeric=hits.map(hit=>({hit,claim:numericClaim(hit.text)})).filter(row=>row.claim);
+ for(const a of numeric)for(const b of numeric){
+  if(a.hit===b.hit||a.claim.feature!==b.claim.feature)continue;
+  const contextual=tokens(query).filter(word=>!tokens(a.claim.feature).includes(word)&&!['permitted','allowed','valid','maximum','minimum','value'].includes(word));
+  const aWords=new Set(tokens(a.hit.text)),bWords=new Set(tokens(b.hit.text));
+  if(contextual.length&&!contextual.some(word=>aWords.has(word)&&bWords.has(word)))continue;
+  if(a.claim.kind==='maximum'&&b.claim.kind==='asserted'&&b.claim.value>a.claim.value)
+   return {status:'conflict',hits:[a.hit,b.hit]};
+ }
+ const complexities=hits.map(hit=>({hit,claim:complexityClaim(hit.text,query)})).filter(row=>row.claim);
+ const different=complexities.find(row=>row.claim!==complexities[0]?.claim);
+ if(different)return {status:'conflict',hits:[complexities[0].hit,different.hit]};
+ return {status:hits.length?'related':'unsupported',hits:hits.slice(0,limit)};
+}
