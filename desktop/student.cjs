@@ -83,6 +83,21 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
         pendingHosted = null;
         hostedAuth?.clear();
       }
+      const needsProgressMigration=profile.state.courses.some(course=>course.modules.some(module=>module.lessons.some(lesson=>{
+        const progress=course.progress[lesson.id];
+        return progress?.complete && (!lesson.quiz || !progress.attempts?.some(attempt=>attempt.correct===true));
+      })));
+      if (needsProgressMigration) await update(data=>{
+        for(const course of data.courses) for(const lesson of course.modules.flatMap(module=>module.lessons)) {
+          const progress=course.progress[lesson.id];
+          if(progress?.complete && (!lesson.quiz || !progress.attempts?.some(attempt=>attempt.correct===true))) {
+            progress.manualComplete=true;
+            progress.complete=false;
+            delete progress.earnedCompletion;
+            delete progress.reviewAt;
+          }
+        }
+      });
       if (profile.state.retention) {
         const cutoff = Date.now() - profile.state.retention * DAY;
         if (profile.state.threads.some(row => row.updated < cutoff)) await update(data => {
@@ -335,7 +350,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
           for (const key of ['checkpointAttempt','checkpointFeedback','latestAssessment','independentAt','delayedRetentionAt','earnedCompletion','needsReview','reviewAt']) delete progress[key];
           progress.attempts=[];
           progress.wrong=0;
-          progress.complete=progress.manualComplete===true;
+          progress.complete=false;
         }
       }
       if (input.academicSubject) {
@@ -464,16 +479,15 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       const selected = course(input.courseId, data), current = lesson(selected, input.lessonId);
       const record = selected.progress[current.id] ||= { attempts: [] };
       record.attempts ||= [];
-      if (['complete','answer','difficulty'].includes(input.field) && selected.timetable?.days.some(day=>day.date)) selected.timetable.invalidated=true;
-      if (input.field === 'complete') {
-        record.complete = input.value === true;
-        record.manualComplete = record.complete;
-        if (record.complete) {
-          record.reviewAt = reviewDue(record, Date.now());
-        } else {
-          delete record.earnedCompletion;
-          delete record.reviewAt;
-        }
+      if (['reset-assessment','answer','difficulty'].includes(input.field) && selected.timetable?.days.some(day=>day.date)) selected.timetable.invalidated=true;
+      if (input.field === 'complete' || input.field === 'read') {
+        // A learner's reading marker is independent of a passed assessment.
+        record.manualComplete = input.value === true;
+      } else if (input.field === 'reset-assessment') {
+        record.complete = false;
+        record.attempts = [];
+        record.wrong = 0;
+        for (const key of ['checkpointAttempt','checkpointFeedback','latestAssessment','independentAt','delayedRetentionAt','earnedCompletion','needsReview','reviewAt']) delete record[key];
       } else if (input.field === 'checkpoint-attempt') {
         const attempt=input.value;
         const mode=attempt?.mode==='transfer'?'transfer':'base';

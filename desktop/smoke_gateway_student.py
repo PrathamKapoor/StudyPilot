@@ -16,6 +16,13 @@ def approve(page):
     page.locator("#dialog button[type=submit]").click()
 
 
+def continue_with_optional_prerequisite_override(page):
+    page.get_by_role("button", name="Next →").click()
+    override = page.get_by_role("button", name="Open this lesson anyway")
+    if override.is_visible():
+        override.click()
+
+
 def verify_course(page):
     page.fill("#question", "Create a course on AVL trees")
     page.locator("#question").press("Enter")
@@ -46,8 +53,8 @@ def verify_course(page):
     page.get_by_role("button", name="Check answer").click()
     expect(page.locator("#quiz-feedback")).to_be_visible()
     screenshot(page, "hosted-avl-lesson")
-    page.get_by_role("button", name="Mark complete").click()
-    page.get_by_role("button", name="Next →").click()
+    page.get_by_role("button", name="Mark as read").click()
+    continue_with_optional_prerequisite_override(page)
     expect(page.locator("#lesson-title")).to_have_text("Height and AVL balance factors")
     page.keyboard.press("Alt+ArrowLeft")
     expect(page.locator("#lesson-title")).to_have_text("Search trees and insertion")
@@ -68,7 +75,7 @@ def verify_remaining_modules(page):
         if index == 1:
             # Identity, intent, research, outline and two modules fill the live per-minute quota.
             time.sleep(61)
-        mark = page.get_by_role("button", name="Mark complete")
+        mark = page.get_by_role("button", name="Mark as read")
         if mark.count():
             mark.click()
         page.get_by_role("button", name="Generate next module").click()
@@ -82,8 +89,8 @@ def verify_remaining_modules(page):
         ready.click()
         expect(page.locator("#lesson-title")).to_have_text(first)
         expect(page.locator("#article")).to_contain_text("Verified sources")
-        page.get_by_role("button", name="Mark complete").click()
-        page.get_by_role("button", name="Next →").click()
+        page.get_by_role("button", name="Mark as read").click()
+        continue_with_optional_prerequisite_override(page)
         expect(page.locator("#lesson-title")).to_have_text(last)
         print(f"Native live AVL module {index + 2} approved with two lessons", flush=True)
     expect(page.get_by_role("button", name="Return to course overview")).to_be_visible()

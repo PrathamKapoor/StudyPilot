@@ -567,7 +567,7 @@ function libraryPage(root) {
   for (const course of data.courses) {
     const row = make('section', undefined, 'list-row row spread');
     const details = make('div'), lessons = rows(course);
-    details.append(make('h2', course.title), make('p', lessons.filter(item => course.progress[item.id]?.complete).length + ' of ' + lessons.length + ' lessons complete', 'muted'));
+    details.append(make('h2', course.title), make('p', lessons.filter(item => item.quiz && course.progress[item.id]?.complete).length + ' of ' + lessons.filter(item => item.quiz).length + ' checkpoints passed', 'muted'));
     const controls = make('div', undefined, 'row');
     controls.append(button('Continue learning', async () => {
       await update('navigate', { courseId: course.id }); openView('workspace');
@@ -908,10 +908,10 @@ async function openLesson(key, override = false) {
 }
 function renderOutline(course, lesson) {
   const root = $('outline'), header = make('div', undefined, 'index-head');
-  const all = rows(course), finished = all.filter(item => course.progress[item.id]?.complete).length;
-  const progress = make('progress'); progress.max = all.length; progress.value = finished;
-  progress.setAttribute('aria-label', 'Course progress');
-  header.append(make('h2', course.title), progress, make('div', finished + ' of ' + all.length + ' complete', 'muted'),
+  const all = rows(course), assessed = all.filter(item => item.quiz), finished = assessed.filter(item => course.progress[item.id]?.complete).length;
+  const progress = make('progress'); progress.max = Math.max(assessed.length, 1); progress.value = finished;
+  progress.setAttribute('aria-label', 'Passed checkpoints');
+  header.append(make('h2', course.title), progress, make('div', finished + ' of ' + assessed.length + ' checkpoints passed', 'muted'),
     button('Timetable', () => showPlan(course), 'quiet'));
   root.replaceChildren(header);
   for (const [index, mod] of course.modules.entries()) {
@@ -920,12 +920,12 @@ function renderOutline(course, lesson) {
     group.ontoggle = () => modulesOpen.set(mod.id, group.open);
     group.append(make('summary', (index + 1) + '. ' + mod.title));
     for (const item of mod.lessons) {
-      const done = course.progress[item.id]?.complete, locked = item.requires.some(id => !course.progress[id]?.complete);
+      const done = course.progress[item.id]?.complete, read = course.progress[item.id]?.manualComplete, locked = item.requires.some(id => !course.progress[id]?.complete);
       const choose = button('', () => openLesson(item.id), 'index-item');
       const glyph = make('span', done ? '✓' : item.id === lesson.id ? '●' : '○');
       glyph.setAttribute('aria-hidden', 'true');
       const label = make('span', item.title);
-      label.append(make('small', done ? item.type + ' · Complete' : locked ? item.type + ' · Prerequisite' : item.type));
+      label.append(make('small', done ? item.type + ' · Checkpoint passed' : read ? item.type + ' · Marked read' : locked ? item.type + ' · Prerequisite' : item.type));
       choose.append(glyph, label);
       if (item.id === lesson.id) choose.setAttribute('aria-current', 'step');
       list.append(choose);
@@ -964,7 +964,7 @@ function renderLesson(restore = true) {
     mastery.append(make('summary', 'Check your practice'), make('p', practice.mastery));
     article.append(items, mastery);
   }
-  if (lesson.title === 'AVL rotations' && lesson.sources.includes('avl')) {
+  if (lesson.title === 'AVL rotations' && lesson.sources.includes('avl') && (!transfer || reveal)) {
     const diagram = make('pre', '      30                 20\n     /                  /  \\\n    20       →         10  30\n   /\n  10', 'diagram');
     diagram.setAttribute('role', 'img');
     diagram.setAttribute('aria-label', 'Rotate right at 30. The new root is 20, with left child 10 and right child 30.');
@@ -1003,13 +1003,17 @@ function renderLesson(restore = true) {
       sources: course.gatewaySourceUrls
         ?? [...new Set(Object.values(course.gatewayEvidence || {}).flatMap(rows => rows.map(row => row.url)))].slice(0, 3),
     }, outstanding, course)) : button('Return to course overview', () => openView('library'));
-  const done = button(record.complete ? 'Undo completion' : 'Mark complete', async () => {
-    await progressChange(course, lesson, 'complete', !record.complete);
+  const done = button(record.manualComplete ? 'Undo read' : 'Mark as read', async () => {
+    await progressChange(course, lesson, 'read', !record.manualComplete);
     renderLesson(false);
-    emotion(record.complete ? 'reading' : 'happy');
+    emotion(record.manualComplete ? 'reading' : 'happy');
     $('reader-bottom').children[1].focus();
   }, 'primary');
   navigation.replaceChildren(previous, done, next);
+  if (record.complete && lesson.quiz) navigation.append(button('Reset checkpoint', () => {
+    confirmAction('Reset checkpoint?', 'This clears the saved checkpoint result and attempts for this lesson. Your reading marker stays.',
+      'Reset checkpoint', async () => { await progressChange(course, lesson, 'reset-assessment', true); renderLesson(false); });
+  }, 'quiet'));
   emotion('reading');
   renderChat();
   requestAnimationFrame(() => { scroll.scrollTop = restore ? record.scroll || 0 : currentScroll; positionPip(); });
