@@ -1,5 +1,6 @@
 import {guard,matches,signOut} from './learner.js';
 import { guestSession, guestStorageKey } from './guest-session.js';
+import {cacheLearnerContext, currentLearnerContextOwner} from './learner-context.js';
 
 guard();
 const nav = document.querySelector('nav.top-actions, .course-header nav');
@@ -41,7 +42,7 @@ function unavailable(){
 // Do not restore a cached account view until the server confirms the same learner.
 seal();
 window.addEventListener('pagehide',seal);
-async function checkSession() {
+async function checkSession(refresh = false) {
   clearTimeout(guestTimer);
   const guest = guestSession(localStorage);
   const hosted = hostedTab();
@@ -67,16 +68,30 @@ async function checkSession() {
       document.body.hidden=false;
       document.body.inert=false;
       account.removeAttribute('title');
+      if(refresh===true)void refreshApprovedContext(id);
     }
   } catch {
     unavailable();
   } finally { checking = false; retry.disabled=false; }
 }
+async function refreshApprovedContext(id) {
+  const owner = 'account-'+encodeURIComponent(id);
+  if(currentLearnerContextOwner()!==owner)return;
+  try{
+    const response=await fetch('/api/web-auth?action=learner',{
+      method:'POST',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(8500),
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:'read',expectedAccount:id}),
+    });
+    if(response.ok)cacheLearnerContext(owner,await response.json());
+  }catch{/* Account-context refresh is optional for local study. */}
+}
 window.addEventListener('storage', event => {
   if (event.key === guestStorageKey || event.key === null) void checkSession();
 });
-window.addEventListener('pageshow', checkSession);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkSession(); });
-const idleTimer=setInterval(checkSession, 60000);
+window.addEventListener('pageshow', () => void checkSession(true));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkSession(true); });
+const idleTimer=setInterval(() => {
+  if(!document.hidden)void checkSession(true);
+},60000);
 window.addEventListener('studypilot:leave',()=>clearInterval(idleTimer));
-void checkSession();
+void checkSession(true);

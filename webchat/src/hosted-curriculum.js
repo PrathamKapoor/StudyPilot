@@ -59,9 +59,10 @@ export function materializeHostedCourse(outline, modules, answers, courseId = ''
 }
 
 export function appendHostedModules(previous, available) {
+  const content = module => module.lessons.map(({title,...lesson})=>lesson);
   if (!/^hosted-[a-f\d-]{36}$/i.test(previous.id) || previous.id !== available.id ||
       previous.modules.length > available.modules.length ||
-      previous.modules.some((module,index) => JSON.stringify(module) !== JSON.stringify(available.modules[index]))) {
+      previous.modules.some((module,index) => JSON.stringify(content(module)) !== JSON.stringify(content(available.modules[index])))) {
     throw Error('The saved lessons changed. Your existing course has been preserved.');
   }
   const sources = new Map((previous.sources || []).map(source => [source.label,source]));
@@ -72,5 +73,6 @@ export function appendHostedModules(previous, available) {
     if (!sources.has(source.label)) sources.set(source.label,source);
   }
   if (sources.size > 20) throw Error('The course already has too many attachments.');
-  return {...previous,description:available.description,modules:available.modules,sources:[...sources.values()]};
+  const modules=[...previous.modules,...available.modules.slice(previous.modules.length)];
+  return {...previous,description:available.description,modules,sources:[...sources.values()]};
 }

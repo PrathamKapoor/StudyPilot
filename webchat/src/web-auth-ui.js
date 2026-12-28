@@ -375,7 +375,7 @@ syncForm.onsubmit = event => {
   void syncAction({operation:'save',approved:true,revision:syncState.revision,profile,memories});
 };
 $('sync-clear').onclick = () => {
-  if (syncState?.revision && confirm('Clear the synced profile and approved memories on all devices?')) {
+  if (syncState?.revision && confirm('Clear the profile, approved memories and shared checkpoint snapshots from this account? Local course data stays on each device.')) {
     void syncAction({operation:'clear',revision:syncState.revision});
   }
 };

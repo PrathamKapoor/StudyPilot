@@ -15,6 +15,8 @@ export function cacheLearnerContext(owner, record) {
   try {
     const revision = Number(localStorage.getItem(revisionKey(owner)));
     if (revision > record.revision) return;
+    const current = JSON.parse(sessionStorage.getItem(learnerContextKey) || 'null');
+    if(current?.owner===owner&&current.record?.revision===record.revision)return;
     localStorage.setItem(revisionKey(owner), String(record.revision));
     sessionStorage.setItem(learnerContextKey, JSON.stringify({owner,record}));
     document.dispatchEvent(new Event('studypilot:learner-context-changed'));

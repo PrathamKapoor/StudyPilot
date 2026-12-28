@@ -28,10 +28,13 @@ function retryDelay(value, header) {
 }
 
 function capacityFailure(code, value, header) {
-  const retryAfterSeconds = retryDelay(value, header);
+  const retryAfterSeconds = retryDelay(value, code === 'rate_limit' ? null : header);
   const message = capacityMessages[code];
   if (!retryAfterSeconds) return { code, message, recoverable: true };
-  const wait = retryAfterSeconds < 60 ? `${retryAfterSeconds} seconds` : `${Math.ceil(retryAfterSeconds / 60)} minutes`;
+  const [amount, unit] = retryAfterSeconds < 60 ? [retryAfterSeconds, 'second']
+    : retryAfterSeconds < 3600 ? [Math.ceil(retryAfterSeconds / 60), 'minute']
+      : [Math.ceil(retryAfterSeconds / 3600), 'hour'];
+  const wait = amount + ' ' + unit + (amount === 1 ? '' : 's');
   return { code, message: `${message} Try again in about ${wait}.`, recoverable: true, retryAfterSeconds };
 }
 

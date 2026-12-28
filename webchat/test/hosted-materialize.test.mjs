@@ -39,6 +39,9 @@ test('approval shares identical evidence across course modules and retains all l
   const prior = {...downloaded.course,sources:downloaded.sources};
   const next = {...completed.course,sources:completed.sources};
   assert.deepEqual(appendHostedModules(prior,next),next);
-  assert.throws(()=>appendHostedModules({...prior,modules:[{...prior.modules[0],title:'Locally edited'}]},next),/saved lessons changed/);
+  const renamed = {...prior.modules[0],title:'Locally edited',lessons:prior.modules[0].lessons.map(lesson=>({...lesson,title:'Edited: '+lesson.title}))};
+  assert.deepEqual(appendHostedModules({...prior,modules:[renamed]},next).modules[0],renamed);
+  const changed = {...renamed,lessons:renamed.lessons.map(lesson=>({...lesson,body:'Locally changed explanation'}))};
+  assert.throws(()=>appendHostedModules({...prior,modules:[changed]},next),/saved lessons changed/);
   assert.throws(()=>materializeHostedCourse(outline,generated.slice(1,2),{minutes:45},courseId),/Generate and review/);
 });

@@ -177,7 +177,7 @@ async function checkpointSync(mode){
    return;
   }
   const completed=mode==='clear'?[]:allowed.filter(id=>stats().lessons[id]?.passed);
-  const label=mode==='clear'?'Remove this course’s shared checkpoints on all devices?':
+  const label=mode==='clear'?'Remove this course’s checkpoint snapshot from your account? Existing progress stays on each device.':
    'Replace the shared checkpoint snapshot with '+completed.length+' completed checkpoints from this device?';
   if(!confirm(label)||!check())return;
   await request('save-checkpoints',{revision:record.revision,approved:true,completed});

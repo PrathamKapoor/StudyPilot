@@ -382,6 +382,16 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
   async function approve() {
     if (!draft?.course.title.trim()) return;
     const approvedDraft=draft;
+    const approvedRevision=revision.current;
+    const learnerScope=()=>{
+      try{
+        const key='studypilot-current-learner';
+        return JSON.stringify([localStorage.getItem(key),sessionStorage.getItem(key)]);
+      }catch{return ''}
+    };
+    const scope=learnerScope();
+    const stillCurrent=()=>learnerScope()===scope&&(!remember||savedDraft()?.updated===approvedRevision);
+    const staleMessage='The learner or saved draft changed. Reopen the planner to review before approving.';
     setProgress('Opening approved course…');
     setError('');
     try {
@@ -393,6 +403,7 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
         if(!response.ok)throw Error('Course unavailable');
         const html=await response.text();
         if(!html.includes('/dist/course.js'))throw Error('Course unavailable');
+        if(!stillCurrent()){setProgress('');setError(staleMessage);return;}
         const detail={...approvedDraft,remember,sources:approvedDraft.sources??selected,sameTab:true,accepted:false,error:''};
         // Reuse the same in-memory transfer contract. No draft in storage or the URL.
         history.replaceState(null,'','/course.html#transfer-'+id);
@@ -400,6 +411,13 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
         document.open();
         document.write(html.replaceAll('.js">','.js?view='+id+'">'));
         window.addEventListener('load',()=>setTimeout(()=>{
+          if(!stillCurrent()){
+            const notice=document.createElement('p');
+            notice.textContent=staleMessage;
+            document.body.replaceChildren(notice);
+            document.body.hidden=false;
+            return;
+          }
           document.dispatchEvent(new CustomEvent('studypilot:transfer',{detail}));
           if(detail.accepted&&remember&&!approvedDraft.keepPlanner&&savedDraft()?.updated===revision.current)removeSaved();
         },0),{once:true});
@@ -420,6 +438,7 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
            child.location.hash!=='#transfer-'+id)return;
         clearTimeout(timer);
         window.removeEventListener(ready,receive);
+        if(!stillCurrent()){child.close();setProgress('');setError(staleMessage);return;}
         const detail={...approvedDraft,remember,sources:approvedDraft.sources??selected,accepted:false,error:''};
         child.document.dispatchEvent(new CustomEvent('studypilot:transfer',{detail}));
         if(!detail.accepted){child.close();setProgress('');setError(detail.error||'Course transfer failed. Review the draft.');return}

@@ -42,7 +42,7 @@ export class StudentInferenceError extends Error {
 function safeFailure(data, fallback, retryAfterHeader = null) {
   const code = typeof data?.code === 'string' && /^[a-z_]{1,40}$/.test(data.code) ? data.code : fallback;
   const seconds = typeof data?.retryAfterSeconds === 'number' ? data.retryAfterSeconds
-    : typeof retryAfterHeader === 'string' && /^\d+$/.test(retryAfterHeader) ? Number(retryAfterHeader) : undefined;
+    : code !== 'rate_limit' && typeof retryAfterHeader === 'string' && /^\d+$/.test(retryAfterHeader) ? Number(retryAfterHeader) : undefined;
   return new StudentInferenceError(code, undefined, data?.recoverable !== false, seconds);
 }
 
