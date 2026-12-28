@@ -94,7 +94,7 @@ export function makeSchedule(lessons, minutesPerDay, progress = {}, options = {}
 }
 export function makeDatedSchedule(lessons,minutesPerDay,progress,options){
   const pending=lessons.filter(lesson=>!lesson.ungraded&&!progress[lesson.id]?.passed);
-  const reviews=lessons.filter(lesson=>!lesson.ungraded&&progress[lesson.id]?.passed&&progress[lesson.id]?.wrong)
+  const reviews=lessons.filter(lesson=>!lesson.ungraded&&progress[lesson.id]?.passed&&(progress[lesson.id]?.needsReview||progress[lesson.id]?.wrong))
    .map(lesson=>({...lesson,id:'review-'+lesson.id,lessonId:lesson.id,title:'Review '+lesson.title,minutes:15,review:true}));
   const index=new Map([...pending,...reviews].map(lesson=>[lesson.id,lesson]));
   const feasibility=planBeforeDeadline([...index.values()].map(lesson=>({

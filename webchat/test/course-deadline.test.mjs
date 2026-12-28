@@ -24,6 +24,14 @@ test('other course committed blocks are unavailable to the current course',()=>{
  assert.equal(result.blocks[0].date,'2031-04-08');
 });
 
+test('dated plans retain review after an assisted correct answer and honor legacy wrong counters',()=>{
+ const result=makeDatedSchedule(lessons,40,{
+  first:{passed:true,needsReview:true,wrong:0},second:{passed:true,wrong:1},third:{passed:true},
+ },{deadline,now});
+ assert.deepEqual(result.days.flatMap(day=>day.lessons.map(item=>item.id)),['first','second']);
+ assert.equal(result.feasibility.requiredMinutes,30);
+});
+
 test('ordinary schedules on both surfaces stop at the deadline and retain lesson order',()=>{
  const web=makeSchedule(lessons,20,{}, {deadline,windows,now});
  const native=studyPlan({deadline,minutes:20,modules:[{lessons}]},{},+now,{windows});
