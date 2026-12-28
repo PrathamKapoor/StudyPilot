@@ -75,7 +75,8 @@ function save(force=false){
    else if(course().sources)kept[active].catalogSources=structuredClone(course().sources);
   }else{ids.delete(active);delete kept[active];purgeThreads([active])}
   const prev=data.custom.find(c=>c.id===active),invalidatedHere=[];
- const privateChanged=!saved||JSON.stringify([prev?.sources,data.progress?.[active]?.confirmed,data.progress?.[active]?.targetDate])!==JSON.stringify([course().sources,stats().confirmed,stats().targetDate]);
+ const previousSources=prev?.sources??data.progress?.[active]?.catalogSources;
+ const privateChanged=!saved||JSON.stringify([previousSources,data.progress?.[active]?.confirmed,data.progress?.[active]?.targetDate])!==JSON.stringify([course().sources,stats().confirmed,stats().targetDate]);
  if(privateChanged||JSON.stringify(schedulingProgress(data.progress?.[active]?.lessons))!==JSON.stringify(schedulingProgress(stats().lessons))){
    for(const [id,state] of Object.entries(kept)){
     if(id===active||!state.calendar?.dependencies?.includes(active))continue;
@@ -370,6 +371,7 @@ function renderSchedule() {
   const context=scheduleContext();
   try{
     if(context.previewTarget){
+      if(state.calendarInvalidated)throw Error('Your previous timetable is no longer current. Review and recommit it before previewing a new study plan.');
       if(context.warnings.length)throw Error(context.warnings.join(' ')+' Review the relevant timetable before computing available time.');
       const savedInput=state.calendar?.input||state.pendingWindows||[];
       const windows=state.calendar?.windows||(savedInput[0]?availability(savedInput[0]):undefined);

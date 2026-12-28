@@ -102,6 +102,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT / 'pu
     f.locator('#course-list').get_by_role('button',name='HT471 Energy transfer',exact=True).click()
     f.click('#tab-plan')
     expect(f.locator('#calendar-status')).to_contain_text('previous timetable is no longer current')
+    expect(f.locator('#schedule')).to_contain_text('Review and recommit')
     f.reload()
     f.click('#tab-plan')
     expect(f.locator('#calendar-status')).to_contain_text('previous timetable is no longer current')
@@ -109,6 +110,23 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT / 'pu
     expect(f.locator('#calendar-fields textarea').nth(2)).to_have_value('Independent task, 15, 2031-04-08')
     f.get_by_text('Commit timetable').click()
     expect(f.locator('#calendar-status')).to_contain_text('Independent task')
+    f.evaluate("""() => {
+      const [key,value]=Object.entries(localStorage).find(([k])=>k.includes('studypilot-courses-v1'));
+      const d=JSON.parse(value), a=d.custom.find(c=>c.title==='Records studio');
+      const b=d.custom.find(c=>c.title==='HT471 Energy transfer');
+      const state=d.progress[b.id], cal=state.calendar;
+      cal.dependencies=cal.dependencies.map(id=>id===a.id?'ds':id);
+      d.progress.ds={lessons:{},seconds:0,attempts:0,correct:0,catalogSources:structuredClone(a.sources)};
+      d.consent.push('ds');localStorage.setItem(key,JSON.stringify(d));
+    }""")
+    f.reload()
+    f.locator('#course-list').get_by_role('button',name='Data structures & algorithms',exact=True).click()
+    f.click('#start-quiz')
+    f.locator('#quiz-options input').first.check()
+    f.locator('#course-list').get_by_role('button',name='HT471 Energy transfer',exact=True).click()
+    f.click('#tab-plan')
+    expect(f.locator('#calendar-status')).to_contain_text('Independent task')
+    expect(f.locator('#calendar-status')).not_to_contain_text('no longer current')
     assert not errors,errors
     print('PASS cross-course reservation warning and dependent timetable invalidation after completed lesson and restart')
     browser.close()
