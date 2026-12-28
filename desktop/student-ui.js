@@ -10,8 +10,11 @@ let profile, data, registry = {}, view = 'library', creating = false, working = 
 let gatewayStatus = 'offline', emailAvailable = false, connected = false, offlineHelp = false, gatewayOperation, hostedDraft;
 const gatewayLabels = { offline: 'Offline profile', authentication_required: 'Authentication required', unauthorized: 'Authentication required',
   gateway_unavailable: 'Gateway unavailable', provider_unavailable: 'Provider unavailable', inference_unavailable: 'Provider unavailable',
-  privacy_route_unavailable: 'Provider unavailable', provider_quota: 'Rate limited',
-  rate_limit: 'Rate limited', incomplete: 'Incomplete generation', connected: 'AI connected' };
+  privacy_route_unavailable: 'Provider unavailable', provider_quota: 'Daily allocation reached',
+  global_request_limit: 'Shared allocation reached', learner_request_limit: 'Too many recent requests',
+  request_active: 'Previous request finishing', provider_throttled: 'Online study busy', provider_cooldown: 'Online study busy',
+  capacity_request_too_large: 'Request needs a smaller topic', rate_limit: 'Online study busy',
+  incomplete: 'Incomplete generation', connected: 'AI connected' };
 let draft, draftMount, planning, freeChat = false, shelfCollapsed = false;
 let passage = '', lessonContext = true, reveal = false, retryInput, stream, scrollTimer, noticeTimer;
 let currentSemester, currentSubject, focus, focusTimer, lastActivity = Date.now();
@@ -572,6 +575,10 @@ function libraryPage(root) {
 }
 function plannerPage(root) {
   if (hostedDraft) { renderHostedDraft(root); return; }
+  if (data.gatewayDraft) {
+    root.append(make('p', 'A hosted course draft is saved on this device.', 'muted'),
+      button('Resume hosted course draft', () => { hostedDraft = data.gatewayDraft; openView('planner'); }));
+  }
   if (draft) {
     const artifact = make('section', undefined, 'planning-artifact');
     artifact.append(make('div', 'Pip · Curriculum draft', 'planning-speaker'), make('h2', 'Review your curriculum'),
@@ -593,21 +600,16 @@ function plannerPage(root) {
     pickSyllabus: () => action('pick-syllabus'),
     onDraft: async value => {
       if (connected && !value.syllabus?.trim()) {
+        if (data.gatewayDraft) { hostedDraft = data.gatewayDraft; openView('planner'); return; }
         const levels = { 'Starting out': 'beginner', 'Some experience': 'intermediate', 'Review': 'review' };
         const fields = { topic: (value.topic.trim() || value.goal.trim()).slice(0, 180), level: levels[value.level] || 'beginner' };
         const sourceUrl = publicSource.value.trim();
+        const sourceUrls = sourceUrl ? [sourceUrl] : [];
         const academicSubject = planning?.academicSubject;
-        reviewHosted('Research and draft a public curriculum', { ...fields, ...(sourceUrl ? { sourceUrl } : {}) }, async () => {
-          const intent = await gatewayTask('intent', fields);
-          const normalized = intent.events.find(event => event.type === 'intent')?.data;
-          const selection = { topic: normalized.topic, level: normalized.level };
-          const researched = await gatewayTask('research', { topic: selection.topic, ...(sourceUrl ? { urls: [sourceUrl] } : {}) });
-          const sources = researched.events.filter(event => event.type === 'source').map(event => event.data.url).slice(0, 3);
-          if (!sources.length) throw Error('No authoritative source could be verified. Supply a relevant public reference or author this course locally.');
-          const result = await gatewayTask('outline', { ...selection, sourceUrls: sources });
-          hostedDraft = { fields: selection, sources, outline: result.events.find(event => event.type === 'outline').data.draft,
-            minutes: Number(value.minutes) || 25, academicSubject };
-          openView('planner');
+        reviewHosted('Research and draft a public curriculum', { ...fields, ...(sourceUrls.length ? { sourceUrls } : {}) }, async () => {
+          await update('gateway-draft-create', { approve: true, fields, sourceUrls, minutes: Number(value.minutes) || 25, academicSubject });
+          hostedDraft = data.gatewayDraft;
+          await finishHostedOutline(hostedDraft);
         });
         return;
       }
@@ -622,6 +624,23 @@ function plannerPage(root) {
     const row = make('section', undefined, 'list-row row spread');
     row.append(make('h2', course.title), button('Edit course or timetable', () => { draft = structuredClone(course); openView('planner'); }));
     root.append(row);
+  }
+}
+async function finishHostedOutline(plan) {
+  const owner = profile;
+  try {
+    const result = await gatewayTask('outline', { ...plan.fields, ...(plan.sources.length ? { sourceUrls: plan.sources } : {}) });
+    const outline = result.events.find(event => event.type === 'outline')?.data.draft;
+    if (!outline) throw Error('No validated outline was returned.');
+    if (profile !== owner || data.gatewayDraft?.id !== plan.id) return;
+    const sources = [...new Set(result.events.filter(event => event.type === 'source').map(event => event.data.url))].slice(0, 3);
+    await update('gateway-draft-save-outline', { draftId: plan.id, outline, sources: sources.length ? sources : plan.sources });
+    hostedDraft = data.gatewayDraft;
+    openView('planner');
+  } catch (error) {
+    if (profile !== owner) return;
+    openView('planner');
+    throw Error((error.message || 'Outline generation stopped.') + ' Your draft is saved on this device. Resume generation later.');
   }
 }
 function reviewHosted(title, fields, job) {
@@ -668,6 +687,19 @@ async function gatewayTask(type, fields) {
 }
 function renderHostedDraft(root) {
   const plan = hostedDraft;
+  const discard = button('Discard hosted outline', async () => {
+    await update('gateway-draft-discard', { draftId: plan.id });
+    hostedDraft = null; openView('planner');
+  });
+  if (!plan.outline) {
+    root.append(make('h2', plan.fields.topic), make('p', 'The outline still needs to be generated. Your request is saved on this device.', 'muted'),
+      button('Resume outline generation', () => {
+        if (!connected) { connectionDialog(); return; }
+        const fields = { ...plan.fields, ...(plan.sources.length ? { sourceUrls: plan.sources } : {}) };
+        reviewHosted('Research and draft a public curriculum', fields, () => finishHostedOutline(plan));
+      }, 'primary'), discard);
+    return;
+  }
   root.append(make('h2', plan.outline.title),
     make('p', 'Review the outline and prerequisites. Each module becomes study-ready only after you approve its generated content.', 'muted'));
   const outline = make('ol');
@@ -677,14 +709,26 @@ function renderHostedDraft(root) {
     for (const lesson of module.lessons) lessons.append(make('li', lesson.title + ' · ' + lesson.minutes + ' min'));
     row.append(lessons); outline.append(row);
   }
-  root.append(outline, button('Discard hosted outline', () => { hostedDraft = null; openView('planner'); }),
-    button('Approve outline and generate first module', () => generateModule(plan, plan.outline.modules[0]), 'primary'));
+  root.append(outline, discard, button(plan.approved ? 'Resume first module' : 'Approve outline and generate first module',
+    () => generateModule(plan, plan.outline.modules[0]), 'primary'));
 }
 function generateModule(plan, target, localCourse) {
   if (!connected) { connectionDialog(); return; }
   const fields = { ...plan.fields, outline: plan.outline, moduleId: target.id, ...(plan.sources?.length ? { sourceUrls: plan.sources } : {}) };
   reviewHosted('Generate ' + target.title, fields, async () => {
-    const result = await gatewayTask('module', fields);
+    if (plan.id && !plan.approved) {
+      await update('gateway-draft-approve', { draftId: plan.id, approve: true });
+      hostedDraft = data.gatewayDraft;
+    }
+    let result;
+    try { result = await gatewayTask('module', fields); }
+    catch (error) {
+      if (plan.id && data?.gatewayDraft?.id === plan.id) {
+        openView('planner');
+        throw Error(error.message + ' Your approved outline is saved. Resume this module later.');
+      }
+      throw error;
+    }
     const content = result.events.find(event => event.type === 'module')?.data.draft;
     if (!content) throw Error('No validated module was returned.');
     const evidence = result.events.filter(event => event.type === 'source').map(event => event.data);
@@ -699,7 +743,7 @@ function generateModule(plan, target, localCourse) {
       }
     }
     modal('Review generated module', section, button('Approve module and open lesson', async () => {
-      await update('gateway-approve-module', { approve: true, courseId: localCourse?.id, minutes: plan.minutes,
+      await update('gateway-approve-module', { approve: true, draftId: plan.id, courseId: localCourse?.id, minutes: plan.minutes,
         outline: plan.outline, module: content, sources: evidence, level: plan.fields.level, topic: plan.fields.topic,
         academicSubject: plan.academicSubject, reviewedSourceUrls: plan.sources });
       const id = activeCourse().modules.at(-1).lessons[0].id;
@@ -1795,12 +1839,12 @@ study.onGatewayEvent(event => {
   stream.textContent += event.data.text;
   if (follow) transcript.scrollTop = transcript.scrollHeight;
 });
-async function prepareQuestion() {
+async function prepareQuestion(route = true) {
   if (working) return;
   const question = $('question').value.trim();
   if (!question) return;
   const courseRequest = visuals.interpretStudyRequest(question);
-  if (view === 'workspace' && courseRequest.type === 'generate_quiz' && !courseRequest.additionalIntents && activeLesson()?.quiz &&
+  if (route && view === 'workspace' && courseRequest.explicit && courseRequest.type === 'generate_quiz' && !courseRequest.additionalIntents && activeLesson()?.quiz &&
       /\b(?:just studied|this lesson|this material)\b/i.test(question)) {
     const checkpoint = $('article').querySelector('.quiz');
     if (checkpoint) {
@@ -1810,15 +1854,31 @@ async function prepareQuestion() {
       return;
     }
   }
-  if (view === 'conversation' && courseRequest.type === 'create_course' && !courseRequest.codeLike) {
+  if (route && view === 'conversation' && courseRequest.type === 'create_course' && !courseRequest.codeLike) {
     if (courseRequest.needsClarification) throw Error('Which subject should the course cover? Use its full name.');
     const topic = courseRequest.topic.slice(0, 100);
-    const focused = /\b(?:especially|focusing on|focus on|with emphasis on)\b/i.test(topic);
-    planning = { ...freshPlan(), topic, goal: question.slice(0, 300),
-      syllabus: focused && !connected ? visuals.starterTopics(topic) : '' };
-    draft = null;
-    $('question').value = '';
-    openView('planner');
+    const open = () => {
+      const focused = /\b(?:especially|focusing on|focus on|with emphasis on)\b/i.test(topic);
+      planning = { ...freshPlan(), topic, goal: question.slice(0, 300),
+        syllabus: focused && !connected ? visuals.starterTopics(topic) : '' };
+      draft = null;
+      $('question').value = '';
+      openView('planner');
+    };
+    if (courseRequest.confirmCourseRoute) {
+      const owner = profile;
+      const choices = make('div', undefined, 'actions');
+      choices.append(button('Continue as chat', () => {
+        $('dialog').close();
+        if (profile === owner && $('question').value.trim() === question) return prepareQuestion(false);
+      }), button('Open course planner', () => {
+        $('dialog').close();
+        if (profile === owner && $('question').value.trim() === question) open();
+      }, 'primary'));
+      modal('Plan a course?', make('p', topic), choices);
+    } else {
+      open();
+    }
     return;
   }
   if (!connected && !offlineHelp) { connectionDialog(); return; }

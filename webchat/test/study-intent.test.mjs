@@ -5,11 +5,13 @@ import { interpretStudyRequest, starterTopics } from '../src/study-intent.js';
 const exact = 'plan a cource for me to lean DSA especially AV;L and RB treees';
 
 test('the production failure keeps the original text and both requested emphases', () => {
- const result = interpretStudyRequest(exact);
- assert.equal(result.original, exact);
- assert.equal(result.type, 'create_course');
- assert.equal(result.topic, 'Data Structures and Algorithms especially AVL and Red-Black trees');
- assert.match(starterTopics(result.topic), /Compare AVL and Red-Black trees/);
+ for (const input of [exact, 'plan a course for me to lean DSA especially AV;L and RB treees']) {
+  const result = interpretStudyRequest(input);
+  assert.equal(result.original, input);
+  assert.equal(result.type, 'create_course');
+  assert.equal(result.topic, 'Data Structures and Algorithms especially AVL and Red-Black trees');
+  assert.match(starterTopics(result.topic), /Compare AVL and Red-Black trees/);
+ }
 });
 
 test('technical syntax, ambiguity, and multilingual requests are treated explicitly', () => {
@@ -74,14 +76,25 @@ test('local classifier recognizes indirect requests across unseen subjects witho
  }
 });
 
-test('a validated semantic intent can resolve a lexical abstention', () => {
-  const input = 'Can you organise a learning path on sediment transport?';
+test('embedding confidence alone cannot create a workflow', () => {
+  const input = 'Could you design progressively harder work on spectral mixtures?';
   assert.equal(interpretStudyRequest(input).type, 'general_conversation');
-  const request = interpretStudyRequest(input, {semanticIntent:'create_course'});
+  assert.equal(interpretStudyRequest(input, {semanticIntent:{type:'generate_quiz',score:.8,margin:.3}}).type, 'general_conversation');
+  const request = interpretStudyRequest(input, {semanticIntent:{type:'create_course',score:.54,margin:.18}});
   assert.equal(request.type, 'create_course');
-  assert.equal(request.topic, 'sediment transport');
+  assert.equal(request.topic, 'spectral mixtures');
   assert.equal(request.original, input);
+  assert.equal(request.confirmCourseRoute, true);
   assert.equal(interpretStudyRequest('x = sin(t)', {semanticIntent:'create_course'}).codeLike, true);
+});
+
+test('an unseen learning-path request receives a local course suggestion before navigation', () => {
+  const input = 'Can you organise a learning path on sediment transport?';
+  const result = interpretStudyRequest(input);
+  assert.equal(result.type, 'create_course');
+  assert.equal(result.topic, 'sediment transport');
+  assert.equal(result.confirmCourseRoute, true);
+  assert.equal(result.semanticEligible, false);
 });
 
 test('course cards retain the requested subject and instructor', () => {

@@ -1,4 +1,5 @@
-import { classifyStudyLanguage, studyLanguageCue } from './intent-language.js';
+import { classifyStudyLanguage, intentExamples, studyLanguageCue } from './intent-language.js';
+import { rankNgramIntent } from './intent-ngrams.js';
 
 const corrections = {
   cource: 'course', corse: 'course', cors: 'course', lean: 'learn', lern: 'learn',
@@ -20,6 +21,18 @@ function planningTopic(text) {
     .replace(/^(?:(?:\s*(?:a|in|on|about|for me|for|to|learn|study|covering)\b)+\s*)/i, '')
     .replace(/\s+from scratch(?=[.!?]*$)/i, '')
     .trim();
+}
+
+const imperativeLeads = new Set(Object.entries(intentExamples).flatMap(([type, examples]) =>
+  type === 'general_conversation' ? [] : examples.map(example => example.split(' ')[0].toLowerCase())
+));
+const learnerRequests = new Set(['need', 'want', 'would', 'could', 'wish', 'require']);
+
+function hasRequestLead(text) {
+  const [first, second] = text.toLowerCase().match(/[\p{L}]+/gu) ?? [];
+  if (first === 'i' || first === 'we') return learnerRequests.has(second);
+  if (first === 'can' || first === 'could' || first === 'would') return second === 'you' || second === 'we';
+  return first === 'please' || imperativeLeads.has(first);
 }
 
 /** Classify locally without sending the original or rewriting code and mathematical symbols. */
@@ -75,24 +88,29 @@ function interpretStudyClause(original, { topic: currentTopic = '', semanticInte
   }
   const classified = !codeLike && type === 'general_conversation'
     ? classifyStudyLanguage(request, {topic:currentTopic}) : null;
-  const lexicalType = classified?.type;
-  const semanticType = typeof semanticIntent === 'string' ? semanticIntent : semanticIntent?.type;
-  let interpretedType = lexicalType;
-  if (!codeLike && !explicit && !cue && semanticType && lexicalType !== semanticType) {
-    if (!lexicalType || (semanticIntent?.margin >= .12 && classified.margin < .05)) interpretedType = semanticType;
-    else if (classified.margin < .06) interpretedType = null;
+  const ngram = !codeLike && !explicit && !cue && hasRequestLead(plain) ? rankNgramIntent(request) : null;
+  const learned = ngram?.score >= .65 && ngram.margin >= .24 ? ngram : null;
+  let interpretedType = classified?.type ?? learned?.type;
+  const semanticEligible = !learned && ngram?.score >= .38 && ngram.margin >= .08 &&
+    (!classified || classified.margin < .07);
+  if (semanticEligible && semanticIntent?.score >= .42 && semanticIntent.margin >= .09 &&
+      ngram.type === semanticIntent.type) {
+    // The encoder can match the same academic topic for several different actions.
+    // Require independent evidence of the action before using an embedding to break a tie.
+    interpretedType = semanticIntent.type;
   }
   if (interpretedType) {
     type = interpretedType;
-    const explicitSubject = /\b(?:in|on|about|covering)\s+(.+)$/i.exec(request)?.[1];
+    const explicitSubject = /\b(?:for|in|on|about|covering)\s+(?!(?:me|us|myself)\b)(.+)$/i.exec(request)?.[1];
     subject = type === 'create_course' ? explicitSubject || currentTopic : request;
   }
   if (!subject || /^(?:this(?: material| lesson| topic)?|that|it|again|what (?:i|we) just studied|this explain again)[.!?]*$/i.test(subject)) subject = currentTopic;
   const normalized = codeLike ? subject : studyAliases.reduce((text, [pattern, label]) => text.replace(pattern, label), subject);
   const topic = normalized.replace(/[?!]+$/, '').trim();
   return {
-    type, original, topic, codeLike, explicit, ...(instructor ? {instructor} : {}),
+    type, original, topic, codeLike, explicit, semanticEligible: Boolean(semanticEligible), ...(instructor ? {instructor} : {}),
     ...(classified ? { classification: classified } : {}),
+    ...(type === 'create_course' && interpretedType && classified?.type !== type ? {confirmCourseRoute: true} : {}),
     needsClarification: type === 'create_course' && (!topic || /^[a-z]{2,3}$/i.test(topic) && !/^(AVL|SQL|HTML|CSS|DSA|TCP)$/i.test(topic)),
   };
 }

@@ -1,6 +1,6 @@
 {
   "name": "studypilot-desktop",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Local-first student learning agent",
   "main": "desktop/main.cjs",

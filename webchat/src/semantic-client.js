@@ -27,13 +27,20 @@ function stop(nextStatus = 'failed') {
   worker?.terminate();
   worker = undefined;
   prototypes = undefined;
-  for (const complete of [...pending.values()]) complete(null);
+  for (const { complete } of [...pending.values()]) complete(null);
   pending.clear();
   setStatus(nextStatus);
 }
 
 export function resetSemanticWorker() {
   stop('idle');
+}
+
+function validVectors(vectors, count) {
+  if (!Array.isArray(vectors) || vectors.length !== count) return false;
+  const dimension = vectors[0]?.length;
+  return Number.isInteger(dimension) && dimension > 0 && vectors.every(vector =>
+    vector instanceof Float32Array && vector.length === dimension && vector.every(Number.isFinite));
 }
 
 export function localEmbeddings(texts, { timeoutMs = 20000 } = {}) {
@@ -53,14 +60,14 @@ export function localEmbeddings(texts, { timeoutMs = 20000 } = {}) {
       worker = new Worker('/dist/semantic-worker.js', { type: 'module' });
       worker.onmessage = ({ data }) => {
         if (currentEpoch !== epoch) return;
-        const complete = pending.get(data?.id);
-        if (!complete) return;
-        if (!Array.isArray(data.vectors)) {
+        const request = pending.get(data?.id);
+        if (!request) return;
+        if (!validVectors(data.vectors, request.count)) {
           stop('failed');
           return;
         }
         setStatus('ready');
-        complete(data.vectors);
+        request.complete(data.vectors);
       };
       worker.onerror = worker.onmessageerror = () => {
         if (currentEpoch !== epoch) return;
@@ -72,14 +79,16 @@ export function localEmbeddings(texts, { timeoutMs = 20000 } = {}) {
       const currentEpoch = epoch;
       const timeout = setTimeout(() => {
         if (currentEpoch !== epoch) return;
-        const complete = pending.get(id);
-        if (complete) complete(null);
+        pending.get(id)?.complete(null);
         if (pending.size === 0) stop('timeout');
       }, timeoutMs);
-      pending.set(id, vectors => {
-        clearTimeout(timeout);
-        pending.delete(id);
-        resolve(vectors);
+      pending.set(id, {
+        count: texts.length,
+        complete(vectors) {
+          clearTimeout(timeout);
+          pending.delete(id);
+          resolve(vectors);
+        },
       });
       try { worker.postMessage({ id, texts }); } catch { stop('failed'); }
     });

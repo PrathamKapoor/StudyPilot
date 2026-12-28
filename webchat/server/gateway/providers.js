@@ -9,9 +9,12 @@ export const publicText = (value, max) => typeof value === 'string' && value.tri
   && value.length <= max && Buffer.byteLength(value) <= max * 3 && !value.includes('\0') && !secret.test(value);
 
 export class GatewayError extends Error {
-  constructor(code, message, { status = 502, recoverable = false, failover = false } = {}) {
+  constructor(code, message, { status = 502, recoverable = false, failover = false, retryAfterSeconds = undefined } = {}) {
     super(message);
     Object.assign(this, { code, status, recoverable, failover });
+    if (Number.isInteger(retryAfterSeconds) && retryAfterSeconds > 0 && retryAfterSeconds <= 86400) {
+      this.retryAfterSeconds = retryAfterSeconds;
+    }
   }
 }
 const upstream = (code, message) => new GatewayError(code, message, { recoverable: true, failover: true });
@@ -92,7 +95,13 @@ const headers = key => ({ Authorization: 'Bearer ' + key, 'Content-Type': 'appli
 export async function readCompletion(response, onText, signal, expectedModel, onUsage, requireModel = false, byteLimit = CEILING) {
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
-    if (response.status === 429) throw new GatewayError('provider_quota', 'The model is at quota. Try later.', { status: 429, recoverable: true, failover: true });
+    if (response.status === 429) {
+      const header = response.headers.get('retry-after');
+      const retryAfterSeconds = /^\d+$/.test(header ?? '') ? Number(header)
+        : /^[A-Z][a-z]{2}, /.test(header ?? '') ? Math.ceil((Date.parse(header) - Date.now()) / 1000) : undefined;
+      throw new GatewayError('provider_throttled', 'Online study is temporarily busy. You can continue with your downloaded lessons.',
+        { status: 429, recoverable: true, failover: true, retryAfterSeconds });
+    }
     if (response.status >= 500 || response.status === 408) throw upstream('provider_unavailable', 'The model service is temporarily unavailable.');
     throw new GatewayError('provider_rejected', 'The configured model rejected the request.');
   }
@@ -176,10 +185,14 @@ export function createInference(providers, { now = Date.now, deadlineMs = 44_000
   const health = new Map(providers.map(({ name }) => [name, { failures: 0, until: 0, probing: false }]));
   return async ({ messages, maxTokens, signal, structured = false, schema, onText = () => {}, meter }) => {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(deadlineMs)]);
-    let last, published = false;
+    let last, published = false, retryAt = Infinity;
     for (const provider of providers.slice(0, 2)) {
       const state = health.get(provider.name);
-      if (state.until > now() || state.probing || deadline.aborted) continue;
+      if (state.until > now()) {
+        retryAt = Math.min(retryAt, state.until);
+        continue;
+      }
+      if (state.probing || deadline.aborted) continue;
       state.probing = state.until !== 0;
       try {
         const timeLimit = structured ? Math.min(deadlineMs, attemptMs + 16_000) : attemptMs;
@@ -207,12 +220,18 @@ export function createInference(providers, { now = Date.now, deadlineMs = 44_000
         last = error instanceof GatewayError ? error : upstream('provider_unavailable', 'The model connection failed or timed out.');
         if (last.failover || last.code === 'incomplete') {
           state.failures++;
-          if (state.failures >= 3 || last.status === 429) state.until = now() + 30_000;
+          if (state.failures >= 3 || last.status === 429) {
+            state.until = now() + Math.max(30, last.retryAfterSeconds ?? 0) * 1000;
+          }
         }
         if (published || !last.failover || deadline.aborted) throw last;
       } finally { state.probing = false; }
     }
     if (signal.aborted) throw new GatewayError('cancelled', 'The request was stopped.', { recoverable: true });
+    if (!last && Number.isFinite(retryAt)) {
+      throw new GatewayError('provider_cooldown', 'Online study is temporarily busy. You can continue with your downloaded lessons.',
+        { status: 503, recoverable: true, retryAfterSeconds: Math.ceil((retryAt - now()) / 1000) });
+    }
     throw last || new GatewayError('inference_unavailable', 'No configured model is currently available.', { status: 503, recoverable: true });
   };
 }

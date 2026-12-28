@@ -177,13 +177,39 @@ import {interpretStudyRequest} from './study-intent.js';
 import {classifySemanticIntent} from './semantic-client.js';
 
 let pendingInterpretation;
-async function review(offerMemory = true){
+function reviewCourseRoute(plan) {
+ const dialog = el('dialog');
+ const heading = el('h2', 'Plan a course?');
+ heading.id = 'confirm-course-route-title';
+ dialog.setAttribute('aria-labelledby', heading.id);
+ const actions = el('div', undefined, 'actions');
+ const generation = epoch;
+ const original = $('chat-question').value;
+ const current = () => epoch === generation && $('chat-question').value === original;
+ actions.append(button('Continue as chat', () => {
+  dialog.close();
+  if (current()) return review(false, false);
+ }), button('Open course planner', () => {
+  dialog.close();
+  if (!current()) return;
+  openPlanner(plan.topic.slice(0, 100), plan.original);
+  $('chat-question').value = '';
+ }, 'primary'));
+ const content = el('div', undefined, 'chat-dialog');
+ content.append(heading, el('p', plan.topic.slice(0, 100)), actions);
+ dialog.append(content);
+ dialog.addEventListener('close', () => dialog.remove(), {once: true});
+ document.body.append(dialog);
+ dialog.showModal();
+}
+
+async function review(offerMemory = true, route = true){
  if(working || pendingInterpretation===epoch)throw Error('A request is running.');
  const q=$('chat-question').value.trim();
  if(!q)throw Error('Enter a question.');
  if(offerMemory && !embedded && reviewStudyMemories(q,status,()=>run(()=>review(false))))return;
  let plan=interpretStudyRequest(q);
- if(!embedded && !plan.codeLike && !plan.explicit && plan.semanticEligible!==false){
+ if(route && !embedded && plan.semanticEligible){
   const generation=epoch;
   pendingInterpretation=generation;
   status('Getting Pip ready to understand your request…');
@@ -194,13 +220,14 @@ async function review(offerMemory = true){
   if(semantic)plan=interpretStudyRequest(q,{semanticIntent:semantic});
   status('Ready. Review your message to continue.');
  }
- if(!embedded&&plan.type==='create_course'&&!plan.codeLike){
+ if(route&&!embedded&&plan.type==='create_course'&&!plan.codeLike){
   if(plan.needsClarification){status('Which subject should the course cover? Add its full name to your request.');$('chat-question').focus();return}
+  if(plan.confirmCourseRoute){reviewCourseRoute(plan);return}
   openPlanner(plan.topic.slice(0,100),plan.original);
   $('chat-question').value='';
   return;
  }
- if(!embedded && plan.type==='generate_quiz' && !plan.additionalIntents && /\b(?:just studied|this material|these notes)\b/i.test(q)) {
+ if(route && !embedded && plan.explicit && plan.type==='generate_quiz' && !plan.additionalIntents && /\b(?:just studied|this material|these notes)\b/i.test(q)) {
   practice();
   return;
  }

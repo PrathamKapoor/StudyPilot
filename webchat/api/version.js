@@ -10,7 +10,7 @@ export default function handler(req, res) {
   const sha = process.env.STUDYPILOT_BUILD_SHA || process.env.VERCEL_GIT_COMMIT_SHA || '';
   return res.status(200).json({
     product: 'StudyPilot',
-    version: '1.2.0',
+    version: '1.2.1',
     sha: sha || null,
     environment: process.env.VERCEL_ENV || 'development',
     branch: process.env.VERCEL_GIT_COMMIT_REF || null,

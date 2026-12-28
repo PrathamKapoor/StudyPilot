@@ -1,11 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approvedSnapshot, createLearnerStore } from '../server/learner-sync.js';
+import { approvedCheckpoints, approvedSnapshot, createLearnerStore } from '../server/learner-sync.js';
 import { relevantMemories } from '../src/learner-context.js';
 
 const input = { revision:0, approved:true, profile:{semester:'VI', university:'Example University'},
  memories:[{kind:'difficulty',topic:'AVL deletion',value:'Needs guided balance checks'},
            {kind:'goal',topic:'History',value:'Check provenance'}] };
+
+test('checkpoint sync admits only explicitly approved built-in checkpoint identifiers', () => {
+ const snapshot={courseId:'ds',revision:3,approved:true,completed:['1:0','0:1']};
+ assert.deepEqual(approvedCheckpoints(snapshot),['0:1','1:0']);
+ for(const invalid of [
+   {...snapshot,courseId:'custom-learner-course'}, {...snapshot,approved:false},
+   {...snapshot,completed:['0:1','0:1']}, {...snapshot,completed:['31:31']},
+   {...snapshot,attachment:'private.pdf'}, {...snapshot,revision:-1},
+ ]) assert.equal(approvedCheckpoints(invalid),null);
+ assert.deepEqual(approvedCheckpoints({...snapshot,completed:[]}),[]);
+});
 test('sync requires explicit approval and rejects account IDs, private files and duplicate facts', () => {
  assert.ok(approvedSnapshot(input));
  assert.equal(approvedSnapshot({...input, revision: 2147483648}), null);

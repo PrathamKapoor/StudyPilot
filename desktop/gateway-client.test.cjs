@@ -29,3 +29,23 @@ test('desktop rejects a failure after completion without emitting success', asyn
   }), /after completion/);
   assert.deepEqual(emitted, ['chat_delta']);
 });
+
+test('desktop preserves the admission reason and a verified retry estimate', async () => {
+  const result = await gatewayRequest('https://example.test', envelope, {
+    signal: new AbortController().signal, emit: () => {},
+    fetcher: async () => Response.json({ error: { code: 'request_active', retryAfterSeconds: 7 } }, { status: 429 }),
+  });
+  assert.deepEqual(result.data, { code: 'request_active', recoverable: true, retryAfterSeconds: 7,
+    message: 'Your previous request is still finishing. Try again in about 7 seconds.' });
+});
+
+test('desktop shows allocation exhaustion without inventing a retry estimate', async () => {
+  const emitted = [];
+  const failure = { ...event(1, 'failure'), data: { code: 'provider_quota', recoverable: true } };
+  const result = await gatewayRequest('https://example.test', envelope, {
+    signal: new AbortController().signal, emit: value => emitted.push(value), fetcher: async () => response([failure]),
+  });
+  assert.deepEqual(result.data, { code: 'provider_quota', recoverable: true,
+    message: "Today's online study allocation has been reached." });
+  assert.deepEqual(emitted, [result]);
+});

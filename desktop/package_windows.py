@@ -6,11 +6,9 @@ import importlib.metadata
 import json
 import os
 from pathlib import Path, PurePosixPath
-import re
 import shutil
 import subprocess
 import tempfile
-from urllib.parse import urlsplit
 import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,16 +42,9 @@ def release_metadata(expected_source, tag):
     version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
     if tag and (tag != "studypilot-v" + version or git("rev-parse", f"refs/tags/{tag}^{{}}") != source):
         raise ValueError("Release tag, application version and source commit must agree.")
-    metadata = {"version": version, "source": source, "tag": tag}
-    auth_url = os.environ.get("STUDYPILOT_NEON_AUTH_URL")
-    if auth_url:
-        parsed = urlsplit(auth_url)
-        if (parsed.scheme != "https" or not (parsed.hostname or "").endswith(".neon.tech")
-                or parsed.username or parsed.password or parsed.port or parsed.query or parsed.fragment
-                or not re.fullmatch(r"/(?:[^/]+/)?auth/?", parsed.path)):
-            raise ValueError("Use a public Neon Auth base URL without credentials.")
-        metadata["authUrl"] = auth_url
-    return metadata
+    services = json.loads((ROOT / "desktop/production-services.json").read_text(encoding="utf-8"))
+    return {"version": version, "source": source, "tag": tag,
+            "authUrl": services["authUrl"], "gatewayUrl": services["gatewayUrl"]}
 
 
 def install_pypdf(python):

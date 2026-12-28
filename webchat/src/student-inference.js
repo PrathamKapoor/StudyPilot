@@ -3,7 +3,14 @@ const endpoint = '/api/web-auth?action=inference';
 const recoveryMessages = {
   authentication_required: 'Sign in from Account to study online. You can continue planning locally.',
   no_verified_sources: 'I couldn’t verify a reading for this topic. Try a narrower topic, attach a reference, or start with a provisional outline.',
-  provider_quota: 'Online study has reached its request limit. Continue with your local course and try online again later.',
+  provider_quota: 'Today’s online study allocation has been reached. Continue with your downloaded lessons.',
+  provider_throttled: 'Online study is temporarily busy. Continue with your downloaded lessons.',
+  provider_cooldown: 'Online study is temporarily busy. Continue with your downloaded lessons.',
+  global_request_limit: 'The shared online study allocation has been reached. Continue with your downloaded lessons.',
+  learner_request_limit: 'You have made several requests in a short time. Your course work is still available.',
+  request_active: 'Your previous request is still finishing.',
+  request_duplicate: 'This request was already submitted. Check your saved progress before retrying.',
+  capacity_request_too_large: 'This request is too large for online study. Try a smaller topic.',
   provider_unavailable: 'Online study is temporarily unavailable. Your local material is still available.',
   network_failure: 'Could not connect to online study. Check your connection and retry.',
   retrieval_timeout: 'Public references took too long to load. Try a narrower topic or attach a reference.',
@@ -17,19 +24,49 @@ const recoveryMessages = {
 };
 
 export class StudentInferenceError extends Error {
-  constructor(code, message = Object.hasOwn(recoveryMessages, code) ? recoveryMessages[code] : 'Online study could not finish. Try again.', recoverable = true) {
-    super(message);
+  /** @param {string} code @param {string} [message] @param {boolean} [recoverable] @param {number} [retryAfterSeconds] */
+  constructor(code, message = Object.hasOwn(recoveryMessages, code) ? recoveryMessages[code] : 'Online study could not finish. Try again.', recoverable = true, retryAfterSeconds) {
+    const retry = retryAfterSeconds && Number.isInteger(retryAfterSeconds) && retryAfterSeconds > 0 && retryAfterSeconds <= 86400
+      ? retryAfterSeconds : undefined;
+    const estimate = retry && new Intl.RelativeTimeFormat('en', { style: 'long' });
+    const timing = estimate && retry ? (retry < 60 ? estimate.format(retry, 'second')
+      : retry < 3600 ? estimate.format(Math.ceil(retry / 60), 'minute') : estimate.format(Math.ceil(retry / 3600), 'hour')) : null;
+    super(timing ? message + ' You can try again ' + timing + '.' : message);
     this.name = 'StudentInferenceError';
     this.code = code;
     this.recoverable = recoverable;
+    this.retryAfterSeconds = retry;
   }
 }
 
-function safeFailure(data, fallback) {
+function safeFailure(data, fallback, retryAfterHeader = null) {
   const code = typeof data?.code === 'string' && /^[a-z_]{1,40}$/.test(data.code) ? data.code : fallback;
-  return new StudentInferenceError(code, undefined, data?.recoverable !== false);
+  const seconds = typeof data?.retryAfterSeconds === 'number' ? data.retryAfterSeconds
+    : typeof retryAfterHeader === 'string' && /^\d+$/.test(retryAfterHeader) ? Number(retryAfterHeader) : undefined;
+  return new StudentInferenceError(code, undefined, data?.recoverable !== false, seconds);
 }
 
+/** @param {Response} response */
+async function readFailure(response) {
+  if (!response.body) return null;
+  if (!response.headers.get('content-type')?.includes('application/json') || Number(response.headers.get('content-length')) > 2048) {
+    void response.body.cancel().catch(() => {});
+    return null;
+  }
+  const reader = response.body.getReader(), decoder = new TextDecoder('utf-8', { fatal: true });
+  let bytes = 0, text = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return JSON.parse(text + decoder.decode());
+      bytes += value.byteLength;
+      if (bytes > 2048) return null;
+      text += decoder.decode(value, { stream: true });
+    }
+  } catch {
+    return null;
+  } finally { void reader.cancel().catch(() => {}); }
+}
 
 /**
  * @param {string} type
@@ -50,11 +87,9 @@ export async function studentInference(type, input, { signal, fetcher = fetch, r
     throw new StudentInferenceError('network_failure');
   }
   if (!response.ok) {
-    const fallback = ({401:'authentication_required',429:'provider_quota',503:'provider_unavailable'})[response.status] || 'request_failed';
-    const isJson = response.headers.get('content-type')?.includes('application/json');
-    const length = Number(response.headers.get('content-length'));
-    const payload = isJson && length > 0 && length <= 2048 ? await response.json().catch(() => null) : null;
-    throw safeFailure(payload?.error, fallback);
+    const fallback = ({401:'authentication_required',429:'rate_limit',503:'provider_unavailable'})[response.status] || 'request_failed';
+    const payload = await readFailure(response);
+    throw safeFailure(payload?.error, fallback, response.headers.get('retry-after'));
   }
   if (!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
     throw new StudentInferenceError('provider_unavailable');

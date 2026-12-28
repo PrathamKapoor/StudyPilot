@@ -135,7 +135,8 @@ test('seeded tiny schedules agree with an exhaustive feasibility oracle', () => 
     const owners = pinSlot ? tinyTasks.map((_, i) => i).filter(i => pinSlot.time < tinyTasks[i].cutoff) : [];
     const fixed = pinSlot ? {...pinSlot, owner: [...owners, -1][random(owners.length + 1)]} : null;
     const pinId = fixed && (tinyTasks[fixed.owner]?.id ?? 'fixed');
-    const pinned = fixed ? [{id: pinId, label: pinId, date: dates[fixed.day], start: fixed.start, end: fixed.start + 1}] : [];
+    const pinned = fixed ? [{id: pinId, label: pinId, date: dates[fixed.day], start: fixed.start, end: fixed.start + 1,
+      reservation: fixed.owner < 0}] : [];
     const priority = tinyTasks.map((_, i) => i).sort((a, b) =>
       tinyTasks[a].cutoff - tinyTasks[b].cutoff || Number(tinyTasks[b].review) - Number(tinyTasks[a].review));
     const candidates = eligible.filter(slot => slot.time !== fixed?.time);
@@ -164,4 +165,16 @@ test('seeded tiny schedules agree with an exhaustive feasibility oracle', () => 
     const capacity = [0, 1].reduce((sum, day) => sum + Math.min(cap, eligible.filter(slot => slot.day === day).length), 0);
     assert.equal(result.remaining, capacity - seen.size, `trial ${trial}: remaining capacity`);
   }
+});
+
+test('duplicate tasks are rejected and only explicit detached reservations occupy capacity', () => {
+  const windows=[{date,start:540,end:542}];
+  const focus=task('focus',2,date);
+  const pin={id:'removed',label:'Old work',date,start:540,end:541};
+  assert.throws(()=>allocate({windows,busy:[],cap:2,tasks:[focus,focus]},now),/distinct identity/);
+  const base={windows,busy:[],cap:2,tasks:[focus]};
+  assert.equal(allocate({...base,pinned:[pin]},now).blocks[0].id,'focus');
+  const fixed=allocate({...base,pinned:[{...pin,reservation:true}]},now);
+  assert.ok(fixed.blocks.some(block=>block.id==='removed'));
+  assert.equal(fixed.missing[0].minutes,1);
 });

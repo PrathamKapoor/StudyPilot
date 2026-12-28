@@ -53,15 +53,17 @@ export function createAuthenticator(env, { keys } = {}) {
 
 const reasons = {
   duplicate: [409, 'request_duplicate', 'This request ID was already used.'],
-  limited: [429, 'rate_limit', 'Online inference is at its request limit. Try later.'],
-  active: [429, 'request_active', 'Finish or stop the active request before starting a new one.'],
+  limited: [429, 'rate_limit', 'Online study has reached a request limit. Your local lessons are still available.'],
+  global_limited: [429, 'global_request_limit', 'The shared online study allocation has been reached. Continue with your downloaded lessons.'],
+  learner_limited: [429, 'learner_request_limit', 'You have made several requests in a short time. Your course work is still available.'],
+  active: [429, 'request_active', 'Your previous request is still finishing.'],
 };
-function checkResult(value) {
+function checkResult(value, retryAfterSeconds) {
   if (value === 'ok') return;
   const reason = Object.hasOwn(reasons, value) ? reasons[value] : null;
   if (!reason) throw unavailable();
   const [status, code, message] = reason;
-  throw new GatewayError(code, message, { status, recoverable: true });
+  throw new GatewayError(code, message, { status, recoverable: true, retryAfterSeconds });
 }
 
 export function memoryGate({ now = Date.now, perMinute = 6, daily = 100 } = {}) {
@@ -71,8 +73,12 @@ export function memoryGate({ now = Date.now, perMinute = 6, daily = 100 } = {}) 
       const time = now(), key = subject + ':' + id;
       for (const [entry, lease] of leases) if (lease.at <= time - 86400000) leases.delete(entry);
       if (leases.has(key)) return checkResult('duplicate');
-      const all = [...leases.values()], own = all.filter(row => row.subject === subject);
-      if (all.length >= daily || own.filter(row => row.at > time - 60000).length >= perMinute) return checkResult('limited');
+      const all = [...leases.values()], own = all.filter(row => row.subject === subject), recent = own.filter(row => row.at > time - 60000);
+      const globalWait = all.length >= daily ? Math.min(...all.map(row => row.at)) + 86400000 - time : 0;
+      const learnerWait = recent.length >= perMinute ? Math.min(...recent.map(row => row.at)) + 60000 - time : 0;
+      if (globalWait || learnerWait) {
+        return checkResult(globalWait ? 'global_limited' : 'learner_limited', Math.ceil(Math.max(globalWait, learnerWait) / 1000));
+      }
       if (own.some(row => row.active && row.at > time - 75000)) return checkResult('active');
       leases.set(key, { at: time, subject, active: true });
     },
@@ -83,28 +89,38 @@ export function memoryGate({ now = Date.now, perMinute = 6, daily = 100 } = {}) 
   };
 }
 
-export function createQuota(env) {
+export function createQuota(env, connect = neon) {
   const url = env.NEON_DATABASE_URL || env.STUDYPILOT_NEON_DATABASE_URL, secret = env.STUDYPILOT_QUOTA_SUBJECT_KEY;
   if (!url && env.STUDYPILOT_GATEWAY_MODE === 'development') return memoryGate();
   if (!url || typeof secret !== 'string' || secret.length < 32) throw unavailable();
   const database = new URL(url);
   if (database.protocol !== 'postgresql:' || !database.hostname.endsWith('.neon.tech')) throw unavailable();
-  const sql = neon(url);
+  const sql = connect(url);
+  let detailedAdmission = true;
   const subjectHash = value => createHmac('sha256', secret).update(value).digest('hex');
-  const execute = async (statement, args) => {
+  const execute = async (statement, args, optional = false) => {
     try { return await sql.query(statement, args, { fetchOptions: { signal: AbortSignal.timeout(6500) } }); }
-    catch { throw unavailable(); }
+    catch (error) {
+      if (optional && error?.code === '42883') return null;
+      throw unavailable();
+    }
   };
   return {
     meter(subject, operation) {
       const subjectKey = subjectHash(subject);
       return {
         async reserve(reserved) {
+          if (!Number.isInteger(reserved) || reserved < 1 || reserved > 900) {
+            throw new GatewayError('capacity_request_too_large', 'This request is too large for the available online study allocation. Try a smaller topic.', { status: 422, recoverable: true });
+          }
           const id = randomUUID();
-          const [row] = await execute('select studypilot_gateway.reserve_cloudflare($1, $2::uuid, $3::integer, $4) as result',
+          const [row] = await execute(`select studypilot_gateway.reserve_cloudflare($1, $2::uuid, $3::integer, $4) as result,
+            ceil(extract(epoch from (date_trunc('day', statement_timestamp() at time zone 'UTC') + interval '1 day'
+              - (statement_timestamp() at time zone 'UTC'))))::integer as retry_after_seconds`,
             [subjectKey,id,reserved,operation]);
           if (row?.result === 'limited') {
-            throw new GatewayError('provider_quota', 'Online study has reached its daily allocation. Local study is still available.', {status:429,recoverable:true});
+            throw new GatewayError('provider_quota', 'Today’s online study allocation has been reached. Continue with your downloaded lessons.',
+              { status: 429, recoverable: true, retryAfterSeconds: row.retry_after_seconds });
           }
           if (row?.result !== 'ok') throw unavailable();
           return id;
@@ -115,7 +131,13 @@ export function createQuota(env) {
       };
     },
     async reserve(subject, id) {
-      const [row] = await execute('select studypilot_gateway.reserve($1, $2::uuid) as result', [subjectHash(subject), id]);
+      const args = [subjectHash(subject), id];
+      if (detailedAdmission) {
+        const rows = await execute('select studypilot_gateway.reserve_detail($1, $2::uuid) as result', args, true);
+        if (rows) return checkResult(rows[0]?.result?.reason, rows[0]?.result?.retryAfterSeconds);
+        detailedAdmission = false;
+      }
+      const [row] = await execute('select studypilot_gateway.reserve($1, $2::uuid) as result', args);
       checkResult(row?.result);
     },
     async release(subject, id) {

@@ -16,31 +16,37 @@ function readableSource(source) {
     usage: text(source.usage, 240, true), type: text(source.type, 20, true), availability: 'retrieved' };
 }
 
-function approveModule(input, previous) {
-  if (input.approve !== true || !input.outline || !input.module || !Array.isArray(input.sources) || input.sources.length > 5) fail();
-  if (input.reviewedSourceUrls !== undefined) {
-    if (!Array.isArray(input.reviewedSourceUrls) || input.reviewedSourceUrls.length > 3) fail();
-    for (const value of input.reviewedSourceUrls) {
-      if (typeof value !== 'string' || value.length > 2000) fail();
-      let url;
-      try { url = new URL(value); } catch { fail(); }
-      if (url.protocol !== 'https:' || !domain.test(url.hostname) || url.username || url.password || url.port || url.search) fail();
-    }
-  }
-  const outline = input.outline;
-  if (!Array.isArray(outline.modules) || outline.modules.length < 1 || outline.modules.length > 5) fail();
+function reviewedUrls(values) {
+  if (!Array.isArray(values) || values.length > 3) fail();
+  return values.map(value => {
+    if (typeof value !== 'string' || value.length > 2000) fail();
+    let url;
+    try { url = new URL(value); } catch { fail(); }
+    if (url.protocol !== 'https:' || !domain.test(url.hostname) || url.username || url.password || url.port || url.search) fail();
+    return value;
+  });
+}
+
+function normalizeOutline(outline) {
+  if (!Array.isArray(outline?.modules) || outline.modules.length < 1 || outline.modules.length > 5) fail();
   const names = new Set(), lessonNames = new Set();
-  const normalized = { title: text(outline.title, 100, true), modules: outline.modules.map(row => {
-    if (!externalId(row.id) || names.has(row.id) || !Array.isArray(row.requires) || new Set(row.requires).size !== row.requires.length
+  return { title: text(outline.title, 100, true), modules: outline.modules.map(row => {
+    if (!externalId(row?.id) || names.has(row.id) || !Array.isArray(row.requires) || new Set(row.requires).size !== row.requires.length
       || row.requires.some(key => !names.has(key)) || !Array.isArray(row.lessons) || !row.lessons.length || row.lessons.length > 4) fail();
     names.add(row.id);
     return { id: row.id, title: text(row.title, 100, true), objective: text(row.objective, 240, true),
       requires: row.requires, lessons: row.lessons.map(item => {
-        if (!externalId(item.id) || lessonNames.has(item.id)) fail();
+        if (!externalId(item?.id) || lessonNames.has(item.id)) fail();
         lessonNames.add(item.id);
         return { id: item.id, title: text(item.title, 100, true), objective: text(item.objective, 240, true), minutes: integer(item.minutes, 5, 90) };
       }) };
   }) };
+}
+
+function approveModule(input, previous) {
+  if (input.approve !== true || !input.outline || !input.module || !Array.isArray(input.sources) || input.sources.length > 5) fail();
+  if (input.reviewedSourceUrls !== undefined) reviewedUrls(input.reviewedSourceUrls);
+  const normalized = normalizeOutline(input.outline);
   if (previous && JSON.stringify(previous.gatewayOutline) !== JSON.stringify(normalized)) fail();
   const module = normalized.modules.find(row => row.id === input.module.moduleId);
   const accepted = previous?.gatewayModules || [];
@@ -80,4 +86,4 @@ function approveModule(input, previous) {
     gatewayEvidence: { ...previous?.gatewayEvidence, ...Object.fromEntries(refs) },
   };
 }
-module.exports = { approveModule };
+module.exports = { approveModule, normalizeOutline, reviewedUrls };

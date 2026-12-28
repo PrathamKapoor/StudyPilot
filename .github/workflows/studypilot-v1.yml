@@ -26,7 +26,6 @@ jobs:
     env:
       PYTHONUTF8: '1'
       RELEASE_TAG: ${{ inputs.release_tag }}
-      STUDYPILOT_NEON_AUTH_URL: ${{ vars.STUDYPILOT_NEON_AUTH_URL }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,7 +76,8 @@ jobs:
           Expand-Archive -LiteralPath $zip -DestinationPath $temp
           $env:PILOT_PACKAGED = '1'
           $env:ELECTRON = Join-Path $temp 'StudyPilot/StudyPilot.exe'
-          foreach ($test in @('smoke_landing.py', 'smoke_student.py', 'smoke_native.py', 'smoke_semester_student.py')) {
+          Remove-Item Env:STUDYPILOT_GATEWAY_URL, Env:STUDYPILOT_NEON_AUTH_URL, Env:STUDYPILOT_AUTH_ORIGIN -ErrorAction SilentlyContinue
+          foreach ($test in @('smoke_landing.py', 'smoke_student.py', 'smoke_native.py', 'smoke_semester_student.py', 'smoke_gateway_config.py')) {
             python (Join-Path desktop $test)
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -86,6 +86,7 @@ jobs:
           if ($LASTEXITCODE -or !$info) { throw 'Could not inspect packaged release metadata' }
           $manifest = Get-Content -LiteralPath "$zip.manifest.json" -Raw | ConvertFrom-Json
           if ($info.source -ne $env:BUILD_SOURCE -or $info.tag -ne $env:RELEASE_TAG) { throw 'Package metadata mismatch' }
+          if ($info.gatewayUrl -cne 'https://ask-pip.vercel.app/api/v1/inference') { throw 'Missing production gateway in the Windows package' }
           $sha = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
           if ((Get-Content -LiteralPath "$zip.sha256" -Raw).TrimEnd() -cne "$sha  StudyPilot-Desktop-Windows-x64.zip") { throw 'Checksum mismatch' }
           if ($manifest.archive.sha256 -cne $sha -or $manifest.archive.bytes -ne (Get-Item -LiteralPath $zip).Length -or

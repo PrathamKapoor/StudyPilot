@@ -7,6 +7,8 @@ const normalize=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const courseAliases={python:['python'],dbms:['dbms','database management system','database management systems'],ds:['data structures','data structures and algorithms','dsa'],quantum:['quantum computing']};
 const aliases={
  'AVL rotations':['avl','avl tree','avl trees','avl rotation','avl rotations','adelson velsky landis'],
+ 'AVL deletion and rebalancing':['avl','avl tree','avl trees','avl deletion','avl rebalancing'],
+ 'Repairing a bent AVL insertion path':['avl','avl tree','avl trees','avl insertion'],
  'Binary search trees':['bst','bsts','binary search tree'],
  'Red-Black insertion':['red black','red black tree','red black trees','rb tree','rb trees','recoloring'],
  'Red-Black deletion':['red black','red black tree','red black trees','rb tree','rb trees'],
@@ -49,7 +51,15 @@ function focusTopics(title) {
 
 function resolveLibrary(title, course) {
  const focus=focusTopics(title);
- if(focus.length)return focus.flatMap(part=>focusedLessons(part,course));
+ if(focus.length){
+  const lessons=focus.flatMap(part=>focusedLessons(part,course));
+  const names=new Set(lessons.map(row=>row.lesson.title));
+  if(names.has('AVL rotations')&&names.has('Red-Black insertion')){
+   const prerequisite=library.find(row=>row.lesson.title==='Binary search trees');
+   if(prerequisite)lessons.unshift(prerequisite);
+  }
+  return lessons;
+ }
  const exact=course&&[normalize(course.title),...courseAliases[course.id]||[]].includes(normalize(title));
  return exact?library.filter(row=>row.course===course):focusedLessons(title,course);
 }
@@ -297,7 +307,8 @@ export function makeCourseDraft(answers) {
  const generatedOutline=answers.generatedOutline ?? (answers.syllabus===starterTopics(title));
  const explicit=sections.length && !generatedOutline;
  if(!explicit && requested.length){
-  const ordered=[...requested].sort((a,b)=>Number(priorities.includes(b.lesson.title))-Number(priorities.includes(a.lesson.title)));
+  const priority=row=>row.lesson.title==='Binary search trees'&&requested[0]===row ? 2 : Number(priorities.includes(row.lesson.title));
+  const ordered=[...requested].sort((a,b)=>priority(b)-priority(a));
   for(const row of ordered){
    const last=modules.at(-1);
    if(last?.title===row.module.title && !used.has(normalize(row.lesson.title))){

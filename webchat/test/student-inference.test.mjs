@@ -52,3 +52,19 @@ test('validated partial text reaches the caller before completion and a later fa
  await assert.rejects(pending,{code:'interrupted'});
  assert.equal(observed,'Work in progress');
 });
+
+test('capacity guidance survives JSON without Content-Length and terminal SSE', async()=>{
+ const headers = {'content-type':'application/json', 'retry-after':'75'};
+ const json = JSON.stringify({error:{code:'request_active',message:'Private upstream detail.'}});
+ await assert.rejects(reply(async()=>new Response(json,{headers,status:429})),error=>{
+  assert.equal(error.code,'request_active');
+  assert.equal(error.retryAfterSeconds,75);
+  assert.match(error.message,/previous request is still finishing/);
+  assert.doesNotMatch(error.message,/Private upstream detail/);
+  return true;
+ });
+ await assert.rejects(reply(async()=>stream(frame(1,'failure',{code:'provider_throttled',retryAfterSeconds:40}))),
+  {code:'provider_throttled',retryAfterSeconds:40});
+ await assert.rejects(reply(async()=>new Response(json+' '.repeat(3000),{headers,status:429})),
+  {code:'rate_limit'});
+});

@@ -36,6 +36,8 @@ export function csvRows(text) {
 
 const weekdays = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
 function minutes(value) {
+  const clock = /^(0?[1-9]|1[0-2])(?::([0-5]\d))?\s*(am|pm)$/i.exec(value);
+  if (clock) return (Number(clock[1]) % 12 + (clock[3].toLowerCase() === 'pm' ? 12 : 0)) * 60 + Number(clock[2] || 0);
   if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(value)) return NaN;
   return Number(value.split(':')[0])*60 + Number(value.slice(-2));
 }
@@ -43,24 +45,30 @@ function minutes(value) {
 export function timetable(text) {
   if (!text.includes(',')) return null;
   const [heading,...rows] = csvRows(text);
-  const headers = heading?.fields.map(v=>v.toLowerCase()) || [];
-  if (!['subject','day','start','end'].every(k=>headers.includes(k))) return null;
+  const headers = heading?.fields.map(v=>v.toLowerCase().replace(/^course$/, 'subject')) || [];
+  if (!headers.includes('subject') || !headers.includes('day')) return null;
   const entries = [], errors = [];
   if (heading.invalid || new Set(headers).size !== headers.length) {
     errors.push('Check timetable headings at row '+heading.line);
+    return {entries, errors, headers};
+  }
+  const timed = headers.includes('start') && headers.includes('end');
+  if (!timed && !headers.includes('time')) {
+    errors.push('Provide Start and End columns or a Time range');
     return {entries, errors, headers};
   }
   if (!rows.length) errors.push('Timetable has no class rows');
   for (const row of rows) {
     const get = key=>row.fields[headers.indexOf(key)]||'';
     const day = weekdays.findIndex(d=>[d,d.slice(0,3)].includes(get('day').toLowerCase()));
-    const start = minutes(get('start')), end = minutes(get('end'));
-    if (row.invalid || row.fields.length !== headers.length || !get('subject') || day < 0 || !(end > start)) {
-      errors.push('Check timetable row '+row.line);
+    const [from, to, extra] = timed ? [get('start'),get('end')] : get('time').split(/\s*(?:[–—-]|\bto\b)\s*/i);
+    const start = minutes(from || ''), end = minutes(to || '');
+    if (row.invalid || row.fields.length !== headers.length || !get('subject') || day < 0 || extra !== undefined || !(end > start)) {
+      errors.push('Check timetable row '+row.line+(from&&!to?' · enter both start and end time':''));
       continue;
     }
     entries.push({row, name:get('subject'), subject:get('code')||get('subject'), room:get('room'),
-      period:get('day')+' '+get('start')+'–'+get('end'),day,start,end});
+      period:get('day')+' '+from+'–'+to,day,start,end});
   }
   return {entries, errors, headers};
 }

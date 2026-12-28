@@ -68,7 +68,7 @@ test('exhaustion and cancellation never dispatch a fallback or reconcile a missi
  let calls=0,settled=0;
  const infer=createInference(makeProviders(env,async()=>{calls++;return new Response(null,{status:429});}));
  const meter={async reserve(){return 'lease';},async reconcile(){settled++;}};
- await assert.rejects(infer({...input(),meter}),{code:'provider_quota'});
+ await assert.rejects(infer({...input(),meter}),{code:'provider_throttled'});
  const controller=new AbortController();
  controller.abort();
  await assert.rejects(infer({...input(),meter,signal:controller.signal}),{code:'cancelled'});

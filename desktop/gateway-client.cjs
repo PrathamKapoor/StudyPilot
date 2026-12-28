@@ -9,6 +9,32 @@ function configureGateway(value) {
   return url.href;
 }
 
+const capacityMessages = {
+  global_request_limit: 'The shared online study allocation has been reached.',
+  learner_request_limit: 'Too many recent requests. Continue with your downloaded lessons while you wait.',
+  request_active: 'Your previous request is still finishing.',
+  rate_limit: 'Online study is temporarily busy. Continue with your downloaded lessons while you wait.',
+  provider_quota: "Today's online study allocation has been reached.",
+  provider_throttled: 'Online study is temporarily busy.',
+  provider_cooldown: 'Online study is temporarily busy.',
+  capacity_request_too_large: 'This request is too large for the available online study allocation. Try a smaller topic.',
+};
+
+function retryDelay(value, header) {
+  const numeric = typeof header === 'string' && /^\d+$/.test(header) ? Number(header) : NaN;
+  const seconds = Number.isInteger(value) ? value : Number.isFinite(numeric) ? numeric
+    : Math.ceil((Date.parse(header) - Date.now()) / 1000);
+  return Number.isSafeInteger(seconds) && seconds > 0 && seconds <= 86_400 ? seconds : undefined;
+}
+
+function capacityFailure(code, value, header) {
+  const retryAfterSeconds = retryDelay(value, header);
+  const message = capacityMessages[code];
+  if (!retryAfterSeconds) return { code, message, recoverable: true };
+  const wait = retryAfterSeconds < 60 ? `${retryAfterSeconds} seconds` : `${Math.ceil(retryAfterSeconds / 60)} minutes`;
+  return { code, message: `${message} Try again in about ${wait}.`, recoverable: true, retryAfterSeconds };
+}
+
 async function gatewayRequest(url, envelope, { token, signal, emit, fetcher = fetch }) {
   if (!envelope || envelope.version !== 1 || envelope.publicOnly !== true
     || typeof envelope.requestId !== 'string') throw Error('Review the public gateway request first.');
@@ -26,12 +52,13 @@ async function gatewayRequest(url, envelope, { token, signal, emit, fetcher = fe
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    const duplicate = body?.error?.code !== 'request_active';
-    const active = body?.error?.code === 'request_active';
+    const reason = body?.error?.code;
+    if (Object.hasOwn(capacityMessages, reason) || response.status === 429) {
+      const code = Object.hasOwn(capacityMessages, reason) ? reason : 'rate_limit';
+      return { type: 'failure', data: capacityFailure(code, body?.error?.retryAfterSeconds, response.headers.get('Retry-After')) };
+    }
     const codes = { 401: body?.error?.code === 'unauthorized' ? ['unauthorized', 'Sign in again.'] : ['gateway_unavailable', 'The gateway is behind an additional access check.'],
-      409: duplicate ? ['request_duplicate', 'Generate a new request ID.']
-      : ['request_active', 'The previous request is still closing. Try again shortly.'],
-      429: active ? ['request_active', 'The previous request is still closing. Try again shortly.'] : ['rate_limit', 'Wait before trying again.'],
+      409: ['request_duplicate', 'This request was already received. Review before submitting it again.'],
       400: ['invalid_request', 'Review the gateway request.'] };
     const [code, message] = codes[response.status] || ['gateway_unavailable', 'Online inference is unavailable.'];
     return { type: 'failure', data: { code, message, recoverable: response.status !== 400 } };
@@ -63,6 +90,9 @@ async function gatewayRequest(url, envelope, { token, signal, emit, fetcher = fe
         if (completion) throw Error('The gateway returned an event after completion.');
         if (!event || event.version !== 1 || event.requestId !== envelope.requestId.toLowerCase()
           || event.sequence !== ++sequence || typeof event.type !== 'string' || !event.data) throw Error('The gateway returned an invalid event.');
+        if (event.type === 'failure' && Object.hasOwn(capacityMessages, event.data.code)) {
+          event.data = capacityFailure(event.data.code, event.data.retryAfterSeconds);
+        }
         if (event.type === 'complete') completion = event;
         else emit(event);
         if (event.type === 'failure') return event;

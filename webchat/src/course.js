@@ -1,12 +1,14 @@
 import {appendSources, studentReply} from './student-inference.js';
 import {grounded} from './planning.js';
 import {courseWork} from './course-work.js';
+import {appendHostedModules} from './hosted-curriculum.js';
 import {records,factKey} from './facts.js';
 import {scopedKey} from './learner.js';
 import {mountCalendar} from './calendar-view.js';
 import {mountCompanion} from './companion.js';
 import {catalog,flatten,makeSchedule,validateCourse,grade} from './curriculum.js';
-import {localLearnerContext,relevantMemories} from './learner-context.js';
+import {localLearnerContext,relevantMemories,currentLearnerContextOwner} from './learner-context.js';
+import {catalogCheckpointIds} from './catalog-progress.js';
 const consent=new Set();
 const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n},btn=(text,fn,cls)=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b};
 const KEY=scopedKey('studypilot-courses-v1'),EXPIRY=7*86400000;let courses=structuredClone(catalog),active=catalog[0].id,progress={},budget=45,lessonId='0:0',view='learn',tab='lesson',saved=false,lastTouch=Date.now(),lastTick=Date.now(),lessonSeconds=0,teacherCounter=0,quizAnswered=false;
@@ -143,6 +145,49 @@ function reviseSources(sources,keys){
 }
 document.addEventListener('studypilot:decision',e=>reviseSources(e.detail.sources,e.detail.keys));
 document.addEventListener('studypilot:cleared',()=>reviseSources([],[]));
+
+const checkpointStatus=$('checkpoint-sync-status');
+const checkpointButtons=[$('share-checkpoints'),$('restore-checkpoints'),$('remove-checkpoints')];
+async function checkpointSync(mode){
+ const owner=currentLearnerContextOwner(),courseId=active,allowed=catalogCheckpointIds(courseId);
+ if(!owner||!allowed){checkpointStatus.textContent='Sign in and open a built-in course to sync checkpoints.';return}
+ if(mode==='restore'&&!saved){checkpointStatus.textContent='Turn on local saving to restore checkpoints to this device.';return}
+ const expectedAccount=decodeURIComponent(owner.slice('account-'.length));
+ const check=()=>currentLearnerContextOwner()===owner&&active===courseId;
+ async function request(operation,fields={}){
+  const response=await fetch('/api/web-auth?action=learner',{method:'POST',cache:'no-store',credentials:'same-origin',
+   headers:{'Content-Type':'application/json'},body:JSON.stringify({operation,expectedAccount,courseId,...fields}),signal:AbortSignal.timeout(9000)});
+  if(response.status===409)throw Error('This learner record changed on another device. Review before trying again.');
+  if(response.status===401)throw Error('Sign in again to sync checkpoints.');
+  if(!response.ok)throw Error('Online sync is unavailable. Your local course is still here.');
+  const record=await response.json();
+  if(!Number.isInteger(record?.revision)||!Array.isArray(record.completed))throw Error('Could not read synced checkpoints.');
+  return record;
+ }
+ checkpointButtons.forEach(button=>{button.disabled=true});
+ try{
+  const record=await request('read-checkpoints');
+  if(!check())return;
+  if(mode==='restore'){
+   const state=stats(),before=structuredClone(state.lessons);
+   for(const id of record.completed.filter(id=>allowed.includes(id))) (state.lessons[id]||={attempts:0,wrong:0}).passed=true;
+   if(!save()){state.lessons=before;throw Error('The checkpoints could not be saved on this device.')}
+   metrics();renderOutline();
+   checkpointStatus.textContent='Shared checkpoints restored. Existing local progress was kept.';
+   return;
+  }
+  const completed=mode==='clear'?[]:allowed.filter(id=>stats().lessons[id]?.passed);
+  const label=mode==='clear'?'Remove this course’s shared checkpoints on all devices?':
+   'Replace the shared checkpoint snapshot with '+completed.length+' completed checkpoints from this device?';
+  if(!confirm(label)||!check())return;
+  await request('save-checkpoints',{revision:record.revision,approved:true,completed});
+  if(check())checkpointStatus.textContent=mode==='clear'?'Shared checkpoints removed. Local progress was kept.':'Selected course checkpoints synchronized.';
+ }catch(problem){if(check())checkpointStatus.textContent=problem.message}
+ finally{checkpointButtons.forEach(button=>{button.disabled=false})}
+}
+checkpointButtons[0].onclick=()=>void checkpointSync('save');
+checkpointButtons[1].onclick=()=>void checkpointSync('restore');
+checkpointButtons[2].onclick=()=>void checkpointSync('clear');
 function download(name,obj){const url=URL.createObjectURL(new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),500)}
 function showView(next){view=next;for(const id of ['learn','catalog','teacher']){$(id+'-view').hidden=id!==next;$('nav-'+id).classList.toggle('nav-active',id===next)}companion.follow(next);if(next==='learn')render();else if(next==='catalog')renderCatalog()}
 function showTab(next){tab=next;for(const id of ['lesson','plan','review','syllabus']){$(id+'-view').hidden=id!==next;$('tab-'+id).setAttribute('aria-selected',String(id===next))}if(next==='plan')renderSchedule();if(next==='review')renderReview()}
@@ -288,9 +333,17 @@ document.addEventListener('studypilot:transfer',event=>{
  const plan=event.detail;
  try{
   const planned=validateCourse(structuredClone(plan.course));
-  if(courses.length>=19||courses.some(c=>c.id===planned.id))throw Error('Library full or course already open.');
   planned.sources=structuredClone(plan.sources);
-  courses.push(planned);
+  const index=courses.findIndex(c=>c.id===planned.id);
+  if(index>=0){
+   if(!plan.remember||!plan.extendHosted||!consent.has(planned.id))throw Error('This course is already open.');
+   const latest=JSON.parse(localStorage.getItem(KEY)||'{}');
+   if(baselineFor(planned.id)!==storageEntry(latest,planned.id))throw Error('The saved course changed in another tab. Reload before adding lessons.');
+   courses[index]=appendHostedModules(courses[index],planned);
+  }else{
+   if(courses.length>=19)throw Error('The course library is full.');
+   courses.push(planned);
+  }
   budget=plan.budget;syncBudget();
   selectCourse(planned.id);
   if(plan.remember){consent.add(active);retention()}

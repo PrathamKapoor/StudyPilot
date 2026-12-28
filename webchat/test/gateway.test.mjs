@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInference, eligibleEndpoint } from '../server/gateway/providers.js';
 import { avlOutline, cleanOutline, cleanModule, coverage, extractIntent, parseGenerated } from '../server/gateway/curriculum.js';
-import { createAuthenticator, memoryGate } from '../server/gateway/access.js';
+import { createAuthenticator, createQuota, memoryGate } from '../server/gateway/access.js';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { createGateway } from '../server/gateway/handler.js';
 import { educationalUrl, extractHtml } from '../server/gateway/research.js';
@@ -98,7 +98,7 @@ test('quota isolates users and rejects duplicates and concurrent requests', asyn
   await gate.release('alice', 'abc');
   await gate.reserve('alice', 'def');
   await gate.release('alice', 'def');
-  await assert.rejects(gate.reserve('alice', 'other'), { code: 'rate_limit' });
+  await assert.rejects(gate.reserve('alice', 'other'), { code: 'learner_request_limit', retryAfterSeconds: 60 });
   time += 61_000;
   await gate.reserve('alice', 'other');
 });
@@ -127,6 +127,45 @@ function request(type, input, { requestId = randomUUID(), publicOnly = true, aut
     body: JSON.stringify({ version: 1, requestId, type, publicOnly, input }) });
 }
 const DEV = { STUDYPILOT_GATEWAY_MODE: 'development', STUDYPILOT_GATEWAY_DEV_TOKEN: 'a'.repeat(40) };
+
+test('only known admission intervals reach the HTTP Retry-After header', async () => {
+  const gateway = createGateway(DEV, { quota: memoryGate({ now: () => 1, perMinute: 1, daily: 1 }) });
+  const input = { topic: 'AVL', level: 'beginner' };
+  const first = await gateway(request('intent', input));
+  await first.text();
+  const denied = await gateway(request('intent', input));
+  assert.equal(denied.status, 429);
+  assert.equal(denied.headers.get('retry-after'), '86400');
+  assert.deepEqual(await denied.json(), { error: { code: 'global_request_limit',
+    message: 'The shared online study allocation has been reached. Continue with your downloaded lessons.', recoverable: true, retryAfterSeconds: 86400 } });
+
+  const gate = memoryGate();
+  await gate.reserve('development', randomUUID());
+  const active = await createGateway(DEV, { quota: gate })(request('intent', input));
+  assert.equal(active.status, 429);
+  assert.equal(active.headers.has('retry-after'), false);
+  assert.equal((await active.json()).error.code, 'request_active');
+});
+
+test('quota tolerates the old admission function but never retries known database failures', async () => {
+  const env = { NEON_DATABASE_URL: 'postgresql://fake@ep-local.neon.tech/fake', STUDYPILOT_QUOTA_SUBJECT_KEY: 'a'.repeat(40) };
+  const calls = [];
+  const fallback = createQuota(env, () => ({ async query(statement) {
+    const detail = statement.includes('reserve_detail');
+    calls.push(detail);
+    if (detail) throw Object.assign(Error(), { code: '42883' });
+    return [{ result: 'limited' }];
+  } }));
+  await assert.rejects(fallback.reserve('test', randomUUID()), error => error.code === 'rate_limit' && !Object.hasOwn(error, 'retryAfterSeconds'));
+  await assert.rejects(fallback.reserve('test', randomUUID()), { code: 'rate_limit' });
+  assert.deepEqual(calls, [true, false, false]);
+
+  const denied = createQuota(env, () => ({ async query(statement) {
+    assert.match(statement, /reserve_detail/);
+    throw Object.assign(Error(), { code: '42501' });
+  } }));
+  await assert.rejects(denied.reserve('test', randomUUID()), { code: 'gateway_not_configured' });
+});
 
 test('gateway authenticates before reading input and rejects private or unsafe fields before retrieval', async () => {
   let called = false;

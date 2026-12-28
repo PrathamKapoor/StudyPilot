@@ -138,4 +138,11 @@ function start(){
   contextLost=false;canvas.hidden=false;resize();playback();
  });
 }
-try{start()}catch(e){canvas.hidden=true;fallback.hidden=false;console.warn('3D preview unavailable; using static Pip.')}
+// The student layout contains a hidden scene while the learner unlocks a profile.
+// Wait to allocate WebGL resources until Pip can actually be seen.
+const firstView=new IntersectionObserver(([entry])=>{
+ if(!entry.isIntersecting)return;
+ firstView.disconnect();
+ try{start()}catch{canvas.hidden=true;fallback.hidden=false;console.warn('3D preview unavailable; using static Pip.')}
+});
+firstView.observe(container);

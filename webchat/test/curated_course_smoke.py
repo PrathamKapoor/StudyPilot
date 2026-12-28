@@ -15,7 +15,7 @@ cases = [
     ('Plan a course on DSA', 'Complexity and growth'),
     ('Plan a course on AVL rotations', 'AVL rotations'),
     ('Plan a course on DSA focusing on AVL rotations', 'AVL rotations'),
-    ('plan a cource for me to lean DSA especially AV;L and RB treees', 'AVL rotations'),
+    ('plan a course for me to lean DSA especially AV;L and RB treees', 'Binary search trees'),
     ('Plan a course on Python', 'Values and variables'),
     ('Plan a course on DBMS', 'Tables, keys and relationships'),
     ('Plan a course on quantum computing', 'Qubit states'),

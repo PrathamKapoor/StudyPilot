@@ -1,6 +1,6 @@
 import { proposeOutlineEdit } from './outline-edits.js';
 import { materializeHostedCourse } from './hosted-curriculum';
-import { studentInference } from './student-inference';
+import { studentInference, StudentInferenceError } from './student-inference';
 import {scopedKey} from './learner.js';
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -20,12 +20,15 @@ type LocalSource = {label:string;kind:string;text:string};
 type PublicIntent = {topic:string;level:string;sourceUrls?:string[]};
 type Outline = {title:string;modules:{id:string;title:string;lessons:{id:string;title:string;minutes:number;objective:string}[]}[]};
 type GeneratedModule = Parameters<typeof materializeHostedCourse>[1][number];
+type HostedDraft = {intent:PublicIntent;outline:Outline;modules:GeneratedModule[];courseId:string};
 type Draft = {
   unavailableFocus?: string[];
   sources?: LocalSource[];
   course: { id: string; title: string; description: string; category: string; modules: { title: string; lessons: { title: string; ungraded?:boolean; citation?:string; body?:string; example?:string; bodyCitations?:string[]; quiz?:{question:string; choices:string[]; correct:number; explanation:string} }[] }[] };
   budget: number;
   hasAuthoredLessons: boolean; duplicates?:number;
+  extendHosted?: boolean;
+  keepPlanner?: boolean;
 };
 const palette = ['#0A0A0B', '#120d0a', '#27150c', '#4e240c', '#874312'];
 const today = () => new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0, 10);
@@ -198,8 +201,20 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
   const [busy, setBusy] = useState(false);
   const [publicTopic, setPublicTopic] = useState('');
   const [publicUrls,setPublicUrls] = useState('');
-  const [hosted,setHosted] = useState<{intent:PublicIntent;outline:Outline;modules:GeneratedModule[]}>();
+  const [hosted,setHosted] = useState<HostedDraft | undefined>(() => resume ? stored.hosted : undefined);
   const [progress,setProgress] = useState('');
+  const [retryUntil,setRetryUntil] = useState(0);
+  useEffect(() => {
+    if(!retryUntil)return;
+    const timer=window.setTimeout(()=>setRetryUntil(0),Math.max(0,retryUntil-Date.now()));
+    return ()=>window.clearTimeout(timer);
+  }, [retryUntil]);
+  function showOnlineFailure(problem: unknown) {
+    if(problem instanceof StudentInferenceError && problem.retryAfterSeconds) {
+      setRetryUntil(Date.now()+problem.retryAfterSeconds*1000);
+    }
+    setError((problem as Error).message);
+  }
   const nextModule=hosted?.outline.modules[hosted.modules.length];
   const moduleInput=hosted&&nextModule?{...hosted.intent,moduleId:nextModule.id,outline:hosted.outline}:null;
 
@@ -223,7 +238,9 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
   async function onlineOutline() {
-    if (busy || !outlineInput.topic || urls.length > 3) return;
+    if (busy || request.current || retryUntil > Date.now() || !outlineInput.topic || urls.length > 3) return;
+    try { if(remember)checkRevision(); }
+    catch(problem){setError((problem as Error).message);return}
     const intent = outlineInput;
     const controller = new AbortController();
     request.current = controller;
@@ -236,8 +253,11 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
       if (controller.signal.aborted) return;
       if (!outline?.modules?.length) throw Error('No complete outline was received.');
       const titles: string[] = outline.modules.flatMap((module: { lessons: { title: string }[] }) => module.lessons.map(lesson => lesson.title));
-      edit({ syllabus: titles.join('\n') }, true);
-      if(outline.modules.every((row: {id?:string})=>typeof row.id==='string')) setHosted({intent,outline,modules:[]});
+      const next = outline.modules.every((row: {id?:string})=>typeof row.id==='string')
+        ? {intent,outline,modules:[],courseId:'hosted-'+crypto.randomUUID()} : undefined;
+      const syllabus = titles.join('\n');
+      edit({ syllabus }, true, next);
+      setHosted(next);
       setAdvanced(true);
       setOnline(false);
       setProgress(result.provisional ? 'Provisional outline ready. Review it while we look for evidence for individual lessons.' : result.provider ? 'Online outline added. Review it before building your course.' :
@@ -246,7 +266,7 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
       if (controller.signal.aborted) setProgress('Outline request stopped.');
       else {
         setProgress('');
-        setError((problem as Error).message);
+        showOnlineFailure(problem);
       }
     } finally {
       request.current = null;
@@ -254,7 +274,19 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
     }
   }
   async function generateModule() {
-    if(!hosted||!moduleInput||busy)return;
+    if(!hosted||!moduleInput||busy||request.current||retryUntil>Date.now())return;
+    if(navigator.locks) {
+      return navigator.locks.request(draftKey + ':generation', {ifAvailable:true}, async lock => {
+        if(!lock){setError('A module is already being generated in another tab.');return}
+        await requestModule();
+      });
+    }
+    await requestModule();
+  }
+  async function requestModule() {
+    if(!hosted||!moduleInput||request.current)return;
+    try { if(remember)checkRevision(); }
+    catch(problem){setError((problem as Error).message);return}
     const controller=new AbortController();
     request.current=controller;
     setBusy(true);
@@ -266,38 +298,46 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
       const generated=events.find(e=>e.type==='module')?.data.draft;
       if(!result.provider||generated?.moduleId!==moduleInput.moduleId)throw Error('No complete online module was received.');
       const sources=events.filter(e=>e.type==='source').map(e=>e.data);
-      setHosted({...hosted,modules:[...hosted.modules,{draft:generated,sources}]});
+      const next={...hosted,modules:[...hosted.modules,{draft:generated,sources}]};
+      materializeHostedCourse(next.outline,next.modules,answers,next.courseId);
+      setHosted(next);
       setProgress('Module ready for review.');
+      if(remember)save(answers,step,true,next);
     }catch(problem){
       if (controller.signal.reason === 'preferences-changed') return;
-      setProgress(controller.signal.aborted?'Generation stopped. Completed modules are still here.':'');
-      if(!controller.signal.aborted)setError((problem as Error).message);
+      setProgress(controller.signal.aborted?'Generation stopped. Completed modules are still here.':
+        remember&&savedDraft()?.hosted ? 'Your course draft is saved on this device. Resume generation later.' :
+          'Your course draft is still open. Save it on this device to resume later.');
+      if(!controller.signal.aborted)showOnlineFailure(problem);
     }finally{request.current=null;setBusy(false)}
   }
   function reviewHosted() {
     if(!hosted||!valid)return;
     try{
-      const ready=materializeHostedCourse(hosted.outline,hosted.modules,answers);
+      const remaining=hosted.modules.length<hosted.outline.modules.length;
+      if(remaining&&!remember)throw Error('Turn on local draft saving before opening a partly generated course.');
+      const ready=materializeHostedCourse(hosted.outline,hosted.modules,answers,hosted.courseId);
       if(ready.sources.length+selected.length>20)throw Error('Select fewer local attachments to fit the course limit.');
-      setDraft({...ready,sources:[...ready.sources,...selected]});
+      setDraft({...ready,sources:[...ready.sources,...selected],extendHosted:true,keepPlanner:remaining});
       setError('');
     }catch(problem){setError((problem as Error).message)}
   }
   const labels = ['Topic', 'Experience', 'Availability', 'Deadline', 'Syllabus'];
   const questions = ['What would you like to learn?', 'How much experience do you have?', 'How much time can you study each day?', 'Is there a deadline?', 'Do you have a syllabus to follow?'];
-  function save(next: Answers, at: number, enabled: boolean) {
+  function save(next: Answers, at: number, enabled: boolean, generation: HostedDraft | null = hosted ?? null) {
     try {
       checkRevision();
       if (enabled) {
-        const updated=Date.now();
+        const updated=Math.max(Date.now(), (revision.current || 0) + 1);
         const syllabus = next.syllabus.split('\n').filter(line => !practiceLines.current.includes(line)).join('\n');
         const minutes = next.minutes === suggestedMinutes.current ? defaults.minutes : next.minutes;
-        localStorage.setItem(draftKey, JSON.stringify({ answers: {...next, syllabus, minutes}, step: at, updated }));
+        localStorage.setItem(draftKey, JSON.stringify({ answers: {...next, syllabus, minutes}, step: at, updated,
+          ...(generation ? {hosted:generation} : {}) }));
         revision.current=updated;
       } else if(remember) removeSaved();
     } catch { setError('The browser could not save this draft.'); }
   }
-  function edit(patch: Partial<Answers>, fromOnlineOutline = false) {
+  function edit(patch: Partial<Answers>, fromOnlineOutline = false, generated?: HostedDraft) {
     if (patch.minutes !== undefined) suggestedMinutes.current = undefined;
     if (patch.topic !== undefined || patch.syllabus !== undefined) personalizeOutline.current = false;
     if (patch.topic !== undefined && patch.topic !== answers.topic) {
@@ -306,7 +346,9 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
       setMemoryStatus('');
       setSearchingMemories(false);
     }
-    if (!fromOnlineOutline && Object.entries(patch).some(([key,value])=>answers[key as keyof Answers] !== value)) {
+    const invalidates = !fromOnlineOutline && (['topic','level','syllabus'] as const)
+      .some(key=>patch[key] !== undefined && patch[key] !== answers[key]);
+    if (invalidates) {
       request.current?.abort('preferences-changed');
       if (hosted) {
         setHosted(undefined);
@@ -322,7 +364,7 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
     if(remember && resume && patch.topic!==undefined && next.topic!==stored?.answers.topic){
       setPriorTopic(stored.answers.topic); setRemember(false);return;
     }
-    save(next, step, remember);
+    save(next, step, remember, fromOnlineOutline ? generated ?? null : invalidates ? null : hosted ?? null);
   }
   const valid = Boolean(answers.topic.trim() && Number.isInteger(answers.minutes) && answers.minutes >= 5 && answers.minutes <= 120);
   function build() {
@@ -359,7 +401,7 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
         document.write(html.replaceAll('.js">','.js?view='+id+'">'));
         window.addEventListener('load',()=>setTimeout(()=>{
           document.dispatchEvent(new CustomEvent('studypilot:transfer',{detail}));
-          if(detail.accepted&&remember&&savedDraft()?.updated===revision.current)removeSaved();
+          if(detail.accepted&&remember&&!approvedDraft.keepPlanner&&savedDraft()?.updated===revision.current)removeSaved();
         },0),{once:true});
         document.close();
         return;
@@ -381,7 +423,7 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
         const detail={...approvedDraft,remember,sources:approvedDraft.sources??selected,accepted:false,error:''};
         child.document.dispatchEvent(new CustomEvent('studypilot:transfer',{detail}));
         if(!detail.accepted){child.close();setProgress('');setError(detail.error||'Course transfer failed. Review the draft.');return}
-        if(remember)try{removeSaved()}catch{setError('Could not remove the saved draft.')}
+        if(remember&&!approvedDraft.keepPlanner)try{removeSaved()}catch{setError('Could not remove the saved draft.')}
         onClose();
       }
       window.addEventListener(ready,receive);
@@ -460,7 +502,7 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
             {urls.length ? <ul>{urls.map((url,index)=><li className="gateway-input" key={index}>{url}</li>)}</ul> : <p>No public URLs included.</p>}
             {urls.length > 3 && <p role="alert">Choose up to three public URLs.</p>}
           </div>
-          <button className="secondary" disabled={busy || !outlineInput.topic || urls.length > 3} onClick={onlineOutline}>Send reviewed topic</button>
+          <button className="secondary" disabled={busy || !!retryUntil || !outlineInput.topic || urls.length > 3} onClick={onlineOutline}>Send reviewed topic</button>
           {busy && <button className="secondary" onClick={() => request.current?.abort()}>Stop outline request</button>}
         </fieldset>}
         {hosted && <fieldset><legend>Generate lessons from the public outline</legend>
@@ -468,11 +510,13 @@ function Planner({ topic, original, onClose }: { topic: string; original: string
           {moduleInput && <>
             <p>Next module · {nextModule?.title}</p>
             <details><summary>Review exact module input</summary><pre className="hint gateway-input">{JSON.stringify(moduleInput,null,2)}</pre></details>
-            <button className="secondary" disabled={busy} onClick={generateModule}>Generate reviewed module</button>
+            <button className="secondary" disabled={busy||!!retryUntil} onClick={generateModule}>Generate reviewed module</button>
             {busy && <button className="secondary" onClick={()=>request.current?.abort()}>Stop module generation</button>}
           </>}
-          {!nextModule && <button className="primary" disabled={!valid} onClick={reviewHosted}>Review complete online course</button>}
-          <button className="quiet" disabled={busy} onClick={()=>{setHosted(undefined);setProgress('')}}>Discard online generation</button>
+          {hosted.modules.length>0 && <button className="primary" disabled={!valid||busy} onClick={reviewHosted}>
+            {nextModule ? 'Review available lessons' : 'Review complete online course'}</button>}
+          {nextModule && hosted.modules.length>0 && <p>Save this draft on this device to study the available lessons and return for the next module.</p>}
+          <button className="quiet" disabled={busy} onClick={()=>{if(remember)save(answers,step,true,null);setHosted(undefined);setProgress('')}}>Discard online generation</button>
         </fieldset>}
         {sources.length>0 && <fieldset><legend>Attach {selected.length} of {sources.length} local materials</legend>
           {sources.map((source,i)=><label key={i}><input type="checkbox" checked={chosen.includes(i)} onChange={e=>choose(e.target.checked?[...chosen,i]:chosen.filter(x=>x!==i))}/>{source.label}</label>)}

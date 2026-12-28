@@ -73,7 +73,8 @@ async function body(request) {
 function safeError(error) {
   return error instanceof GatewayError ? error : new GatewayError('service_unavailable', 'The gateway could not complete this request.', { status: 503, recoverable: true });
 }
-const errorData = error => ({ code: error.code, message: error.message, recoverable: error.recoverable });
+const errorData = error => ({ code: error.code, message: error.message, recoverable: error.recoverable,
+  ...(error.retryAfterSeconds ? { retryAfterSeconds: error.retryAfterSeconds } : {}) });
 
 function allowClaimCitations(text, sources) {
   const allowed = new Set(sources.map(source => source.id));
@@ -217,7 +218,8 @@ export function createGateway(env = process.env, services = {}) {
     } catch (error) {
       const failure = safeError(error);
       return Response.json({ error: errorData(failure) }, { status: failure.status,
-        headers: { ...headers, ...(failure.status === 405 ? { Allow: 'POST' } : {}), ...(failure.status === 429 ? { 'Retry-After': '60' } : {}) } });
+        headers: { ...headers, ...(failure.status === 405 ? { Allow: 'POST' } : {}),
+          ...(failure.retryAfterSeconds ? { 'Retry-After': String(failure.retryAfterSeconds) } : {}) } });
     }
   };
 }

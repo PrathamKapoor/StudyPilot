@@ -34,7 +34,7 @@ interface Inputs {
 export type Request = {
   [K in keyof Inputs]: { version: 1; requestId: string; publicOnly: true; type: K; input: Inputs[K] };
 }[keyof Inputs];
-export type Failure = { code: string; message: string; recoverable: boolean };
+export type Failure = { code: string; message: string; recoverable: boolean; retryAfterSeconds?: number };
 interface Events {
   start: { operation: keyof Inputs };
   identity: { mode: 'hosted' | 'development'; accountId?: string };

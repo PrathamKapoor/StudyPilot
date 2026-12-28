@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { materializeHostedCourse } from '../src/hosted-curriculum.js';
+import { appendHostedModules, materializeHostedCourse } from '../src/hosted-curriculum.js';
 
 test('approval shares identical evidence across course modules and retains all lesson links', () => {
   const sources = Array.from({length:5}, (_, index) => ({
@@ -30,4 +30,15 @@ test('approval shares identical evidence across course modules and retains all l
   assert.equal(result.course.modules.length,5);
   const expected = result.course.modules[0].lessons.map(lesson=>lesson.evidenceLabels);
   for (const module of result.course.modules) assert.deepEqual(module.lessons.map(lesson=>lesson.evidenceLabels),expected);
+
+  const courseId = 'hosted-58629cbc-89e4-4aba-a2c8-2a22ac909450';
+  const downloaded = materializeHostedCourse(outline,generated.slice(0,1),{minutes:45},courseId);
+  assert.equal(downloaded.course.modules.length,1);
+  assert.match(downloaded.course.description,/1 of 5 modules ready/);
+  const completed = materializeHostedCourse(outline,generated,{minutes:45},courseId);
+  const prior = {...downloaded.course,sources:downloaded.sources};
+  const next = {...completed.course,sources:completed.sources};
+  assert.deepEqual(appendHostedModules(prior,next),next);
+  assert.throws(()=>appendHostedModules({...prior,modules:[{...prior.modules[0],title:'Locally edited'}]},next),/saved lessons changed/);
+  assert.throws(()=>materializeHostedCourse(outline,generated.slice(1,2),{minutes:45},courseId),/Generate and review/);
 });

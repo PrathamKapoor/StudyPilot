@@ -27,6 +27,10 @@ test('semantic initialization failure settles pending work and the next request 
     workers[1].reply(vectors);
     assert.deepEqual(await retry, vectors);
     assert.equal(getSemanticStatus(), 'ready');
+    const malformed = localEmbeddings(['first topic', 'second topic']);
+    workers[1].reply(vectors);
+    assert.equal(await malformed, null);
+    assert.equal(getSemanticStatus(), 'failed');
     assert.equal(await localEmbeddings(['a stalled request'], {timeoutMs:1}), null);
     assert.equal(getSemanticStatus(), 'timeout');
     assert.equal(workers[1].terminated, true);

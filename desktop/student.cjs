@@ -7,9 +7,10 @@ const calendar = require('./calendar.cjs');
 const { buildDraft, cleanCourse, studyPlan, sources, text, integer } = require('./learning.cjs');
 const { hostedAvailable, hostedReply, reviewedText, lessonReply } = require('./conversation.cjs');
 const { assertShareable } = require('./privacy.cjs');
-const { approveModule } = require('./curriculum-approval.cjs');
+const { approveModule, normalizeOutline, reviewedUrls } = require('./curriculum-approval.cjs');
 const { reviewDue } = require('./adaptive.cjs');
-const { configureGateway, gatewayRequest, probeGateway } = require('./gateway-client.cjs');
+const { gatewayRequest, probeGateway } = require('./gateway-client.cjs');
+const { onlineServices, isDevelopmentToken } = require('./online-services.cjs');
 const { createHostedAuth } = require('./hosted-session.cjs');
 const academicStore = require('./academic.cjs');
 const desktopRelease = require('../webchat/server/desktop-release.cjs');
@@ -19,10 +20,12 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
   const profiles = new Profiles(path.join(app.getPath('userData'), 'student-profiles'));
   let active, queue = Promise.resolve(), ticket, pending, lastAttempt = 0, lastCloud = 0;
   let discoveries = new Map(), lastSearch = 0, studySession = null, cloudToken = null, gatewayPending = null;
-  let gatewayUrl = null, hostedAuth = null, policyTicket = null, activity = null, gatewayThreadId = null;
+  const packaged = app.isPackaged === true;
+  const { gatewayUrl, authUrl, authOrigin } = onlineServices(packaged);
+  const sharedDemoAvailable = () => !packaged && hostedAvailable();
+  let hostedAuth = null, policyTicket = null, activity = null, gatewayThreadId = null;
   let pendingHosted = null;
-  try { gatewayUrl = configureGateway(process.env.STUDYPILOT_GATEWAY_URL); } catch {}
-  try { hostedAuth = createHostedAuth(process.env.STUDYPILOT_NEON_AUTH_URL || buildInfo.authUrl, process.env.STUDYPILOT_AUTH_ORIGIN); } catch {}
+  try { hostedAuth = createHostedAuth(authUrl, authOrigin); } catch {}
   win.on?.('blur', () => { studySession = null; });
   const serial = action => {
     const result = queue.then(action);
@@ -45,6 +48,10 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     const result = data.threads.find(item => item.id === key);
     if (!result) throw Error('Chat unavailable.');
     return result;
+  }
+  function pendingDraft(data, draftId) {
+    if (!data.gatewayDraft || data.gatewayDraft.id !== draftId) throw Error('This saved outline changed. Open the Planner again.');
+    return data.gatewayDraft;
   }
   async function update(change, purge = false) {
     const profile = requireActive(), next = structuredClone(profile.state);
@@ -118,7 +125,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       if (active) profiles.lock(active.id);
       active = null; discoveries.clear(); return true;
     },
-    status: () => { requireActive(); return { sources, hosted: hostedAvailable(), gatewayAvailable: !!gatewayUrl,
+    status: () => { requireActive(); return { sources, hosted: sharedDemoAvailable(), gatewayAvailable: !!gatewayUrl,
       hostedEmailAvailable: !!hostedAuth, gatewayAuthenticated: !!cloudToken }; },
     'learner-save': input => update(data => academicStore.saveLearner(data, input)),
     'semester-save': input => update(data => academicStore.saveSemester(data, input)),
@@ -298,8 +305,47 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
           .sort((a, b) => b.updated - a.updated)[0]?.id || null;
       }
     }),
+    'gateway-draft-create': input => update(data => {
+      if (data.gatewayDraft) throw Error('Resume or discard the saved hosted draft before starting another.');
+      if (input.approve !== true || !['beginner', 'intermediate', 'review'].includes(input.fields?.level)) {
+        throw Error('Review the public outline request first.');
+      }
+      const draft = {
+        id: randomUUID(), fields: { topic: text(input.fields.topic, 180, true), level: input.fields.level },
+        sources: reviewedUrls(input.sourceUrls ?? []), minutes: integer(input.minutes, 5, 120),
+      };
+      if (input.academicSubject) {
+        const { semesterId, subjectId } = input.academicSubject;
+        academicStore.subject(academicStore.semester(data, semesterId), subjectId);
+        draft.academicSubject = { semesterId, subjectId };
+      }
+      data.gatewayDraft = draft;
+    }),
+    'gateway-draft-save-outline': input => update(data => {
+      const draft = pendingDraft(data, input.draftId);
+      if (draft.outline) throw Error('The outline is already saved.');
+      draft.outline = normalizeOutline(input.outline);
+      draft.sources = reviewedUrls(input.sources);
+    }),
+    'gateway-draft-approve': input => update(data => {
+      const draft = pendingDraft(data, input.draftId);
+      if (input.approve !== true || !draft.outline) throw Error('Review the saved outline before generating lessons.');
+      draft.approved = true;
+    }),
+    'gateway-draft-discard': input => update(data => {
+      pendingDraft(data, input.draftId);
+      delete data.gatewayDraft;
+    }, true),
     'gateway-approve-module': input => update(data => {
       const previous = input.courseId ? course(input.courseId, data) : null;
+      if (input.draftId) {
+        const draft = pendingDraft(data, input.draftId);
+        if (previous || !draft.approved || draft.outline.modules[0].id !== input.module?.moduleId) {
+          throw Error('Review the first module in the saved outline.');
+        }
+        input = { ...input, outline: draft.outline, minutes: draft.minutes, ...draft.fields,
+          academicSubject: draft.academicSubject, reviewedSourceUrls: draft.sources };
+      }
       if (!previous && data.courses.length >= 24) throw Error('Remove a course before adding another.');
       const approved = approveModule(input, previous);
       if (input.academicSubject) {
@@ -309,6 +355,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       }
       if (previous) data.courses[data.courses.indexOf(previous)] = approved;
       else data.courses.push(approved);
+      if (input.draftId) delete data.gatewayDraft;
       data.activeCourse = approved.id;
       data.activeThread = data.threads.find(row => row.courseId === approved.id && !row.archived)?.id || null;
     }),
@@ -483,7 +530,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     }),
     'chat-prepare': input => {
       const { row, current, question, selection } = messageContext(input);
-      if (state().online !== true || !hostedAvailable()) throw Error('Online help is unavailable. Switch to lesson help in Settings.');
+      if (state().online !== true || !sharedDemoAvailable()) throw Error('Online help is unavailable. Switch to lesson help in Settings.');
       const message = reviewedText(question, row, current, selection);
       ticket = { profile: active, id: randomUUID(), expires: Date.now() + 120000, threadId: row.id, question,
         sourceIds: current?.sources || [], contextLabel: selection ? 'Selected passage' : current?.title, message };
@@ -544,6 +591,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       const signedOut = await hostedAuth?.signOut().then(() => true, () => false);
       return { authenticated: false, ...(signedOut === false ? { remoteSignOutConfirmed: false } : {}) };
     }
+    if (packaged || !isDevelopmentToken(input?.token, authUrl)) throw Error('Use StudyPilot sign-in or a configured development identity.');
     if (!gatewayUrl) throw Error('The inference gateway is unavailable. Keep studying in offline profile mode.');
     if (gatewayPending) throw Error('Stop or finish the current gateway request first.');
     cloudToken = null;
@@ -551,8 +599,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     const controller = new AbortController();
     gatewayPending = controller;
     try {
-      const token = input?.token;
-      if (typeof token !== 'string' || !/^[A-Za-z0-9_.-]{20,4800}$/.test(token)) throw Error('Provide a hosted identity token.');
+      const { token } = input;
       const envelope = { version: 1, requestId: randomUUID(), type: 'identity', publicOnly: true, input: {} };
       let identity;
       const result = await gatewayRequest(gatewayUrl, envelope, { token, signal: controller.signal, emit(event) {
@@ -613,7 +660,7 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       const online = input.ticket !== undefined;
       let request;
       if (online) {
-        if (input.publicOnly !== true || typeof input.ticket !== 'string' || ticket?.id !== input.ticket || ticket.profile !== profile
+        if (!sharedDemoAvailable() || input.publicOnly !== true || typeof input.ticket !== 'string' || ticket?.id !== input.ticket || ticket.profile !== profile
             || ticket.expires < Date.now() || profile.state.online !== true) throw Error('Review the request again.');
         request = ticket;
         ticket = null;

@@ -132,8 +132,10 @@ test('focused courses start with authored lessons and do not append unrelated co
   assert.ok(lessons[0].body && lessons[0].example && lessons[0].quiz && !lessons[0].ungraded);
  }
  const combined=draft('DSA especially AVL and Red-Black trees',{difficulties:['Red-Black deletion']});
- assert.equal(combined[0].title,'Red-Black deletion');
- assert.deepEqual(new Set(combined.map(l=>l.title)),new Set(['AVL rotations','Red-Black insertion','Red-Black deletion','AVL and Red-Black tradeoffs']));
+ assert.equal(combined[0].title,'Binary search trees');
+ assert.equal(combined[1].title,'Red-Black deletion');
+ assert.deepEqual(new Set(combined.map(l=>l.title)),new Set(['Binary search trees','AVL rotations','Red-Black insertion','Red-Black deletion',
+  'AVL and Red-Black tradeoffs','AVL deletion and rebalancing','Repairing a bent AVL insertion path']));
  for(const topic of ['DSA','Python','DBMS','quantum computing'])assert.ok(draft(topic).every(l=>!l.ungraded));
  assert.deepEqual(draft('Python',{syllabus:'A topic from my notes\nFunctions'}).map(l=>[l.title,Boolean(l.ungraded)]),
   [['Functions',false],['A topic from my notes',true]]);

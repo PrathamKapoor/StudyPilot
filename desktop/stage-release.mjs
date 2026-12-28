@@ -13,17 +13,18 @@ const builderStage = join(root, 'desktop/.release-app');
 const nodeScripts = [
   'academic', 'adaptive', 'calendar', 'catalog', 'conversation', 'curriculum-approval',
   'gateway-client', 'google-handoff', 'hosted-session', 'learning', 'main', 'preload',
-  'privacy', 'profiles', 'student', 'student-preload', 'workspace',
+  'online-services', 'privacy', 'profiles', 'student', 'student-preload', 'workspace',
 ].map(name => `desktop/${name}.cjs`).concat('hosted/allocate.cjs', 'webchat/server/desktop-release.cjs');
 
 const sharedModules = [
-  'curriculum', 'intent-language', 'planning', 'semester', 'study-intent', 'timetable',
+  'curriculum', 'intent-language', 'intent-ngrams', 'planning', 'semester', 'study-intent', 'timetable',
 ].map(name => `webchat/src/${name}.js`);
 
 const browserScripts = ['desktop/renderer.js', 'desktop/student-ui.js', 'web/app.js'];
 
 const assets = [
   'desktop/catalog.json',
+  'desktop/production-services.json',
   'desktop/index.html', 'desktop/student.html', 'desktop/style.css', 'desktop/student.css',
   'desktop/student-theme.css', 'desktop/student-shell.bundle.css',
   'desktop/mascot.bundle.js', 'desktop/dialogue.bundle.js', 'desktop/student-shell.bundle.js',

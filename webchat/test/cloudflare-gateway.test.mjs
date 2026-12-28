@@ -38,7 +38,7 @@ function setup({ reply = 'Energy can transfer as heat. [s-energy]', exhausted = 
   const infer = createInference(makeProviders(env, async (url, options) => {
     requests.push({ url, options, body: JSON.parse(options.body) });
     log.push(['dispatch']);
-    return upstream ? new Response(null, { status: 429 }) : responseStream(reply);
+    return upstream ? new Response(null, { status: 429, headers: { 'Retry-After': '90' } }) : responseStream(reply);
   }));
   const gateway = createGateway(env, {
     authorize: async authorization => {
@@ -120,10 +120,25 @@ test('allocation exhaustion and upstream quota errors terminate without completi
     const input = request('chat', { question: 'What is energy?' });
     const rows = await events(await gateway(input.request), input.requestId);
     assert.deepEqual(rows.map(row => row.type), ['start', 'source', 'failure']);
-    assert.equal(rows.at(-1).data.code, 'provider_quota');
+    assert.equal(rows.at(-1).data.code, upstream ? 'provider_throttled' : 'provider_quota');
+    assert.equal(rows.at(-1).data.retryAfterSeconds, upstream ? 90 : undefined);
     assert.equal(rows.at(-1).data.recoverable, true);
     assert.equal(requests.length, upstream ? 1 : 0);
     assert.equal(log.some(row => row[0] === 'reconcile'), false);
     assert.deepEqual(log.at(-1), ['release', 'student-1', input.requestId]);
   }
+});
+
+test('the provider circuit reports the remaining upstream delay without redispatch', async () => {
+  let clock = 60_000;
+  let requests = 0;
+  const infer = createInference([{ name: 'cloudflare', request() {
+    requests++;
+    return new Response(null, { status: 429, headers: { 'Retry-After': '90' } });
+  } }], { now: () => clock });
+  const input = { messages: [], maxTokens: 100, signal: new AbortController().signal };
+  await assert.rejects(infer(input), { code: 'provider_throttled', retryAfterSeconds: 90 });
+  clock += 30_000;
+  await assert.rejects(infer(input), { code: 'provider_cooldown', retryAfterSeconds: 60 });
+  assert.equal(requests, 1);
 });

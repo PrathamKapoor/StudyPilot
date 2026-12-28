@@ -39,7 +39,7 @@ function beforeDeadline(date,end,due){
 const byDeadline=(a,b)=>(a.due?.order??Infinity)-(b.due?.order??Infinity)
  ||Number(!!b.task.review)-Number(!!a.task.review);
 
-function prepare({windows,busy,cap,tasks,pinned=[]},now,{allowExpired=false}={}){
+function prepare({windows,busy,cap,tasks,pinned=[]},now,{allowExpired=false,pendingId}={}){
  if(!Number.isInteger(cap)||cap<1||cap>1440)throw Error('Invalid daily limit.');
  if(windows.length>366||busy.length>2000||tasks.length>500||pinned.length>2000)throw Error('Split large calendars before planning.');
  const today=localDate(now),slots=new Map();
@@ -51,6 +51,7 @@ function prepare({windows,busy,cap,tasks,pinned=[]},now,{allowExpired=false}={})
   return {task,due};
  });
  const dueById=new Map(work.map(({task,due})=>[task.id,due]));
+ if(dueById.size!==work.length)throw Error('Each task needs a distinct identity. Review duplicate work before planning.');
  for(const {date,start,end} of windows){
   const day=validDay(date).getDay();
   if(date<today)continue;
@@ -62,7 +63,8 @@ function prepare({windows,busy,cap,tasks,pinned=[]},now,{allowExpired=false}={})
   }
  }
  const pinnedPerDay=new Map(),pinnedPerTask=new Map(),fixed=[];
- for(const {id,label,date,start,end} of pinned){
+ for(const {id,label,date,start,end,reservation} of pinned){
+  if(!dueById.has(id)&&id!==pendingId&&reservation!==true)continue;
   const available=slots.get(date);
   if(!available||!Number.isInteger(start)||!Number.isInteger(end)||start<0||end>1440||start>=end){
    throw Error('Pin work inside an available study window.');
@@ -119,7 +121,7 @@ const topicKey=topic=>String(topic??'').trim().replace(/\s+/g,' ').toLowerCase()
 export function propose(plan,attempt,now=new Date()){
  if(attempt.correct||plan.tasks.some(t=>t.id===attempt.id))return null;
  // Saved deadlines can expire between proposals, leaving no eligible minutes for that work.
- const {work,free,fixed,today,firstMinute}=prepare(plan,now,{allowExpired:true});
+ const {work,free,fixed,today,firstMinute}=prepare(plan,now,{allowExpired:true,pendingId:attempt.id});
  const misses=attempt.misses||1;
  const desired=plan.reviewPolicy?.minutes??Math.min(30,15+5*Math.max(0,misses-1));
  if(!Number.isInteger(desired)||desired<1||desired>60)throw Error('Review duration must be 1 to 60 whole minutes.');

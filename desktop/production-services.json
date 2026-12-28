@@ -1,0 +1,5 @@
+{
+  "gatewayUrl": "https://ask-pip.vercel.app/api/v1/inference",
+  "authUrl": "https://ep-winter-butterfly-bmjuy619.neonauth.c-18.us-east-1.aws.neon.tech/neondb/auth",
+  "authOrigin": "https://ask-pip.vercel.app"
+}

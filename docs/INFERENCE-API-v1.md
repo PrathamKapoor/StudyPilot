@@ -57,7 +57,7 @@ The Electron student backend owns approved course state. Frontend integration sh
 | `study.action('gateway-email', { email, password, link: true })` | Sign in to configured Neon Auth, verify the JWT through the gateway and link to the unlocked profile. |
 | `study.action('gateway-google', { link: true })` | Open the system browser for Google and verify the resulting Neon identity in the desktop main process. |
 | `study.action('gateway-google-cancel')` | Cancel the current Google sign-in attempt for the unlocked profile. |
-| `study.action('gateway-session', { token })` | Verify a Neon session JWT and hold it only in the main process. Pass `null` to clear it. Local profile lock also clears it. |
+| `study.action('gateway-session', { token })` | Verify a loopback development credential in an unpackaged checkout. Packaged builds use managed sign-in. Pass `null` to sign out in either build. Local profile lock clears the session. |
 | `study.onGatewayEvent(listener)` | Subscribe to v1 events for the active request. The return value unsubscribes. |
 | `study.gateway(envelope, { threadId }?)` | Begin one reviewed v1 request. For chat, pass a local `threadId` to persist a verified completed reply. The gateway never receives the thread ID. Transport exceptions are incomplete responses. |
 | `study.stopGateway()` | Abort the active request. |
@@ -70,7 +70,9 @@ An approved course may contain `gatewayOutline`, `gatewayModules`, and `gatewayE
 
 ## Local development
 
-Under `webchat`, set `STUDYPILOT_GATEWAY_MODE=development` in the environment and run `node --env-file-if-exists=.env.local server/gateway/dev.mjs`. The server binds to loopback only. Launch Electron with `STUDYPILOT_GATEWAY_URL=http://127.0.0.1:3015/api/v1/inference` and `STUDYPILOT_NEON_AUTH_URL` set to the existing development Auth base URL. `STUDYPILOT_AUTH_ORIGIN` defaults to the trusted development origin `http://localhost:3000`. Keep provider keys in the gateway process. The gateway accepts a verified Neon JWT or a separate high-entropy development token. Deployed Preview uses production policy, which requires Neon quota storage and excludes developer tokens and NVIDIA developer access.
+Packaged StudyPilot uses the production gateway at `https://ask-pip.vercel.app/api/v1/inference` and the public Neon Auth endpoints bundled with the app. Connect to online study through StudyPilot sign-in. Downloaded lessons and local learner profiles work offline.
+
+For unpackaged development, set `STUDYPILOT_GATEWAY_MODE=development` and run `node --env-file-if-exists=.env.local server/gateway/dev.mjs` under `webchat`. Launch Electron with `STUDYPILOT_GATEWAY_URL=http://127.0.0.1:3015/api/v1/inference` and `STUDYPILOT_NEON_AUTH_URL` set to the separate development Auth base URL. `STUDYPILOT_AUTH_ORIGIN` defaults to `http://localhost:3000`. Desktop development requests are restricted to loopback and production learner tokens are rejected on this path. Keep provider keys in the gateway process. The development gateway accepts a verified development Neon JWT or a separate high-entropy development token.
 
 ### Google desktop sign-in
 

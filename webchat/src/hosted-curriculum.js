@@ -1,17 +1,19 @@
 import { publicSourceUrl } from './student-inference.js';
 import { validateCourse } from './curriculum.js';
 
-export function materializeHostedCourse(outline, modules, answers) {
-  if (modules.length !== outline.modules.length || new Set(modules.map(row => row.draft.moduleId)).size !== modules.length) {
+export function materializeHostedCourse(outline, modules, answers, courseId = '') {
+  const visible = courseId ? outline.modules.slice(0, modules.length) : outline.modules;
+  if (!visible.length || modules.length !== visible.length ||
+      visible.some((stub, index) => modules[index]?.draft.moduleId !== stub.id)) {
     throw Error('Generate and review every module before approving this course.');
   }
   const sources = new Map();
   const normalize = text => text.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
   const course = {
-    id: 'hosted-' + crypto.randomUUID(), title: outline.title,
+    id: courseId || 'hosted-' + crypto.randomUUID(), title: outline.title,
     description: 'Online course draft · Review the lessons and citations before studying.',
     category: 'Public source course', deadline: answers.deadline,
-    modules: outline.modules.map(module => {
+    modules: visible.map(module => {
       const generated = modules.find(row => row.draft.moduleId === module.id);
       if (!generated || generated.draft.lessons.length !== module.lessons.length) throw Error('The module does not match the outline.');
       return {
@@ -49,5 +51,26 @@ export function materializeHostedCourse(outline, modules, answers) {
     }),
   };
   if(sources.size>20) throw Error('This course has too many evidence sources for a single local course.');
+  if (courseId && modules.length < outline.modules.length) {
+    course.description = 'Online course in progress · ' + modules.length + ' of ' + outline.modules.length +
+      ' modules ready. Return to your saved planner to generate the next module.';
+  }
   return {course:validateCourse(course), sources:[...sources.values()], budget:answers.minutes, hasAuthoredLessons:false, duplicates:0};
+}
+
+export function appendHostedModules(previous, available) {
+  if (!/^hosted-[a-f\d-]{36}$/i.test(previous.id) || previous.id !== available.id ||
+      previous.modules.length > available.modules.length ||
+      previous.modules.some((module,index) => JSON.stringify(module) !== JSON.stringify(available.modules[index]))) {
+    throw Error('The saved lessons changed. Your existing course has been preserved.');
+  }
+  const sources = new Map((previous.sources || []).map(source => [source.label,source]));
+  for (const source of available.sources) {
+    if (sources.has(source.label) && JSON.stringify(sources.get(source.label)) !== JSON.stringify(source)) {
+      throw Error('A source changed. Review the saved course before adding lessons.');
+    }
+    if (!sources.has(source.label)) sources.set(source.label,source);
+  }
+  if (sources.size > 20) throw Error('The course already has too many attachments.');
+  return {...previous,description:available.description,modules:available.modules,sources:[...sources.values()]};
 }
