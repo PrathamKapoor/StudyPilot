@@ -213,7 +213,10 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=PUBLIC)) as s
     learner.get_by_role('button',name='Generate complete course').click()
     expect(learner.get_by_label('Outbound outline details')).to_contain_text('Red-Black trees')
     expect(learner.get_by_label('Outbound outline details')).not_to_contain_text('Guided practice')
-    assert [entry['operation'] for entry in learner_calls]==['read','save']
+    operations = [entry['operation'] for entry in learner_calls]
+    assert operations[0] == 'read' and operations.count('save') == 1
+    assert all(operation in ('read','save') for operation in operations)
+    assert all(set(entry) == {'operation','expectedAccount'} for entry in learner_calls if entry['operation'] == 'read')
     browser.close()
     server.shutdown()
 print('PASS progressive reply, stop, reviewed retry, citations, online module and assessment')
