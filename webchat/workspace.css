@@ -83,7 +83,7 @@ button,.secondary,.upload-label{border-radius:8px}
 .embedded-chat .conversation-shelf{display:none;position:absolute;inset:0 auto 0 0;z-index:5;width:min(270px,100%);box-shadow:0 12px 30px #0008}
 .embedded-chat .chat-thread{padding:15px}
 .embedded-chat .chat-welcome{padding:0}
-.lesson-welcome h2{font-size:17px;text-transform:none;letter-spacing:-.025em;margin:6px 0}
+.lesson-welcome h2{font-size:17px;text-transform:none;letter-spacing:-.025em;margin:6px 0;color:var(--text)}
 .lesson-welcome p{font-size:13px;margin-bottom:12px}
 .embedded-chat .chat-composer{padding:7px 9px;margin:0 9px 10px}
 .embedded-chat .chat-composer textarea{height:56px;font-size:14px}
@@ -138,6 +138,7 @@ dialog,.chat-dialog{background:var(--side);color:var(--text);border-color:var(--
 .course-metrics progress,.save-local input,#quiz-options input{accent-color:var(--accent)}
 .course-sidebar .course-select,.outline-module h3,.outline-lesson,.course-tabs button{color:var(--muted)}
 .course-sidebar .course-select.selected,.outline-lesson.active,#quiz-options label:has(input:checked){background:#2b1c15;color:#ffad72}
+.outline-lesson.active small{color:inherit}
 .outline-lesson.done .lesson-dot,.outline-lesson .lesson-dot{color:var(--accent)}
 .course-tabs{border-color:var(--line);gap:clamp(12px,2vw,24px);margin-bottom:15px}
 .course-tabs button[aria-selected=true],.course-main h2{color:var(--text)}
@@ -152,7 +153,8 @@ dialog,.chat-dialog{background:var(--side);color:var(--text);border-color:var(--
 #quiz-feedback[data-result=wrong]{background:#35231a;color:#ffd0ad}
 .course-app .pip-panel{filter:drop-shadow(0 8px 18px #0007);width:77px}
 .course-app .pip-controls,.course-app .pip-panel details,.course-app .pip-caption{background:var(--side);border-color:var(--line);color:var(--text)}
-.course-app .pip-controls button,.course-app .pip-name{color:var(--accent)}
+.course-app .pip-controls button{color:var(--accent)}
+.course-app .pip-name{color:var(--text)}
 .course-app .chat-pip-scene{width:75px;height:86px}
 .course-app .pip-caption,.course-app .pip-panel details{max-width:77px}
 @media(min-width:1180px){.course-main:has(.lesson-content){padding-right:clamp(100px,8vw,124px)}}
