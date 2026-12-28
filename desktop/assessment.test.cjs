@@ -36,6 +36,14 @@ test('native checkpoint persists choices, preserves completion on a miss and rej
  progress=state.courses[0].progress[lesson.id];
  assert.equal(progress.complete,true);assert.equal(progress.latestAssessment.correct,false);assert.equal(progress.needsReview,true);
  assert.equal(progress.attempts.length,2);assert.equal(progress.note,'local note');
+ // Truncating older attempt history cannot revoke an independently stored earned completion.
+ await command('lock');
+ const profiles=new (require('./profiles.cjs').Profiles)(path.join(root,'student-profiles'));
+ const saved=await profiles.unlock(profile.id,passphrase);
+ saved.courses[0].progress[lesson.id].attempts=Array.from({length:40},()=>({correct:false}));
+ await profiles.write(profile.id,saved);profiles.lock(profile.id);
+ command=connect();state=(await command('unlock',{id:profile.id,passphrase})).state;
+ assert.equal(state.courses[0].progress[lesson.id].complete,true);
  state=await run('read',true);assert.equal(state.courses[0].progress[lesson.id].complete,true);
  state=await run('reset-assessment',true);assert.equal(state.courses[0].progress[lesson.id].complete,false);
  assert.equal(state.courses[0].progress[lesson.id].manualComplete,true);

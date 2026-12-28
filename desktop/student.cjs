@@ -85,12 +85,12 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
       }
       const needsProgressMigration=profile.state.courses.some(course=>course.modules.some(module=>module.lessons.some(lesson=>{
         const progress=course.progress[lesson.id];
-        return progress?.complete && (!lesson.quiz || !progress.attempts?.some(attempt=>attempt.correct===true));
+        return progress?.complete && (!lesson.quiz || (progress.earnedCompletion !== true && !progress.attempts?.some(attempt=>attempt.correct===true)));
       })));
       if (needsProgressMigration) await update(data=>{
         for(const course of data.courses) for(const lesson of course.modules.flatMap(module=>module.lessons)) {
           const progress=course.progress[lesson.id];
-          if(progress?.complete && (!lesson.quiz || !progress.attempts?.some(attempt=>attempt.correct===true))) {
+          if(progress?.complete && (!lesson.quiz || (progress.earnedCompletion !== true && !progress.attempts?.some(attempt=>attempt.correct===true)))) {
             progress.manualComplete=true;
             progress.complete=false;
             delete progress.earnedCompletion;
