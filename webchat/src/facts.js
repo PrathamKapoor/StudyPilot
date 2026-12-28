@@ -96,6 +96,10 @@ export function labExamOrder(question,facts){
  if(!/\b(?:first|earlier|before|later|after|order)\b/i.test(question))return null;
  const picks=['lab','exam'].map(type=>facts.find(row=>row.type===type));
  if(picks.some(row=>!row?.choice||row.conflict&&!row.choice.confirmed))return null;
+ // Date-only ordering cannot establish the order of timed events in different
+ // zones, or when one event has a time and the other does not. Keep those
+ // sources visible for review rather than asserting a potentially wrong order.
+ if(picks.some(({choice})=>choice.time||choice.zone||/\b(?:\d{1,2}:\d{2}|\d{1,2}\s*(?:am|pm)|(?:UTC|GMT)\s*[+-]\s*\d)/i.test(choice.text)))return null;
  const dates=picks.map(row=>comparisonDate(row.choice.value));
  if(dates.some(value=>!value))return null;
  const [a,b]=dates;

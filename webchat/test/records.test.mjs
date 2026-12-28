@@ -8,6 +8,8 @@ test('local ordering compares quoted lab and exam dates without inventing a year
  assert.deepEqual(labExamOrder(question,resolve(question,[source])).map(row=>[row.type,row.value]),[['lab','March 12'],['exam','March 19']]);
  for(const text of ['The lab is on March 12.','The lab might be on March 12. The exam is on March 19.',
   'The lab is on December 30. The exam is on January 2.','The lab is on February 31. The exam is on February 20.',
+  'The lab is on March 12, 2031 at 23:45 UTC. The exam is on March 13, 2031 at 00:00 IST.',
+  'The lab is on March 12 at 11 pm. The exam is on March 13 at 2 am.',
   'The lab is on March 12. The lab is on March 14. The exam is on March 19.']){
   assert.equal(labExamOrder(question,resolve(question,[{...source,text}])),null);
  }
