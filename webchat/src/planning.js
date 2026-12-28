@@ -64,6 +64,10 @@ function resolveLibrary(title, course) {
  return exact?library.filter(row=>row.course===course):focusedLessons(title,course);
 }
 
+export function authoredLessonSelection(title) {
+ return resolveLibrary(title,matchLibrary(title));
+}
+
 export function planningOutline(topic) {
  try {
   const lessons=resolveLibrary(topic,matchLibrary(topic));

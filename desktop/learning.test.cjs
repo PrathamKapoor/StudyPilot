@@ -33,6 +33,17 @@ test('a single-lesson pack opens offline with authored practice and a graded che
   }
 });
 
+test('the reviewed DSA draft teaches both requested balanced tree families', () => {
+  const {interpretStudyRequest, starterTopics} = require('../webchat/src/study-intent.js');
+  const {topic} = interpretStudyRequest('plan a course for me to lean DSA especially AV;L and RB treees');
+  const draft = buildDraft({topic, syllabus:starterTopics(topic), minutes:25});
+  const lessons = draft.modules.flatMap(module=>module.lessons);
+  assert.equal(lessons[0].title,'Binary search trees');
+  assert.ok(lessons.some(lesson=>lesson.title==='AVL deletion and rebalancing'));
+  assert.ok(lessons.some(lesson=>lesson.title==='Red-Black deletion'&&lesson.sources.includes('redBlack')));
+  assert.ok(lessons.every(lesson=>lesson.quiz));
+});
+
 test('syllabus draft preserves learner text and does not invent an assessment', () => {
   const draft = buildDraft({ topic: 'Ocean currents', syllabus: 'Surface currents\nDeep circulation' });
   assert.deepEqual(draft.modules[0].lessons.map(lesson => lesson.title), ['Surface currents', 'Deep circulation']);

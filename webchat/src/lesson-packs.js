@@ -8,7 +8,7 @@ export const packReferences = {
   economics: ['OpenStax Principles of Economics 3e, Price Elasticities', 'https://openstax.org/books/principles-economics-3e/pages/5-1-price-elasticity-of-demand-and-price-elasticity-of-supply'],
   marine: ['NOAA, Monitoring Estuaries', 'https://oceanservice.noaa.gov/education/tutorial_estuaries/est10_monitor.html'],
   linguistics: ['University of Minnesota Open Textbook Library, Essentials of Linguistics', 'https://open.umn.edu/opentextbooks/01/textbooks/599'],
-  cartography: ['USGS, Map Projections: A Working Manual', 'https://www.usgs.gov/educational-resources/map-projections-working-manual'],
+  cartography: ['USGS, Map Projections: A Working Manual', 'https://pubs.usgs.gov/pp/1395/report.pdf'],
 };
 
 function pack(id, title, category, prerequisites, moduleTitle, lesson) {

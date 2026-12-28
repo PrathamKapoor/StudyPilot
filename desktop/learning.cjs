@@ -1,6 +1,7 @@
 'use strict';
 const { randomUUID } = require('node:crypto');
-const { matchLibrary, glossaryTopics, grounded } = require('../webchat/src/planning.js');
+const { authoredLessonSelection, matchLibrary, glossaryTopics, grounded } = require('../webchat/src/planning.js');
+const { starterTopics } = require('../webchat/src/study-intent.js');
 const { authoredPractice, packReferences } = require('../webchat/src/lesson-packs.js');
 const { recommendedMinutes } = require('./adaptive.cjs');
 const accessDate = '2026-12-25';
@@ -11,6 +12,7 @@ const sources = Object.freeze({
     license: 'Linked reference only. See publisher terms.',
   }])),
   avl: { publisher: 'MIT OpenCourseWare', title: 'Introduction to Algorithms', locator: 'Lecture 7 · Binary Trees, Part 2: AVL', url: 'https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/pages/lecture-notes/', accessDate, type: 'University lecture notes', license: 'Linked reference only. See course terms.', availability: 'Checked' },
+  redBlack: { publisher: 'Open Data Structures', title: 'Red-Black Trees', locator: 'Chapter 9', url: 'https://opendatastructures.org/ods-java/9_Red_Black_Trees.html', accessDate, type: 'Open textbook', license: 'Linked reference only. See book terms.', availability: 'Checked' },
   nptel: { publisher: 'NPTEL / IIT Delhi', title: 'Data Structures and Algorithms', locator: 'Lessons 11 and 12 · AVL Trees', url: 'https://nptel.ac.in/courses/106102064', accessDate, type: 'University lecture index', license: 'Linked reference only. Publisher lists CC BY-NC-SA.', availability: 'Checked' },
   systems: { publisher: 'OpenStax', title: 'University Physics Volume 2', locator: '§3.1 Thermodynamic Systems', url: physics + '3-1-thermodynamic-systems', accessDate, type: 'Open textbook', license: 'Linked reference only. See book license.', availability: 'Checked' },
   law: { publisher: 'OpenStax', title: 'University Physics Volume 2', locator: '§3.3 First Law of Thermodynamics', url: physics + '3-3-first-law-of-thermodynamics', accessDate, type: 'Open textbook', license: 'Linked reference only. See book license.', availability: 'Checked' },
@@ -100,9 +102,16 @@ function cleanCourse(data) {
     level: text(data.level || 'Starting out', 32), minutes: integer(data.minutes, 5, 120), modules };
 }
 function buildDraft(input) {
-  const topic = text(input?.topic, 100, true), syllabus = text(input.syllabus || '', 16000);
+  const topic = text(input?.topic, 100, true);
+  const suppliedSyllabus = text(input.syllabus || '', 16000);
+  const syllabus = suppliedSyllabus === starterTopics(topic) ? '' : suppliedSyllabus;
   const library = matchLibrary(topic);
-  const selected = /\bavl\b/i.test(topic) ? avl : /\bthermodynamics\b/i.test(topic) ? thermo :
+  const balancedTrees = /\bavl\b/i.test(topic) && /\bred[ -]black\b/i.test(topic);
+  const focused = balancedTrees ? authoredLessonSelection(topic) : [];
+  const selected = focused.length ? focused.map(({lesson, module})=>({
+    ...lesson, type:'Reading', locator:module.title,
+    sources: /red[ -]black/i.test(lesson.title) ? ['redBlack'] : ['avl'],
+  })) : /\bavl\b/i.test(topic) ? avl : /\bthermodynamics\b/i.test(topic) ? thermo :
     library?.modules.flatMap(module => module.lessons.map(item => ({
       ...item, type: 'Reading', sources: item.practice ? [item.practice.reference] : [], locator: library.title + ' · ' + module.title,
     })));
