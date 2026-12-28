@@ -59,7 +59,7 @@ export function materializeHostedCourse(outline, modules, answers, courseId = ''
 }
 
 export function appendHostedModules(previous, available) {
-  const content = module => module.lessons.map(({title,...lesson})=>lesson);
+  const content = module => module.lessons.map(({title,checkpointSyncId,...lesson})=>lesson);
   if (!/^hosted-[a-f\d-]{36}$/i.test(previous.id) || previous.id !== available.id ||
       previous.modules.length > available.modules.length ||
       previous.modules.some((module,index) => JSON.stringify(content(module)) !== JSON.stringify(content(available.modules[index])))) {

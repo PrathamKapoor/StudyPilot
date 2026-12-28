@@ -8,7 +8,7 @@ import {mountCalendar} from './calendar-view.js';
 import {mountCompanion} from './companion.js';
 import {catalog,flatten,makeSchedule,validateCourse,grade} from './curriculum.js';
 import {localLearnerContext,relevantMemories,currentLearnerContextOwner} from './learner-context.js';
-import {catalogCheckpointIds} from './catalog-progress.js';
+import {catalogCheckpointIds, identifyPortableCheckpoints, portableCourseId} from './catalog-progress.js';
 import {authoredPractice, packReferences} from './lesson-packs.js';
 const consent=new Set();
 const MAX_CUSTOM_COURSES = 15;
@@ -116,8 +116,11 @@ function reviseSources(sources,keys){
  const state=stats();
  const previous=course().sources||[];
  const lost=previous.filter(old=>!sources.some(next=>next.label===old.label&&next.text===old.text));
- for(const group of course().modules)for(const lesson of group.lessons){
+ for(const [moduleIndex,group] of course().modules.entries())for(const [lessonIndex,lesson] of group.lessons.entries()){
   if(!lesson.citation||!lost.some(old=>lesson.evidenceLabels?.includes(old.label)||lesson.citation.startsWith(old.label+' · ')))continue;
+  delete lesson.checkpointSyncId;
+  const progress = state.lessons[`${moduleIndex}:${lessonIndex}`];
+  if(progress) delete progress.passed;
   delete lesson.bodyCitations;
   delete lesson.publicSources;
   delete lesson.evidenceLabels;
@@ -151,11 +154,23 @@ document.addEventListener('studypilot:cleared',()=>reviseSources([],[]));
 const checkpointStatus=$('checkpoint-sync-status');
 const checkpointButtons=[$('share-checkpoints'),$('restore-checkpoints'),$('remove-checkpoints')];
 async function checkpointSync(mode){
- const owner=currentLearnerContextOwner(),courseId=active,allowed=catalogCheckpointIds(courseId);
- if(!owner||!allowed){checkpointStatus.textContent='Sign in and open a built-in course to sync checkpoints.';return}
+ const owner=currentLearnerContextOwner(),localId=active,selectedCourse=course();
+ const builtIn=catalogCheckpointIds(localId);
+ if(!owner){checkpointStatus.textContent='Sign in to sync checkpoints.';return}
+ if(!builtIn&&!saved){checkpointStatus.textContent='Save this course on this device before syncing its checkpoints.';return}
  if(mode==='restore'&&!saved){checkpointStatus.textContent='Turn on local saving to restore checkpoints to this device.';return}
+ if(!builtIn&&mode!=='share'&&!portableCourseId(selectedCourse.checkpointSyncId)){
+  checkpointStatus.textContent='Import the exported copy of this course to find its shared checkpoints.';
+  return;
+ }
+ const courseId=builtIn ? localId : identifyPortableCheckpoints(selectedCourse);
+ if(!builtIn&&!save()){
+  checkpointStatus.textContent='The course’s checkpoint identifiers could not be saved on this device.';
+  return;
+ }
+ const targets=()=>new Map(lessons().filter(lesson=>!lesson.ungraded).map(lesson=>[builtIn?lesson.id:lesson.checkpointSyncId,lesson.id]).filter(([id])=>id));
  const expectedAccount=decodeURIComponent(owner.slice('account-'.length));
- const check=()=>currentLearnerContextOwner()===owner&&active===courseId;
+ const check=()=>currentLearnerContextOwner()===owner&&active===localId&&course()===selectedCourse;
  async function request(operation,fields={}){
   const response=await fetch('/api/web-auth?action=learner',{method:'POST',cache:'no-store',credentials:'same-origin',
    headers:{'Content-Type':'application/json'},body:JSON.stringify({operation,expectedAccount,courseId,...fields}),signal:AbortSignal.timeout(9000)});
@@ -172,13 +187,16 @@ async function checkpointSync(mode){
   if(!check())return;
   if(mode==='restore'){
    const state=stats(),before=structuredClone(state.lessons);
-   for(const id of record.completed.filter(id=>allowed.includes(id))) (state.lessons[id]||={attempts:0,wrong:0}).passed=true;
+   const local=targets();
+   const matched=record.completed.map(id=>local.get(id)).filter(Boolean);
+   for(const id of matched) (state.lessons[id]||={attempts:0,wrong:0}).passed=true;
    if(!save()){state.lessons=before;throw Error('The checkpoints could not be saved on this device.')}
    metrics();renderOutline();
-   checkpointStatus.textContent='Shared checkpoints restored. Existing local progress was kept.';
+   checkpointStatus.textContent=matched.length ? 'Shared checkpoints restored. Existing local progress was kept.' :
+    'No shared checkpoints matched this copy. Existing local progress was kept.';
    return;
   }
-  const completed=mode==='clear'?[]:allowed.filter(id=>stats().lessons[id]?.passed);
+  const completed=mode==='clear'?[]:[...targets()].filter(([,id])=>stats().lessons[id]?.passed).map(([id])=>id);
   const label=mode==='clear'?'Remove this course’s checkpoint snapshot from your account? Existing progress stays on each device.':
    'Replace the shared checkpoint snapshot with '+completed.length+' completed checkpoints from this device?';
   if(!confirm(label)||!check())return;
@@ -422,5 +440,12 @@ for(const [id,property,initial,min,max,direction] of [['resize-index','--index',
   handle.onlostpointercapture=()=>{if(start)remember();start=null;};
 }
 
-$('export-active').onclick=()=>download('studypilot-course.json',course());
+$('export-active').onclick=()=>{
+ const selected=course();
+ if(!catalogCheckpointIds(selected.id)){
+  identifyPortableCheckpoints(selected);
+  if(saved&&!save()){emotion('concerned','Could not save the course identifiers. Try exporting after reloading.');return;}
+ }
+ download('studypilot-course.json',selected);
+};
 $('return-lesson').onclick=()=>{mobilePane('lesson');$('ask-lesson').focus()};

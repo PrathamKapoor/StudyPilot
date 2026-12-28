@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { approvedCheckpoints, approvedSnapshot, createLearnerStore } from '../server/learner-sync.js';
 import { relevantMemories } from '../src/learner-context.js';
+import { identifyPortableCheckpoints } from '../src/catalog-progress.js';
 
 const input = { revision:0, approved:true, profile:{semester:'VI', university:'Example University'},
  memories:[{kind:'difficulty',topic:'AVL deletion',value:'Needs guided balance checks'},
@@ -16,6 +17,24 @@ test('checkpoint sync admits only explicitly approved built-in checkpoint identi
    {...snapshot,attachment:'private.pdf'}, {...snapshot,revision:-1},
  ]) assert.equal(approvedCheckpoints(invalid),null);
  assert.deepEqual(approvedCheckpoints({...snapshot,completed:[]}),[]);
+});
+test('portable course copies share only opaque completed checkpoint identifiers', () => {
+ const original={id:'draft',modules:[{lessons:[{title:'Private topic'},{title:'Private outline',ungraded:true}]}]};
+ const courseId=identifyPortableCheckpoints(original);
+ const completed=[original.modules[0].lessons[0].checkpointSyncId];
+ const imported=JSON.parse(JSON.stringify(original));
+ imported.id='independent-import';
+ imported.modules[0].lessons.push({title:'A newly generated module'});
+ assert.equal(identifyPortableCheckpoints(imported),courseId);
+ assert.equal(imported.modules[0].lessons[0].checkpointSyncId,completed[0]);
+ assert.equal(imported.modules[0].lessons[1].checkpointSyncId,undefined);
+ assert.notEqual(imported.modules[0].lessons[2].checkpointSyncId,completed[0]);
+ const snapshot={courseId,revision:3,approved:true,completed};
+ assert.deepEqual(approvedCheckpoints(snapshot),completed);
+ assert.equal(approvedCheckpoints({...snapshot,completed:['Private topic']}),null);
+ assert.equal(approvedCheckpoints({...snapshot,completed:['0:1']}),null);
+ assert.equal(approvedCheckpoints({...snapshot,completed:[completed[0],completed[0]]}),null);
+ assert.equal(approvedCheckpoints({...snapshot,source:'Private topic'}),null);
 });
 test('sync requires explicit approval and rejects account IDs, private files and duplicate facts', () => {
  assert.ok(approvedSnapshot(input));
