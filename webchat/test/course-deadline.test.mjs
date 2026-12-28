@@ -24,6 +24,12 @@ test('other course committed blocks are unavailable to the current course',()=>{
  assert.equal(result.blocks[0].date,'2031-04-08');
 });
 
+test('a reservation for the current course requires review instead of duplicate scheduling',()=>{
+ const a={id:'a',title:'A',modules:[]},b={id:'b',title:'B',modules:[]};
+ const progress={b:{calendar:{result:{blocks:[{id:'course-a',date:'2031-04-07',start:1080,end:1100}]}}}};
+ assert.match(courseWork(a,[b],progress,now).warnings.join(' '),/already reserves time/);
+});
+
 test('dated plans retain review after an assisted correct answer and honor legacy wrong counters',()=>{
  const result=makeDatedSchedule(lessons,40,{
   first:{passed:true,needsReview:true,wrong:0},second:{passed:true,wrong:1},third:{passed:true},

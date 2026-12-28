@@ -74,8 +74,8 @@ function save(force=false){
    else if(course().sources)kept[active].catalogSources=structuredClone(course().sources);
   }else{ids.delete(active);delete kept[active];purgeThreads([active])}
   const prev=data.custom.find(c=>c.id===active),invalidatedHere=[];
- if(!saved||JSON.stringify([prev?.sources,data.progress?.[active]?.confirmed,data.progress?.[active]?.targetDate])!==
-    JSON.stringify([course().sources,stats().confirmed,stats().targetDate])){
+ if(!saved||JSON.stringify([prev?.sources,data.progress?.[active]?.confirmed,data.progress?.[active]?.targetDate,data.progress?.[active]?.lessons])!==
+    JSON.stringify([course().sources,stats().confirmed,stats().targetDate,stats().lessons])){
    for(const [id,state] of Object.entries(kept)){
     if(id===active||!state.calendar?.dependencies?.includes(active))continue;
     if(baselineFor(id)===storageEntry(data,id))invalidatedHere.push(id);
@@ -369,7 +369,7 @@ function renderSchedule() {
   const context=scheduleContext();
   try{
     if(context.previewTarget){
-      if(context.warnings.length)throw Error('Review timetable import warnings before computing available time.');
+      if(context.warnings.length)throw Error(context.warnings.join(' ')+' Review the relevant timetable before computing available time.');
       const savedInput=state.calendar?.input||state.pendingWindows||[];
       const windows=state.calendar?.windows||(savedInput[0]?availability(savedInput[0]):undefined);
       const busy=[...context.busy,...availability(savedInput[1]||''),...(state.calendar?.result?.blocks||[])];

@@ -46,6 +46,10 @@ export function courseWork(current,library,progress,now=new Date()){
   dependencies.push(c.id);
   if(c===current){target=deadline;previewTarget=deadline||manual||deadlines.sort().at(-1);continue}
   for(const block of state.calendar?.result?.blocks||[]){
+   if(block.id==='course-'+current.id){
+    warnings.push('Another course timetable already reserves time for this course. Review that timetable before planning this course.');
+    continue;
+   }
    if(block.date&&Number.isInteger(block.start)&&Number.isInteger(block.end))
     reservations.push({date:block.date,start:block.start,end:block.end});
   }
