@@ -174,6 +174,14 @@ test('quota tolerates the old admission function but never retries known databas
     throw Object.assign(Error(), { code: '42501' });
   } }));
   await assert.rejects(denied.reserve('test', randomUUID()), { code: 'gateway_not_configured' });
+
+  const restricted = createQuota(env, () => ({ async query(statement) {
+    if (statement.includes('has_function_privilege')) return [{ allowed: false }];
+    if (statement.includes('reserve_detail')) throw Object.assign(Error(), { code: '42501' });
+    assert.match(statement, /gateway\.reserve\(/);
+    return [{ result: 'limited' }];
+  } }));
+  await assert.rejects(restricted.reserve('test', randomUUID()), { code: 'rate_limit' });
 });
 
 test('gateway authenticates before reading input and rejects private or unsafe fields before retrieval', async () => {

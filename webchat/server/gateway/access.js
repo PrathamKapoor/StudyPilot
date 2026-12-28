@@ -105,6 +105,10 @@ export function createQuota(env, connect = neon, now = Date.now) {
     try { return await sql.query(statement, args, { fetchOptions: { signal: AbortSignal.timeout(6500) } }); }
     catch (error) {
       if (optional && error?.code === '42883') return null;
+      if (optional && error?.code === '42501') {
+        const [permission] = await execute("select has_function_privilege(current_user, 'studypilot_gateway.reserve_detail(text,uuid)', 'execute') as allowed", []);
+        if (permission?.allowed === false) return null;
+      }
       throw unavailable();
     }
   };

@@ -169,12 +169,17 @@ async function checkpointSync(mode){
   return;
  }
  const targets=()=>new Map(lessons().filter(lesson=>!lesson.ungraded).map(lesson=>[builtIn?lesson.id:lesson.checkpointSyncId,lesson.id]).filter(([id])=>id));
+ const completed=mode==='share'?[...targets()].filter(([,id])=>stats().lessons[id]?.passed).map(([id])=>id):[];
+ const label=mode==='clear'?'Remove this course’s checkpoint snapshot from your account? Existing progress stays on each device.':
+  'Share this course’s identifier and replace its account snapshot with '+completed.length+' completed checkpoints from this device?';
+ if(mode!=='restore'&&!confirm(label))return;
  const expectedAccount=decodeURIComponent(owner.slice('account-'.length));
  const check=()=>currentLearnerContextOwner()===owner&&active===localId&&course()===selectedCourse;
  async function request(operation,fields={}){
   const response=await fetch('/api/web-auth?action=learner',{method:'POST',cache:'no-store',credentials:'same-origin',
    headers:{'Content-Type':'application/json'},body:JSON.stringify({operation,expectedAccount,courseId,...fields}),signal:AbortSignal.timeout(9000)});
   if(response.status===409)throw Error('This learner record changed on another device. Review before trying again.');
+  if(response.status===422)throw Error('The account’s checkpoint storage is full. Remove an older snapshot first.');
   if(response.status===401)throw Error('Sign in again to sync checkpoints.');
   if(!response.ok)throw Error('Online sync is unavailable. Your local course is still here.');
   const record=await response.json();
@@ -196,10 +201,6 @@ async function checkpointSync(mode){
     'No shared checkpoints matched this copy. Existing local progress was kept.';
    return;
   }
-  const completed=mode==='clear'?[]:[...targets()].filter(([,id])=>stats().lessons[id]?.passed).map(([id])=>id);
-  const label=mode==='clear'?'Remove this course’s checkpoint snapshot from your account? Existing progress stays on each device.':
-   'Replace the shared checkpoint snapshot with '+completed.length+' completed checkpoints from this device?';
-  if(!confirm(label)||!check())return;
   await request('save-checkpoints',{revision:record.revision,approved:true,completed});
   if(check())checkpointStatus.textContent=mode==='clear'?'Shared checkpoints removed. Local progress was kept.':'Selected course checkpoints synchronized.';
  }catch(problem){if(check())checkpointStatus.textContent=problem.message}

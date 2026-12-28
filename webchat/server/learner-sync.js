@@ -76,17 +76,21 @@ export function createLearnerStore(env, connect = neon) {
       const completed = approvedCheckpoints(fields);
       if (completed === null) return bad();
       const [row] = await run(
-        "with initial as (insert into studypilot_learner.profile(owner,revision,profile,memories) " +
-        "select $1,1,case when $4::jsonb='[]'::jsonb then '{}'::jsonb else jsonb_build_object('$catalogCheckpoints',jsonb_build_object($3::text,$4::jsonb)) end," +
-        "'[]'::jsonb where $2::integer=0 on conflict(owner) do nothing returning revision), updated as (" +
-        "update studypilot_learner.profile set revision=revision+1,updated_at=now(), profile=jsonb_set(profile,array['$catalogCheckpoints']," +
+        "with selected as (select revision, jsonb_set(profile,array['$catalogCheckpoints']," +
         "case when $4::jsonb='[]'::jsonb then coalesce(profile -> '$catalogCheckpoints','{}'::jsonb) - $3::text " +
-        "else coalesce(profile -> '$catalogCheckpoints','{}'::jsonb) || jsonb_build_object($3::text,$4::jsonb) end) " +
-        "where owner=$1 and revision=$2::integer and $2::integer>0 and (not $5::boolean or $4::jsonb='[]'::jsonb " +
-        "or (profile -> '$catalogCheckpoints') ? $3::text or (select count(*) from jsonb_object_keys(" +
-        "coalesce(profile -> '$catalogCheckpoints','{}'::jsonb)) key where key like 'portable-%') < 15) " +
-        "returning revision) select * from initial union all select * from updated",
+        "else coalesce(profile -> '$catalogCheckpoints','{}'::jsonb) || jsonb_build_object($3::text,$4::jsonb) end) as next_profile, " +
+        "($5::boolean and $4::jsonb<>'[]'::jsonb and not coalesce((profile -> '$catalogCheckpoints') ? $3::text,false) " +
+        "and (select count(*) from jsonb_object_keys(coalesce(profile -> '$catalogCheckpoints','{}'::jsonb)) key where key like 'portable-%')>=15) as at_limit " +
+        "from studypilot_learner.profile where owner=$1 and revision=$2::integer), initial as (insert into studypilot_learner.profile(owner,revision,profile,memories) " +
+        "select $1,1,case when $4::jsonb='[]'::jsonb then '{}'::jsonb else jsonb_build_object('$catalogCheckpoints',jsonb_build_object($3::text,$4::jsonb)) end," +
+        "'[]'::jsonb where $2::integer=0 on conflict(owner) do nothing returning revision), guarded as (" +
+        "select next_profile, at_limit or octet_length(next_profile::text)>4000 as at_limit from selected), updated as (" +
+        "update studypilot_learner.profile p set revision=p.revision+1,updated_at=now(),profile=guarded.next_profile from guarded " +
+        "where p.owner=$1 and p.revision=$2::integer and not guarded.at_limit returning p.revision) " +
+        "select revision,false as at_limit from initial union all select revision,false from updated " +
+        "union all select null,true from guarded where at_limit",
         [owner,fields.revision,fields.courseId,JSON.stringify(completed),portableCourseId(fields.courseId)]);
+      if(row?.at_limit) return {status:422,error:'The account’s checkpoint storage is full. Remove an older snapshot first.'};
       return row ? {status:200,record:{revision:row.revision,completed}} : conflict();
     }
     const erase = operation === 'clear' && Object.keys(fields).length === 1 &&
