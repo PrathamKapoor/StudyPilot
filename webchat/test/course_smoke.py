@@ -25,7 +25,7 @@ try:
             expect(page.locator('.catalog-card').get_by_role('heading', name='Marine Ecology')).to_be_visible()
             page.locator('.catalog-card').filter(has_text='Python programming').get_by_role('button').click()
             expect(page.locator('#course-title')).to_have_text('Python programming');page.click('#start-quiz')
-            page.locator('#quiz-options input').nth(0).check();page.click('#submit-answer');expect(page.locator('#quiz-feedback')).to_contain_text('Not quite')
+            page.locator('#quiz-options input[value=choice-0]').check();page.click('#submit-answer');expect(page.locator('#quiz-feedback')).to_contain_text('Not quite')
             page.click('#tab-plan')
             expect(page.locator('#schedule')).to_contain_text('Review')
             page.select_option('#daily-budget','20')
@@ -52,7 +52,7 @@ try:
             expect(page.locator('#plan-status')).to_contain_text('Incomplete reply')
             expect(page.locator('#ai-plan-result')).to_be_empty()
             page.click('#tab-review');expect(page.locator('#review-list')).to_contain_text('Values and variables');page.locator('#review-list button').first.click()
-            page.click('#start-quiz');page.locator('#quiz-options input').nth(1).check();page.click('#submit-answer');expect(page.locator('#quiz-feedback')).to_contain_text('Correct');expect(page.locator('#progress-text')).to_have_text('25%')
+            page.click('#start-quiz');page.locator('#quiz-options input[value=choice-1]').check();page.click('#submit-answer');expect(page.locator('#quiz-feedback')).to_contain_text('Correct');expect(page.locator('#progress-text')).to_have_text('25%')
             page.click('#next-lesson');expect(page.locator('#lesson-title')).to_have_text('Branching and loops')
             nav('teacher');page.fill('#teacher-title','Operating Systems');page.fill('#teacher-description','Original test course')
             lesson=page.locator('.teacher-lesson').first

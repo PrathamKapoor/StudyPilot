@@ -229,7 +229,7 @@ if __name__ == "__main__":
             tomorrow = str(date.today() + timedelta(days=1))
             page.get_by_label('Available windows', exact=False).fill(tomorrow+' 17:00 19:00')
             page.get_by_role('button', name='Commit timetable').click()
-            page.get_by_role("radio").first.check()
+            page.locator('#article input[value="choice-0"]').check()
             page.get_by_role("button", name="Check answer").click()
             expect(page.locator("#quiz-feedback")).to_contain_text("Try again")
             revision = page.locator('details').filter(has_text='Checkpoint timetable').last
@@ -244,7 +244,7 @@ if __name__ == "__main__":
             screenshot(page, "05-checkpoint")
             screenshot_matrix(page, "quiz")
             page.get_by_role("button", name="Retry checkpoint").click()
-            page.get_by_role("radio").nth(1).check()
+            page.locator('#article input[value="choice-1"]').check()
             page.get_by_role("button", name="Check answer").click()
             expect(page.locator("#quiz-feedback")).to_contain_text("Correct")
             page.get_by_role("button", name="Notes", exact=True).click()

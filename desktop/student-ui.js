@@ -1,4 +1,5 @@
 'use strict';
+import {assessmentChoices, choiceId, isAssessmentAttempt, repeatedWithFeedback, startAssessment, transferAssessment} from './assessment.js';
 const $ = id => document.getElementById(id);
 const make = (tag, text, className) => {
   const node = document.createElement(tag);
@@ -17,6 +18,7 @@ const gatewayLabels = { offline: 'Offline profile', authentication_required: 'Au
   incomplete: 'Incomplete generation', connected: 'AI connected' };
 let draft, draftMount, planning, freeChat = false, shelfCollapsed = false;
 let passage = '', lessonContext = true, reveal = false, retryInput, stream, scrollTimer, noticeTimer;
+let checkpoint = null, checkpointMode = null;
 let currentSemester, currentSubject, focus, focusTimer, lastActivity = Date.now();
 let historyIndex = -1, historyRestoring = false, navigationHistory = [], readingTimer, reading;
 const modulesOpen = new Map(), dark = matchMedia('(prefers-color-scheme: dark)');
@@ -422,6 +424,7 @@ $('lock').onclick = () => run(async () => {
   entrySignedIn = false;
   entryStatus('');
   profile = data = draft = null;
+  checkpoint = checkpointMode = null;
   currentSemester = currentSubject = null;
   clearInterval(focusTimer); focus = null;
   clearInterval(readingTimer); reading = null;
@@ -896,6 +899,7 @@ async function openLesson(key, override = false) {
     return;
   }
   passage = ''; lessonContext = true; reveal = false;
+  checkpoint = checkpointMode = null;
   $('article').dataset.selected = '';
   await update('navigate', { courseId: course.id, lessonId: key });
   $('player').classList.remove('outline-open');
@@ -946,7 +950,8 @@ function renderLesson(restore = true) {
     title, make('div', lesson.type + ' · ' + lesson.minutes + ' min', 'lesson-meta'),
     make('h2', 'Learning objective'), make('p', lesson.objective, 'objective'));
   renderProse(article, lesson.body);
-  if (lesson.example) article.append(make('h2', 'Worked example'), make('p', lesson.example, 'example'));
+  const transfer=transferAssessment(lesson);
+  if (lesson.example && (!transfer || reveal)) article.append(make('h2', 'Worked example'), make('p', lesson.example, 'example'));
   if (lesson.practice) {
     const practice = lesson.practice;
     article.append(make('h2', 'Authored lesson practice'));
@@ -1055,27 +1060,64 @@ function studyCalendar(course) {
   return panel;
 }
 function quizUI(course, lesson, record) {
-  const quiz = lesson.quiz, form = make('form'), group = make('fieldset', undefined, 'quiz');
-  group.append(make('legend', 'Checkpoint'), make('p', quiz.question));
+  const form = make('form'), group = make('fieldset', undefined, 'quiz');
   const last = reveal ? record.attempts?.at(-1) : null;
+  const transfer=transferAssessment(lesson);
+  const key=profile.id+':'+course.id+':'+lesson.id;
+  const mode=(last?.mode ?? checkpointMode ?? (checkpoint?.key===key?checkpoint.attempt.mode:null) ?? record.checkpointAttempt?.mode)==='transfer'&&transfer
+    ? 'transfer' : 'base';
+  const quiz=mode==='transfer'?transfer:lesson.quiz;
+  let writes=Promise.resolve();
+  const write=attempt=>{
+    const value=structuredClone(attempt);
+    writes=writes.then(()=>action('progress',{courseId:course.id,lessonId:lesson.id,field:'checkpoint-attempt',value}));
+    return writes;
+  };
+  let attempt;
+  if(last)attempt=last;
+  else if(checkpoint?.key===key&&isAssessmentAttempt(quiz,checkpoint.attempt))attempt=checkpoint.attempt;
+  else if(!checkpointMode&&isAssessmentAttempt(quiz,record.checkpointAttempt))attempt=structuredClone(record.checkpointAttempt);
+  else {
+    attempt={...startAssessment(quiz,{id:crypto.randomUUID(),assisted:repeatedWithFeedback(record,quiz)}),mode};
+    write(attempt).catch(showError);
+  }
+  if(!last)checkpoint={key,attempt};
+  checkpointMode=null;
+  group.append(make('legend', mode==='transfer'?'Transfer checkpoint':'Checkpoint'), make('p', quiz.question));
   if (!last && record.attempts?.length) {
     const attempts = record.attempts.length;
     group.append(make('p', attempts + (attempts === 1 ? ' attempt' : ' attempts') + ' · Latest ' +
       (record.attempts.at(-1).correct ? 'correct' : 'incorrect'), 'muted'),
     button('Review last answer', () => { reveal = true; renderLesson(false); $('quiz-feedback').focus({ preventScroll: true }); }, 'quiet'));
   }
-  for (const [index, choice] of quiz.choices.entries()) {
-    const radio = input(index, 'radio'); radio.name = 'choice'; radio.value = index;
-    radio.checked = index === last?.choice; radio.disabled = !!last; radio.required = true;
-    const label = make('label', undefined, 'choice'); label.append(radio, make('span', choice)); group.append(label);
+  const labels=new Map(assessmentChoices(quiz).map(choice=>[choice.id,choice.label]));
+  const order=isAssessmentAttempt(quiz,attempt)?attempt.order:[...labels.keys()];
+  for (const id of order) {
+    const radio = input(id, 'radio'); radio.name = 'choice'; radio.value = id;
+    radio.checked = id === (last?choiceId(last.choice):attempt.selected); radio.disabled = !!last; radio.required = true;
+    radio.onchange=()=>{attempt.selected=id;write(attempt).catch(showError)};
+    const label = make('label', undefined, 'choice'); label.append(radio, make('span', labels.get(id))); group.append(label);
   }
   if (last) {
-    const feedback = make('p', (last.correct ? 'Correct. ' : 'Try again. ') + quiz.explanation);
+    const mistake=last.correct?'':quiz.mistakes?.[last.choice];
+    const feedback = make('p', (last.correct ? 'Correct. ' : 'Try again. ') +
+      (mistake?mistake+' ':'') + quiz.explanation+(last.assisted?' This attempt used guidance.':'')+
+      (!last.correct&&record.complete?' Your earlier completion is kept.':''));
     feedback.id = 'quiz-feedback'; feedback.tabIndex = -1; feedback.setAttribute('role', 'status');
     group.append(feedback, button('Retry checkpoint', () => {
-      reveal = false; renderLesson(false); $('article').querySelector('[name=choice]').focus();
+      reveal = false; checkpoint=null; checkpointMode=mode; renderLesson(false); $('article').querySelector('[name=choice]').focus();
+    }));
+    if(transfer&&mode==='base')group.append(button('Try a different example',()=>{
+      reveal=false;checkpoint=null;checkpointMode='transfer';renderLesson(false);
+      $('article').querySelector('[name=choice]').focus();
     }));
   } else {
+    if(transfer){
+      const hint=make('details');
+      hint.append(make('summary','Show a hint'),make('p',quiz.hint||lesson.example));
+      hint.ontoggle=()=>{if(hint.open){attempt.assisted=true;write(attempt).catch(showError)}};
+      group.append(hint);
+    }
     const submit = make('button', 'Check answer', 'primary');
     submit.type = 'submit';
     group.append(submit);
@@ -1086,7 +1128,11 @@ function quizUI(course, lesson, record) {
     const submit = form.querySelector('button[type=submit]'); submit.disabled = true;
     run(async () => {
       try {
-        await progressChange(course, lesson, 'answer', Number(new FormData(form).get('choice')));
+        const selection=new FormData(form).get('choice');
+        if(!selection)return;
+        await writes;
+        await progressChange(course, lesson, 'answer', {id:attempt.id,selection});
+        checkpoint=null;
         reveal = true; renderLesson(false);
         emotion(activeCourse().progress[lesson.id].attempts.at(-1).correct ? 'happy' : 'concerned');
         $('quiz-feedback').focus({ preventScroll: true });

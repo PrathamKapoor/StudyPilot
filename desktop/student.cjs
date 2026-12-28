@@ -2,6 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { applyAssessment, gradeAssessment, isAssessmentAttempt, questionId, transferAssessment } = require('../webchat/src/assessment.js');
 const { Profiles } = require('./profiles.cjs');
 const calendar = require('./calendar.cjs');
 const { buildDraft, cleanCourse, studyPlanDetails, sources, text, integer } = require('./learning.cjs');
@@ -326,6 +327,17 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
         materials: previous?.materials || [], timetable: previous?.timetable || null, studyWindows: previous?.studyWindows, activeLesson: kept ? previous.activeLesson : first,
         gatewayOutline: previous?.gatewayOutline, gatewayModules: previous?.gatewayModules, gatewayEvidence: previous?.gatewayEvidence,
         gatewayIntent: previous?.gatewayIntent, gatewaySourceUrls: previous?.gatewaySourceUrls, academicSubject: previous?.academicSubject };
+      const previousLessons = new Map(previous?.modules.flatMap(module => module.lessons).map(row => [row.id,row]) || []);
+      for (const row of clean.modules.flatMap(module=>module.lessons)) {
+        const old=previousLessons.get(row.id);
+        const progress=record.progress[row.id];
+        if (old?.quiz && progress && (!row.quiz || questionId(old.quiz)!==questionId(row.quiz))) {
+          for (const key of ['checkpointAttempt','checkpointFeedback','latestAssessment','independentAt','delayedRetentionAt','earnedCompletion','needsReview','reviewAt']) delete progress[key];
+          progress.attempts=[];
+          progress.wrong=0;
+          progress.complete=progress.manualComplete===true;
+        }
+      }
       if (input.academicSubject) {
         const { semesterId, subjectId } = input.academicSubject;
         academicStore.subject(academicStore.semester(data, semesterId), subjectId);
@@ -451,17 +463,43 @@ function registerStudent({ handle, app, win, dialog, shell, readMaterial, search
     progress: input => update(data => {
       const selected = course(input.courseId, data), current = lesson(selected, input.lessonId);
       const record = selected.progress[current.id] ||= { attempts: [] };
+      record.attempts ||= [];
       if (input.field === 'complete') {
         record.complete = input.value === true;
+        record.manualComplete = record.complete;
         if (record.complete) {
           record.reviewAt = reviewDue(record, Date.now());
-        } else delete record.reviewAt;
+        } else {
+          delete record.earnedCompletion;
+          delete record.reviewAt;
+        }
+      } else if (input.field === 'checkpoint-attempt') {
+        const attempt=input.value;
+        const mode=attempt?.mode==='transfer'?'transfer':'base';
+        const quiz=mode==='transfer'?transferAssessment(current):current.quiz;
+        if (!isAssessmentAttempt(quiz,attempt) || selected.id!==data.activeCourse || current.id!==selected.activeLesson ||
+            (mode==='transfer'&&!record.attempts.length) || record.attempts.some(item=>item.id===attempt.id)) {
+          throw Error('Open the current lesson to begin a fresh checkpoint.');
+        }
+        const previous=record.checkpointAttempt?.id===attempt.id?record.checkpointAttempt:null;
+        record.checkpointAttempt={id:attempt.id,questionId:attempt.questionId,order:previous?.order||attempt.order,
+          assisted:Boolean(previous?.assisted||attempt.assisted),mode,
+          ...(attempt.order.includes(attempt.selected)?{selected:attempt.selected}:{})};
       } else if (input.field === 'answer') {
-        if (!current.quiz) throw Error('This lesson has no graded quiz.');
-        const choice = integer(input.value, 0, current.quiz.choices.length - 1);
-        record.attempts = [...record.attempts.slice(-39), { choice, correct: choice === current.quiz.correct, at: Date.now() }];
-        calendar.checkpoint(selected, current, record);
-        if (record.complete) record.reviewAt = reviewDue(record, Date.now());
+        const pending=record.checkpointAttempt;
+        const quiz=pending?.mode==='transfer'?transferAssessment(current):current.quiz;
+        if (!pending || input.value?.id!==pending.id || selected.id!==data.activeCourse || current.id!==selected.activeLesson) {
+          throw Error('This checkpoint was already closed. Start a new attempt.');
+        }
+        const {correct,index}=gradeAssessment(quiz,pending,input.value.selection);
+        const attempt={...pending,correct,choice:index,at:Date.now()};
+        delete attempt.selected;
+        delete record.checkpointAttempt;
+        applyAssessment(record,attempt);
+        record.attempts=[...record.attempts.slice(-39),attempt];
+        if(correct)record.complete=true;
+        if(!correct||!attempt.assisted)calendar.checkpoint(selected,current,record);
+        if(record.complete)record.reviewAt=reviewDue(record,attempt.at);
       } else if (input.field === 'note') record.note = text(input.value, 12000);
       else if (input.field === 'scroll') record.scroll = integer(input.value, 0, 100000);
       else if (input.field === 'difficulty' && ['Easy', 'About right', 'Hard'].includes(input.value)) record.difficulty = input.value;

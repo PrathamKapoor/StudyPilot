@@ -1,0 +1,42 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const os=require('node:os');
+const path=require('node:path');
+const {randomUUID}=require('node:crypto');
+const {registerStudent}=require('./student.cjs');
+const {startAssessment}=require('../webchat/src/assessment.js');
+
+test('native checkpoint persists choices, preserves completion on a miss and rejects stale submissions',async t=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'assessment-'));
+ t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ const connect=()=>{const handlers=new Map();registerStudent({handle:(name,fn)=>handlers.set(name,fn),app:{getPath:()=>root},win:{},dialog:{},shell:{}});return handlers.get('student')};
+ let command=connect();const passphrase='temporary passphrase';
+ const profile=await command('create',{name:'Test learner',passphrase});
+ const draft=await command('draft',{topic:'AVL trees',minutes:25});
+ let state=await command('course-save',draft);
+ const course=state.courses[0],lesson=course.modules[0].lessons[0];
+ const run=(field,value)=>command('progress',{courseId:course.id,lessonId:lesson.id,field,value});
+ // Legacy records may have notes but no attempt array.
+ await run('note','local note');
+ let first={...startAssessment(lesson.quiz,{id:randomUUID()}),mode:'base'};
+ state=await run('checkpoint-attempt',first);
+ assert.deepEqual(state.courses[0].progress[lesson.id].checkpointAttempt.order,first.order);
+ await command('lock');command=connect();
+ state=(await command('unlock',{id:profile.id,passphrase})).state;
+ assert.deepEqual(state.courses[0].progress[lesson.id].checkpointAttempt.order,first.order);
+ state=await run('answer',{id:first.id,selection:'choice-'+lesson.quiz.correct});
+ let progress=state.courses[0].progress[lesson.id];
+ assert.equal(progress.complete,true);assert.equal(progress.latestAssessment.correct,true);
+ await assert.rejects(run('answer',{id:first.id,selection:'choice-'+lesson.quiz.correct}),/already closed/);
+ const second={...startAssessment(lesson.quiz,{id:randomUUID(),assisted:true}),mode:'base'};
+ await run('checkpoint-attempt',second);
+ state=await run('answer',{id:second.id,selection:'choice-'+((lesson.quiz.correct+1)%lesson.quiz.choices.length)});
+ progress=state.courses[0].progress[lesson.id];
+ assert.equal(progress.complete,true);assert.equal(progress.latestAssessment.correct,false);assert.equal(progress.needsReview,true);
+ assert.equal(progress.attempts.length,2);assert.equal(progress.note,'local note');
+ state=await run('complete',false);assert.equal(state.courses[0].progress[lesson.id].complete,false);
+ await command('lock');command=connect();state=(await command('unlock',{id:profile.id,passphrase})).state;
+ assert.equal(state.courses[0].progress[lesson.id].complete,false);
+});

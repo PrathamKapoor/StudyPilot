@@ -17,7 +17,7 @@ const nodeScripts = [
 ].map(name => `desktop/${name}.cjs`).concat('hosted/allocate.cjs', 'webchat/server/desktop-release.cjs');
 
 const sharedModules = [
-  'curriculum', 'facts', 'intent-language', 'intent-ngrams', 'lesson-packs', 'planning', 'retrieval', 'semester', 'study-intent', 'timetable',
+  'assessment', 'curriculum', 'facts', 'intent-language', 'intent-ngrams', 'lesson-packs', 'planning', 'retrieval', 'semester', 'study-intent', 'timetable',
 ].map(name => `webchat/src/${name}.js`);
 
 const browserScripts = ['desktop/renderer.js', 'desktop/student-ui.js', 'web/app.js'];

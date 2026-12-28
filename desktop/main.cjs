@@ -186,6 +186,7 @@ async function launch(){
   ['/desktop/geist-sans.woff2',['desktop/geist-sans.woff2','font/woff2']],
   ['/desktop/geist-mono.woff2',['desktop/geist-mono.woff2','font/woff2']],
   ['/desktop/student-ui.js',['desktop/student-ui.js','text/javascript; charset=utf-8']],
+  ['/desktop/assessment.js',['webchat/src/assessment.js','text/javascript; charset=utf-8']],
   ['/desktop/mascot.bundle.js',['desktop/mascot.bundle.js','text/javascript; charset=utf-8']],
   ['/desktop/dialogue.bundle.js',['desktop/dialogue.bundle.js','text/javascript; charset=utf-8']],
   ['/web/Inter.woff2',[root.endsWith('.asar')?'local-service/web/Inter.woff2':'web/Inter.woff2','font/woff2']],

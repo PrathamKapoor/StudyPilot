@@ -4,8 +4,9 @@ const DAY = 86400000;
 function revisionDays(record) {
   const recent = (record.attempts || []).slice(-4);
   if (record.difficulty === 'Hard' || recent.at(-1)?.correct === false) return 1;
-  if (recent.length >= 3 && recent.slice(-3).every(attempt => attempt.correct)) return 7;
-  if (recent.at(-1)?.correct || record.difficulty === 'Easy') return 3;
+  if (recent.at(-1)?.assisted) return 1;
+  if (recent.length >= 3 && recent.slice(-3).every(attempt => attempt.correct && attempt.assisted === false)) return 7;
+  if ((recent.at(-1)?.correct && recent.at(-1).assisted === false) || record.difficulty === 'Easy') return 3;
   return 2;
 }
 function recommendedMinutes(lesson, record, revising) {

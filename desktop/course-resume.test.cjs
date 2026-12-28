@@ -43,7 +43,7 @@ test('reopened course reviews the exact original public URLs for the next module
     rows: c => c.modules.flatMap(m => m.lessons.map(l => ({ ...l, module: m }))),
     $, make: () => node(), button: (label, click) => ({ label, click }), select: () => node(), field: () => node(),
     startReading() {}, rememberLocation() {}, renderOutline() {}, renderProse() {}, quizUI: () => node(), studyCalendar: () => node(),
-    emotion() {}, renderChat() {}, requestAnimationFrame() {}, reviewHosted: (title, fields) => { reviewed = fields; },
+    emotion() {}, renderChat() {}, requestAnimationFrame() {}, transferAssessment: () => null, reviewHosted: (title, fields) => { reviewed = fields; },
   };
   vm.runInNewContext(generate + '\n' + render + '\nrenderLesson();', sandbox);
   const next = $('reader-bottom').children.find(item => item.label === 'Generate next module');
