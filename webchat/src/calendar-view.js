@@ -87,7 +87,7 @@ export function mountCalendar(root,getState,course,budget,save,collect,onUpdate=
   }
   for(const t of previous.filter(t=>!t.id.startsWith('course-')))taskRow(t);
   [windows.value,commitments.value,work.value]=calendar?.input||getState().pendingWindows||['','',''];
-  $('calendar-status').textContent=calendar?describe(calendar.result):'Set your available time and daily limit to schedule a review.';
+  $('calendar-status').textContent=calendar?describe(calendar.result):getState().calendarInvalidated?'Your previous timetable is no longer current. Your study windows are retained; review and recommit them.':'Set your available time and daily limit to schedule a review.';
   onUpdate();
  }
  action('Commit timetable',()=>{
@@ -106,7 +106,7 @@ export function mountCalendar(root,getState,course,budget,save,collect,onUpdate=
   if(!plan.windows.length||plan.windows.some(w=>w.date<localDate()))throw Error('Enter a current or future study window.');
   plan.result=allocate(plan);
   if(state.calendar&&!confirm('Replace the committed timetable?\nPrevious\n'+describe(state.calendar.result)+'\nProposed\n'+describe(plan.result)))return;
-  state.calendar=plan;delete state.change;save();show();renderChange();
+  state.calendar=plan;delete state.calendarInvalidated;delete state.change;save();show();renderChange();
   const missed=state.attemptLog?.at(-1);
   if(missed&&!missed.correct&&missed.evidence!=='Source removed'){
    const attempt={...missed,deadline:data.target};
